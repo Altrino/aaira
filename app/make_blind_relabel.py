@@ -1,9 +1,9 @@
 """Make a blind relabel sheet: a shuffled subset of items you already labeled, labels removed.
 
-    python app/make_relabel.py pilot/pilot_30_best_lap.xlsx --n 30 --out pilot/relabel_30.xlsx
+    python app/make_blind_relabel.py pilot/pilot_30_best_lap.xlsx --n 30 --out pilot/relabel_30.xlsx
 
 Do this a few days after the first pass, without looking at your first labels.
-Then compare with agreement.py.
+Then compare with label_agreement.py.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from sheet import LABEL_COLS, read_sheet, write_sheet
+from excel_sheet import LABEL_COLS, read_sheet, write_sheet
 
 
 def main() -> None:
@@ -19,8 +19,9 @@ def main() -> None:
     ap.add_argument("labeled", type=Path)
     ap.add_argument("--n", type=int, default=30)
     ap.add_argument("--seed", type=int, default=11)
-    ap.add_argument("--out", type=Path, default=Path("relabel.xlsx"))
+    ap.add_argument("--out", type=Path, help="default: next to the labeled sheet, named ..._blind_relabel.xlsx")
     args = ap.parse_args()
+    args.out = args.out or args.labeled.with_name(args.labeled.stem + "_blind_relabel.xlsx")
 
     df = read_sheet(args.labeled)
     df = df[df["cause_1"].notna()]

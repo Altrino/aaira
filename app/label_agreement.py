@@ -1,6 +1,6 @@
 """How often two labelings agree on cause_1: you vs. your blind relabel, or you vs. an expert.
 
-    python app/agreement.py pilot/pilot_30_best_lap.xlsx pilot/relabel_15.xlsx
+    python app/label_agreement.py pilot/pilot_30_best_lap.xlsx pilot/relabel_15.xlsx
 
 Prints:
   - percent agreement, with a 95% Wilson interval (honest for small samples)
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from sheet import read_sheet
+from excel_sheet import read_sheet
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:

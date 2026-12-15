@@ -1,9 +1,9 @@
 """Build the pilot labeling sheet from one session of laps.
 
-    python app/prep_pilot.py laps/my_session tracks/my_track.json --reference best_lap --out pilot/
-    python app/prep_pilot.py laps/my_session tracks/my_track.json --reference stitched --out pilot/
-    python app/prep_pilot.py laps/my_session tracks/my_track.json --reference external \
-        --ref-lap laps/pro/pro_lap01.csv --out pilot/
+    python app/make_label_sheets.py laps/my_session tracks/my_track.json --reference best_lap
+    python app/make_label_sheets.py laps/my_session tracks/my_track.json --reference stitched
+    python app/make_label_sheets.py laps/my_session tracks/my_track.json --reference external \
+        --ref-lap laps/pro/pro_lap01.csv
 
 What it does, in order:
  1. Puts every lap on a 1 m distance grid so laps line up meter by meter.
@@ -13,11 +13,12 @@ What it does, in order:
       external  one lap you supply, e.g. a fast Garage 61 or pro lap
  3. Measures noise: how much each complex's time varies across your clean laps.
     The gate is 2x that spread, at least 0.02 s. Losses under the gate are noise.
- 4. For every lap and corner, computes the input features (common.corner_features)
+ 4. For every lap and corner, computes the input features (lap_tools.corner_features)
     for the run and the reference, and their difference (run minus reference).
  5. Writes:
-      all_items.xlsx     every corner run, with blank label columns
-      pilot_30.xlsx      30 items to label now, mostly above the gate
+      <session>_all_runs_<ref>.xlsx   every corner run, with blank label columns
+      <session>_label_30_<ref>.xlsx   30 items to label now, mostly above the gate
+    (in pilot\\<session> unless --out is given)
       noise_report.csv   spread and gate per complex
 """
 
@@ -30,10 +31,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from common import (corner_features, lap_offtrack_kind, offtrack_policy, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
+from lap_tools import (corner_features, lap_offtrack_kind, offtrack_policy, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
                     load_laps, load_track, resample_by_distance, segment, segment_time)
-from plot_compare import plot_item
-from sheet import write_sheet
+from plot_run_vs_reference import plot_item
+from excel_sheet import write_sheet
 
 MIN_GATE_S = 0.02
 CLEAN_WITHIN = 0.015   # a lap is "clean" if within 1.5% of the fastest lap
@@ -181,7 +182,7 @@ STEER_TURNING_DEG = 10.0   # |steering| above this counts as still turning
 def corner_spans(lap) -> list[tuple[int, int]]:
     """Corners on one lap: each braking or lift zone, stretched to where the steering
     straightens, then split where the steering swaps side (chicanes, esses)."""
-    from show_track import slow_zones
+    from suggest_corners import slow_zones
     st = np.convolve(lap["steer"].values, np.ones(9) / 9, "same")
     turning = np.abs(st) > STEER_TURNING_DEG
     spans = []
@@ -216,7 +217,7 @@ def corner_spans(lap) -> list[tuple[int, int]]:
 def auto_track(laps: dict, folder: Path) -> dict:
     """No track file: complexes = iRacing's sectors (sectors.json from the logger, else 10 equal),
     corners = braking or lift zones found on the fastest lap."""
-    from show_track import slow_zones
+    from suggest_corners import slow_zones
     best = laps[min(laps, key=lambda k: lap_time(laps[k]))]
     d = best["dist"].values
     length = float(d[-1])
@@ -246,7 +247,7 @@ REPLAY_PREROLL_S = 3.0
 
 
 def add_replay_times(items: pd.DataFrame, laps: dict, track: dict, folder: Path) -> None:
-    """'replay' = "<session_num> <seconds>" for replay_jump.py, 3 s before the corner."""
+    """'replay' = "<session_num> <seconds>" for jump_to_replay.py, 3 s before the corner."""
     p = Path(folder) / "replay_index.json"
     if not p.exists():
         return
@@ -285,8 +286,10 @@ def main() -> None:
     ap.add_argument("--reference", choices=["best_lap", "stitched", "external"], default="best_lap")
     ap.add_argument("--ref-lap", type=Path, help="lap CSV for --reference external")
     ap.add_argument("--n", type=int, default=30)
-    ap.add_argument("--out", type=Path, default=Path("pilot"))
+    ap.add_argument("--out", type=Path, help="default: pilot\\<session folder name>")
     args = ap.parse_args()
+    session = args.laps.resolve().name
+    args.out = args.out or Path("pilot") / session
 
     track = None if args.track is None else load_track(args.track)
     skip = excluded_laps(args.laps)
@@ -320,9 +323,9 @@ def main() -> None:
     add_replay_times(items, laps, track, args.laps)
     pilot = pick_pilot(items, n=args.n)
     add_plots(pilot, laps, track, refs, args.out)
-    noise.to_csv(args.out / "noise_report.csv", index=False)
-    write_sheet(items, args.out / f"all_items_{args.reference}.xlsx", spread)
-    write_sheet(pilot, spread=spread, path=args.out / f"pilot_{args.n}_{args.reference}.xlsx")
+    noise.to_csv(args.out / f"{session}_noise_report.csv", index=False)
+    write_sheet(items, args.out / f"{session}_all_runs_{args.reference}.xlsx", spread)
+    write_sheet(pilot, spread=spread, path=args.out / f"{session}_label_{args.n}_{args.reference}.xlsx")
 
     print(noise.to_string(index=False))
     print(f"\n{len(laps)} laps, {len(items)} corner runs, {int(items['over_gate'].sum())} over the gate.")

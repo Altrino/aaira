@@ -16,9 +16,9 @@ Every lap is stored as one CSV with these standard columns (one row per sample):
     lat, lon  GPS position in degrees         (optional: needed for line comparisons)
 
 Slow-changing conditions (fuel, tire wear and temps, track and air temp) are not
-per-sample: normalize_laps.py saves them once per lap in lap_context.json.
+per-sample: import_laps.py saves them once per lap in lap_context.json.
 
-normalize_laps.py writes these files; everything else reads them.
+import_laps.py writes these files; everything else reads them.
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ def load_laps(folder: Path) -> dict[str, pd.DataFrame]:
 
 
 def load_context(folder: Path) -> dict[str, dict]:
-    """Per-lap conditions (fuel, tires, temps), if normalize_laps.py saved them."""
+    """Per-lap conditions (fuel, tires, temps), if import_laps.py saved them."""
     p = Path(folder) / "lap_context.json"
     return json.loads(p.read_text()) if p.exists() else {}
 
@@ -323,19 +323,25 @@ def _surface_events(lap: pd.DataFrame) -> list[dict]:
 
 
 def offtrack_policy(folder_or_kit: Path | None = None) -> tuple[str, float]:
-    """From checklist.json: ('allow_short', 0.3) means offs up to 0.3 s are a line choice
-    (lap stays clean, tagged track limits); 'strict' means any off is a mistake."""
+    """From checklist.json. 'incidents' (default): an off that costs no incident points is
+    legal track use, so the lap stays clean (tagged track limits); only incident points make
+    it a mistake. 'allow_short': offs up to offtrack_short_s seconds are allowed. 'strict':
+    any off is a mistake."""
     p = Path(__file__).parent / "checklist.json"
     t = json.loads(p.read_text()).get("targets", {}) if p.exists() else {}
-    return t.get("offtrack_policy", "allow_short"), float(t.get("offtrack_short_s", 0.3))
+    return t.get("offtrack_policy", "incidents"), float(t.get("offtrack_short_s", 0.3))
 
 
 def lap_offtrack_kind(ctx: dict, policy: tuple[str, float]) -> str:
-    """'' = no off-track, 'track_limits' = only short offs allowed by policy, 'mistake' = otherwise."""
+    """'' = no off-track, 'track_limits' = offs the policy allows, 'mistake' = otherwise."""
     offs = ctx.get("offtracks", [])
     if not offs:
         return ""
     mode, short = policy
+    if mode == "incidents":
+        added = ctx.get("incidents_added")
+        costly = added > 0 if added is not None else any(e.get("incident") for e in offs)
+        return "mistake" if costly else "track_limits"
     if mode == "allow_short" and all((e.get("duration_s") or 99) <= short for e in offs):
         return "track_limits"
     return "mistake"

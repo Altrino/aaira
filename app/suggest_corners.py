@@ -1,6 +1,6 @@
 """Help write a track file: plot the fastest lap and suggest corner boundaries.
 
-    python app/show_track.py laps/my_session --out track_plot.png
+    python app/suggest_corners.py laps/my_session 
 
 Prints one suggested corner per braking or lift zone, with start and end in
 meters. Group them into complexes by hand (a chicane's two corners go in one
@@ -19,7 +19,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from common import FULL_THROTTLE, PEDAL_ON, lap_time, load_laps, resample_by_distance
+from lap_tools import FULL_THROTTLE, PEDAL_ON, lap_time, load_laps, resample_by_distance
 
 
 def slow_zones(lap, min_len_m: int = 5):
@@ -41,8 +41,9 @@ def slow_zones(lap, min_len_m: int = 5):
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("laps", type=Path)
-    ap.add_argument("--out", type=Path, default=Path("track_plot.png"))
+    ap.add_argument("--out", type=Path, help="default: <session>_track_map.png in the session folder")
     args = ap.parse_args()
+    args.out = args.out or args.laps / f"{args.laps.resolve().name}_track_map.png"
 
     laps = {k: resample_by_distance(v) for k, v in load_laps(args.laps).items()}
     best_id = min(laps, key=lambda k: lap_time(laps[k]))

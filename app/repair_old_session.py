@@ -1,6 +1,6 @@
 """Re-check a recorded session folder with the latest rules, without driving again.
 
-    .venv\\Scripts\\python app/rescan_session.py laps\\session_2026-12-14_1540
+    .venv\\Scripts\\python app/repair_old_session.py laps\\session_2026-12-14_1540
 
 Recomputes off-track and incident events from the lap files, and moves iRacing's
 official lap times onto the lap they belong to (older logger versions saved them one
@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from common import offtrack_events
+from lap_tools import offtrack_events
 
 
 def main() -> None:
