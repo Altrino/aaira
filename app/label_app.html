@@ -199,7 +199,7 @@
       <select id="cause2"></select>
       <h4>Evidence</h4>
       <div id="evlist"></div>
-      <input type="text" id="evidence" placeholder="Click rows in the evidence table, or type here">
+      <textarea id="evidence" style="height:96px" placeholder="Click rows in the evidence table, or type here (Shift+Enter for a new line)"></textarea>
       <h4>Note (anything that makes you want to change the rubric)</h4>
       <textarea id="notes"></textarea>
       <div style="display:flex;gap:8px;margin-top:12px">
@@ -932,7 +932,8 @@ document.addEventListener("keydown", e => {
   if (!S.sheet || !S.data) return;
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
   if (e.key === "Escape") { document.activeElement.blur(); return; }
-  if (e.key === "Enter" && !(typing && document.activeElement.tagName === "TEXTAREA")) { e.preventDefault(); saveNext(); return; }
+  const inBox = document.activeElement.tagName === "TEXTAREA";
+  if (e.key === "Enter" && (!inBox || (document.activeElement.id === "evidence" && !e.shiftKey))) { e.preventDefault(); saveNext(); return; }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase(), causes = Object.keys(CFG.labels);
   const ci = KEYS.indexOf(k);
