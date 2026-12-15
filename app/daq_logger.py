@@ -39,6 +39,7 @@ import math
 import random
 import sys
 import time
+import traceback
 from pathlib import Path
 
 import numpy as np
@@ -363,7 +364,8 @@ class Session:
         for k in self.laps:
             for e in self.ctx.get(k, {}).get("offtracks", []):
                 sec = next((sn for sn, a, b, _ in self.sections(length) if a <= e["start_m"] <= b), "?")
-                where.append(f"{sec} ({e['surface']}, {e.get('duration_s', 0):.1f} s)")
+                dur = e.get("duration_s")      # None for an off-track known only from an incident point
+                where.append(f"{sec} ({e['surface']}" + (f", {dur:.1f} s)" if dur is not None else ")"))
         auto = {
             **common_items,
             "offtracks": (f"{len(where)}" + (": " + ", ".join(where[-3:]) if where else ""), True),
@@ -451,7 +453,12 @@ def run(ir, session: Session, dynamic: bool, experiments: bool, straight_every: 
                 if official and official > 0:
                     ctx_end["official_lap_time"] = round(float(official), 3)
                 name = session.save_lap(rows, ctx_start, ctx_end, ir["SessionNum"] or 0)
-                print("\n" + "\n".join(session.report(name, experiments)))
+                try:
+                    print("\n" + "\n".join(session.report(name, experiments)))
+                except Exception as e:     # a report bug must never stop the recording
+                    traceback.print_exc()
+                    session.state = {**session.state, "lap": f"{name} saved. Checklist update failed: {e}",
+                                     "next": "Keep driving: laps are still being saved. Send this message to Claude."}
             rows, on_pit, lap_no, ctx_start, tick = [], False, lap, read_context(ir), 0
         on_pit = on_pit or bool(ir["OnPitRoad"])
         row = read_row(ir)
