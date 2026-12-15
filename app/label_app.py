@@ -62,7 +62,7 @@ FEATURES = {
     "throttle_off_m": ("Off throttle", "m"), "speed_at_ref_brake_kmh": ("Speed at ref's brake point", "km/h"),
     "speed_lost_kmh": ("Speed scrubbed", "km/h"), "throttle_after_apex": ("Throttle used after apex", "%"),
     "pickup_to_full_m": ("Pickup to full throttle", "m"), "turn_in_m": ("Turn-in", "m"),
-    # grip use: share of the most grip this car showed at that speed and direction (lap_tools.grip_limit)
+    # grip use: share of the most grip this car showed in this corner at that speed and direction (lap_tools.grip_limit)
     "grip_entry_pct": ("Grip used, entry", "%"), "grip_exit_pct": ("Grip used, exit", "%"),
     "grip_low_pct": ("Grip used, weakest 20 m", "%"),
 }
@@ -317,10 +317,10 @@ class Session:
                              "lon": [round(float(x), 7) for x in pts["lon"]], "corners": corners}
         return self._outline
 
-    @property
-    def grip(self) -> dict | None:
-        """The car's grip limit from make_label_sheets (None for sheets built before it)."""
-        return self.corners.get("grip_limit") or None
+    def grip(self, corner: str) -> dict | None:
+        """This corner's grip limit from make_label_sheets; the whole-track limit for sheets
+        built before per-corner limits; None for sheets built before grip use."""
+        return (self.corners.get("grip_limit_by_corner") or {}).get(corner) or self.corners.get("grip_limit") or None
 
     def spread(self, corner: str) -> dict:
         return (self.corners.get("spread") or {}).get(corner, {})
@@ -337,7 +337,7 @@ class Session:
             for p in sorted(self.folder.glob("*_lap*.csv")):
                 try:
                     seg = segment(self.lap(p.stem), c["start_m"], c["end_m"])
-                    rows.append({**corner_features(seg, self.grip), **extra_features(seg, ff)})
+                    rows.append({**corner_features(seg, self.grip(c["name"])), **extra_features(seg, ff)})
                 except Exception:
                     continue
             df = pd.DataFrame(rows)
@@ -714,7 +714,7 @@ class State:
             "complex_span": {"start_m": cx["start_m"], "end_m": cx["end_m"]},
             "traces": traces(run, ref, a, b),
             "track": se.outline(ref),
-            "features": feature_table(run_c, ref_c, row, {**spread, **se.input_spread(c, ref_id)}, se.grip),
+            "features": feature_table(run_c, ref_c, row, {**spread, **se.input_spread(c, ref_id)}, se.grip(c["name"])),
             "phases": time_phases(run_c, ref_c, corner_features(ref_c)),
             "note": note,
             "status": [sh.is_done(r) for _, r in sh.df.iterrows()],

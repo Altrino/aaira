@@ -45,7 +45,8 @@ FULL_THROTTLE = 0.95
 BRAKE_ZONE_GAP_M = 25.0   # brake off this long = the braking zone has ended
 
 # Grip use: how much of the car's grip a run used, compared with the most this car has
-# shown at the same speed and in the same direction (braking, cornering, accelerating).
+# shown in the same corner, at the same speed and in the same direction (braking,
+# cornering, accelerating). Per corner, because camber and elevation change the grip there.
 GRIP_SPEED_BAND_KMH = 30.0   # the limit is kept per speed band (aero adds grip with speed)
 GRIP_DIR_BINS = 12           # directions from full braking (-90 deg) through cornering (0) to accelerating (+90)
 GRIP_PCT = 98                # the limit = 98th percentile, so a kerb strike or a spike doesn't set it
@@ -310,8 +311,14 @@ def _cells(speed: np.ndarray, lat: np.ndarray, lon: np.ndarray) -> tuple[np.ndar
     return sb, db
 
 
-def grip_limit(laps: dict) -> dict:
+def grip_limit(laps: dict, start_m: float | None = None, end_m: float | None = None,
+               fallback: dict | None = None) -> dict:
     """The most grip this car has shown in these laps, per speed band and direction.
+
+    With start_m/end_m: only that stretch of track (one corner), so camber, banking,
+    crests and compressions there set their own limit: an off-camber corner is not judged
+    against a banked one. Cells with too few samples borrow the nearest speed band, then
+    the fallback (the whole-track limit).
 
     Built from your own clean laps, so it is what you have already reached, not the car's
     true limit: a corner you always under-drive also lowers the limit there. Laps are on
@@ -320,16 +327,20 @@ def grip_limit(laps: dict) -> dict:
     for lap in laps.values():
         if not {"lat_g", "long_g", "speed"} <= set(lap.columns):
             continue
+        if start_m is not None:
+            lap = segment(lap, start_m, end_m)
+            if len(lap) < GRIP_SMOOTH_M:
+                continue
         a, b = _smooth_g(lap)
         sp.append(lap["speed"].values); la.append(a); lo.append(b)
     if not sp:
-        return {}
+        return fallback or {}
     speed, lat, lon = np.concatenate(sp), np.concatenate(la), np.concatenate(lo)
     ok = ~(np.isnan(speed) | np.isnan(lat) | np.isnan(lon))
     speed, lat, lon = speed[ok], lat[ok], lon[ok]
     total = np.hypot(lat, lon)
     sb, db = _cells(speed, lat, lon)
-    n_sb = int(sb.max()) + 1
+    n_sb = max(int(sb.max()) + 1 if sb.size else 0, len((fallback or {}).get("g", [])))
     table: list[list[float | None]] = []
     for i in range(n_sb):
         row = []
@@ -337,14 +348,25 @@ def grip_limit(laps: dict) -> dict:
             v = total[(sb == i) & (db == j)]
             row.append(round(float(np.percentile(v, GRIP_PCT)), 3) if v.size >= GRIP_MIN_SAMPLES else None)
         table.append(row)
+    own = [[x is not None for x in r] for r in table]
     # cells with too few samples borrow the nearest speed band that has enough
     for j in range(GRIP_DIR_BINS):
-        have = [i for i in range(n_sb) if table[i][j] is not None]
+        have = [i for i in range(n_sb) if own[i][j]]
         for i in range(n_sb):
             if table[i][j] is None and have:
                 table[i][j] = table[min(have, key=lambda k: abs(k - i))][j]
+            if table[i][j] is None and fallback and i < len(fallback["g"]):
+                table[i][j] = fallback["g"][i][j]
     return {"speed_band_kmh": GRIP_SPEED_BAND_KMH, "dir_bins": GRIP_DIR_BINS, "percentile": GRIP_PCT,
             "laps": len(sp), "g": table}
+
+
+def grip_limits_by_corner(laps: dict, track: dict, track_limit: dict) -> dict[str, dict]:
+    """One grip limit per corner (see grip_limit), falling back to the whole-track limit."""
+    if not track_limit:
+        return {}
+    return {c["name"]: grip_limit(laps, c["start_m"], c["end_m"], fallback=track_limit)
+            for cx in track["complexes"] for c in cx["corners"]}
 
 
 def grip_use(seg: pd.DataFrame, limit: dict) -> np.ndarray:
