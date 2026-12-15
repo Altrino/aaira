@@ -559,7 +559,8 @@ class Session:
         auto = {
             **common_items,
             "offtracks": (f"{len(where)}" + (": " + ", ".join(where[-3:]) if where else ""), True),
-            "clean_laps": (f"{len(clean)}/{T['clean_laps']}", len(clean) >= T["clean_laps"]),
+            "clean_laps": (f"{len(clean)}/{T['clean_laps']}, under {laptime_text(best * (1 + T['clean_within']))}",
+                           len(clean) >= T["clean_laps"]),
             "slow_laps_per_section": (
                 ", ".join(f"{s} {n}/{T['slow_laps_per_section']}" for s, n in sections) or "after 3 clean laps",
                 bool(sections) and not weak),
@@ -625,6 +626,12 @@ class Session:
 
 
 # ---------------------------------------------------------------- main loop
+
+def laptime_text(t: float) -> str:
+    """Seconds as iRacing shows lap times: 49.701 or 1:28.123."""
+    m, sec = divmod(t, 60)
+    return f"{int(m)}:{sec:06.3f}" if m else f"{sec:.3f} s"
+
 
 def sample_gaps(raw: pd.DataFrame, max_s: float = 0.5) -> list[tuple[float, float]]:
     """Where the recording missed samples for more than max_s: inputs there can't be trusted."""

@@ -28,7 +28,7 @@
     {
       "id": "clean_laps",
       "type": "auto",
-      "label": "Clean laps (within 1.5% of best)"
+      "label": "Clean laps (no incidents)"
     },
     {
       "id": "slow_laps_per_section",

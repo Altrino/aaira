@@ -154,13 +154,13 @@ class Overlay:
             if state.get("phase"):         # big, so the switch from warm-up is obvious
                 _label(self.frame, state["phase"], OK if not state["phase"].startswith("WARM") else TODO,
                        bold=True, font=("Segoe UI", 16))
-            _label(self.frame, state.get("lap", ""), DIM)
+            # lap time and best: iRacing shows them already (still printed in the terminal)
             for it in state.get("items", []):
                 if it["manual"]:
                     continue
                 mark, color = ("✓", OK) if it["done"] else ("○", TODO)
                 _label(self.frame, f"{mark} {it['label']}: {it['value']}", color)
-            if state.get("next"):
+            if state.get("next") and not state["next"].startswith("Keep driving normally"):   # only real actions
                 _label(self.frame, "Next: " + state["next"], ACCENT, bold=True)
             self._recap(state.get("recap"))
             if state.get("cue", "").endswith(" m") and state.get("experiment"):
