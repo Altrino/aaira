@@ -74,6 +74,7 @@ PHRASES = {
     "min_kmh": ("min speed {a} km/h higher", "min speed {a} km/h lower"),
     "apex_m": ("slowest point {a} m later", "slowest point {a} m earlier"),
     "steer_peak_deg": ("{a} deg more steering", "{a} deg less steering"),
+    "steer_per_g_apex": ("{a} deg more steering per g at apex", "{a} deg less steering per g at apex"),
     "yaw_peak_dps": ("car turned {a} deg/s faster", "car turned {a} deg/s slower"),
     "peak_lat_g": ("{a} g more grip used", "{a} g less grip used"),
     "coast_m": ("{a} m more coasting", "{a} m less coasting"),

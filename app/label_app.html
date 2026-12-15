@@ -97,6 +97,11 @@
   .note { background:#f3f6ff; border-radius:8px; padding:8px 10px; font-size:13px; margin-top:10px; }
   .reveal { background:#fff4d6; border-radius:8px; padding:8px 10px; font-size:13px; margin-top:10px; }
   .hidden { display:none !important; }
+  #evchips { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:5px; } #evchips:empty { display:none; }
+  .ev { display:inline-flex; align-items:center; gap:5px; font-size:12px; border-radius:12px; padding:2px 4px 2px 9px; background:#eef3ff; border:1px solid #c9d6f5; }
+  .ev.weak { background:#f6f7f9; border-style:dashed; border-color:#c7ccd6; color:var(--mute); }
+  .ev button { font-size:11px; padding:0 6px; border-radius:9px; }
+  .ev .x { border:0; background:transparent; color:var(--mute); padding:0 4px; }
 </style>
 </head>
 <body>
@@ -177,7 +182,8 @@
       <h4>Second cause (optional)</h4>
       <select id="cause2"></select>
       <h4>Evidence</h4>
-      <input type="text" id="evidence" placeholder="Click rows in the table, or type">
+      <div id="evchips"></div>
+      <input type="text" id="evidence" placeholder="Click rows in the table, or type more">
       <h4>Note (anything that makes you want to change the rubric)</h4>
       <textarea id="notes"></textarea>
       <div style="display:flex;gap:8px;margin-top:12px">
@@ -306,7 +312,11 @@ function render() {
             video:L.needed_video === "yes",
             invalid:!!L.invalid_reason, invReason:L.invalid_reason ? inv[0] : ""};
   document.getElementById("invText").value = inv.slice(1).join(": ");
-  document.getElementById("evidence").value = L.evidence;
+  // evidence: the rows you picked (each strong or weak) plus anything typed
+  let EI = null; try { EI = L.evidence_items ? JSON.parse(L.evidence_items) : null; } catch (e) {}
+  S.form.ev = EI ? EI.items || [] : [];
+  document.getElementById("evidence").value = EI ? EI.text || "" : L.evidence;
+  drawEvidence();
   document.getElementById("notes").value = L.notes;
   document.getElementById("cause2").value = L.cause_2 || "";
   document.getElementById("replayBtn").disabled = !f.replay;
@@ -391,7 +401,10 @@ async function save() {
   if (!dirsFor(S.form.cause_1).includes(S.form.direction)) { setMsg("Pick a direction.", "chip warn"); return false; }
   const labels = {cause_1:S.form.cause_1, direction:S.form.direction, cause_2:document.getElementById("cause2").value,
                   needed_video:S.form.video ? "yes" : "no",
-                  evidence:document.getElementById("evidence").value.trim(), notes:document.getElementById("notes").value.trim()};
+                  evidence:S.form.ev.map(e => e.says + (e.strength === "weak" ? " (weak)" : "")).concat(
+                    document.getElementById("evidence").value.trim() ? [document.getElementById("evidence").value.trim()] : []).join(", "),
+                  evidence_items:S.form.ev.length ? JSON.stringify({items:S.form.ev, text:document.getElementById("evidence").value.trim()}) : "",
+                  notes:document.getElementById("notes").value.trim()};
   try {
     const r = await api("/api/save", {sheet:S.sheet, item_id:S.data.info.item_id, labels});
     if (!r.in_sheet) setMsg("Saved to the backup file. The sheet is open in another program (Excel?); close it and the next save puts it in.", "chip warn");
@@ -434,9 +447,19 @@ function fmt(v, unit) {
   const dp = ["m", "km/h", "%"].includes(unit) ? 0 : unit === "" || unit === "g" ? 2 : 1;
   return v.toFixed(dp);
 }
-function addEvidence(tok) {
-  const ev = document.getElementById("evidence");
-  ev.value = ev.value ? (ev.value.includes(tok) ? ev.value : ev.value + ", " + tok) : tok;
+// Each picked row becomes a chip: click strong/weak to say how much it supports your cause.
+// Saved as evidence_items so the LLM's evidence (and its confidence) can be scored against yours.
+function addEvidence(item) {
+  if (S.form.ev.some(e => e.says === item.says)) return;
+  S.form.ev.push({...item, strength:"strong"}); drawEvidence();
+}
+function drawEvidence() {
+  const box = document.getElementById("evchips");
+  box.innerHTML = S.form.ev.map((e, j) => `<span class="ev ${e.strength}" title="${esc(e.key || "")}">${esc(e.says)}
+      <button data-j="${j}" class="st" title="Click to switch strong / weak">${e.strength}</button><button data-j="${j}" class="x" title="Remove">×</button></span>`).join("");
+  box.querySelectorAll("button.st").forEach(b => b.onclick = () => {
+    const e = S.form.ev[+b.dataset.j]; e.strength = e.strength === "strong" ? "weak" : "strong"; drawEvidence(); });
+  box.querySelectorAll("button.x").forEach(b => b.onclick = () => { S.form.ev.splice(+b.dataset.j, 1); drawEvidence(); });
 }
 function drawFeatures() {
   // where the time went: entry / exit / full throttle, biggest loss in red
@@ -446,7 +469,8 @@ function drawFeatures() {
       title="${p.from_m} to ${p.to_m} m from the corner start">${pretty(p.name)}<b>${p.s > 0 ? "+" : ""}${p.s.toFixed(2)} s</b></div>`).join("");
   pe.querySelectorAll("div").forEach(el => el.onclick = () => {
     const p = ph[+el.dataset.j];
-    addEvidence(`${p.s >= 0 ? "lost" : "gained"} ${Math.abs(p.s).toFixed(2)} s ${p.name === "full throttle" ? "after full throttle" : "on " + p.name}`);
+    addEvidence({key:"phase_" + p.name.replace(/ /g, "_"), diff:p.s, from_m:p.from_m, to_m:p.to_m,
+      says:`${p.s >= 0 ? "lost" : "gained"} ${Math.abs(p.s).toFixed(2)} s ${p.name === "full throttle" ? "after full throttle" : "on " + p.name}`});
   });
   // inputs: the ones that differ more than usual, topped up with the next biggest
   let rows = S.data.features.slice().sort((a, b) => (b.clear - a.clear) || (b.score - a.score));
@@ -459,7 +483,10 @@ function drawFeatures() {
       <td>${esc(r.says)}</td><td class="n">${fmt(r.run, r.unit)}</td><td class="n">${fmt(r.ref, r.unit)}</td>
       <td class="n mute">${r.normal == null ? "" : fmt(r.normal, r.unit)}</td></tr>`).join("") +
     (!nClear && !S.showAll ? `<tr><td colspan="4" class="mute">Nothing differs more than usual here.</td></tr>` : "");
-  t.querySelectorAll("tr.f").forEach(tr => tr.onclick = () => addEvidence(tr.dataset.says));
+  t.querySelectorAll("tr.f").forEach(tr => tr.onclick = () => {
+    const r = S.data.features.find(f => f.says === tr.dataset.says);
+    addEvidence({key:r.key, says:r.says, diff:r.diff, run:r.run, ref:r.ref, normal:r.normal, beyond_normal:r.clear});
+  });
 }
 
 // ------------------------------------------------------------ charts
@@ -736,7 +763,9 @@ function drawTrack() {
   let out = `<path d="${path(all)}Z" fill="none" stroke="#c9ced8" stroke-width="3" stroke-linejoin="round"/>`;
   if (inC.length) out += `<path d="${path(inC)}" fill="none" stroke="var(--run)" stroke-width="3" stroke-linecap="round"/>`;
   const s0 = M(P[0]);
-  out += `<rect x="${s0[0] - 1}" y="${s0[1] - 4}" width="3" height="8" fill="#1d2330"><title>Start/finish</title></rect>`;
+  const s1 = M(P[1]), sl = Math.hypot(s1[0] - s0[0], s1[1] - s0[1]) || 1;     // start/finish: across the track
+  const nx = -(s1[1] - s0[1]) / sl * 5, ny = (s1[0] - s0[0]) / sl * 5;
+  out += `<path d="M${s0[0] - nx},${s0[1] - ny}L${s0[0] + nx},${s0[1] + ny}" stroke="#1d2330" stroke-width="2.5"><title>Start/finish</title></path>`;
   for (const cr of o.corners) {          // turn numbers at each corner's middle
     const mid = (cr.start_m + cr.end_m) / 2;
     let j = 0; for (let q = 0; q < o.dist.length; q++) if (Math.abs(o.dist[q] - mid) < Math.abs(o.dist[j] - mid)) j = q;
