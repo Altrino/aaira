@@ -79,7 +79,7 @@ def start_screen(checklist: dict, defaults: dict | None = None) -> dict | None:
 
     _label(root, "\nOptions", ACCENT, bold=True)
     for key, text in [("voice", "Speak the next step out loud (only as a lap ends)"),
-                      ("experiments", "Experiments: a deliberate change every few laps (dev data only; off tonight)"),
+                      ("experiments", "Experiments: a staged mistake every 2nd lap, shown big (dev data)"),
                       ("dynamic", "Smaller files: straights at 10 Hz (not recommended)")]:
         tk.Checkbutton(root, text=text, variable=flags[key], **CHECK).pack(fill="x")
 
@@ -132,6 +132,10 @@ class Overlay:
             self.root.title(f"{self.title}: {self.session.out.name}")
             for w in self.frame.winfo_children():
                 w.destroy()
+            if state.get("experiment"):    # staged mistake: biggest thing on screen, few words
+                _label(self.frame, "NEXT LAP ONLY", TODO, bold=True)
+                _label(self.frame, state["experiment"], TODO, bold=True, font=("Segoe UI", 26))
+                _label(self.frame, "Rest of the lap normal.", DIM, font=SMALL)
             if state.get("phase"):         # big, so the switch from warm-up is obvious
                 _label(self.frame, state["phase"], OK if not state["phase"].startswith("WARM") else TODO,
                        bold=True, font=("Segoe UI", 16))
@@ -143,8 +147,6 @@ class Overlay:
                 _label(self.frame, f"{mark} {it['label']}: {it['value']}", color)
             if state.get("next"):
                 _label(self.frame, "Next: " + state["next"], ACCENT, bold=True)
-            if state.get("experiment"):
-                _label(self.frame, "Experiment: " + state["experiment"], TODO, bold=True)
             say = state.get("experiment") or state.get("next", "")
             if self.voice and say and say != self._spoken:   # state changes only at lap end
                 self._spoken = say
@@ -181,7 +183,7 @@ class FinishPanel:
         if not self.top:
             _label(win, "Not enough normal laps for a summary.", DIM)
         for i, r in enumerate(self.top, 1):
-            _label(win, f"{i}. {r['section']}: {r['loss_s']:.2f} s. {r['why']}")
+            _label(win, f"{i}. {r['section']}: {r['loss_s']:.2f} s ({r.get('size', '').replace('_', ' ')}). {r['why']}")
 
         _label(win, "\nFiles (found automatically)", ACCENT, bold=True)
         self.since = since

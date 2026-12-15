@@ -15,11 +15,13 @@ What it does, in order:
     The gate is 2x that spread, at least 0.02 s. Losses under the gate are noise.
     Obvious mistakes (incident laps, or runs slower than typical by more than
     max(0.3 s, 5x spread)) are left out of the baseline and tagged obvious_mistake=yes.
+    Each run gets a size from its loss vs the reference: easy_win > 0.3 s,
+    medium 0.1-0.3 s, fine_tune < 0.1 s. The 30-item sheet takes about a third of each.
  4. For every lap and corner, computes the input features (lap_tools.corner_features)
     for the run and the reference, and their difference (run minus reference).
  5. Writes:
       <session>_all_runs_<ref>.xlsx   every corner run, with blank label columns
-      <session>_label_30_<ref>.xlsx   30 items to label now, mostly above the gate
+      <session>_label_30_<ref>.xlsx   30 items to label now, about a third per size
     (in pilot\\<session> unless --out is given)
       <session>_noise_report.csv      typical time, spread, gate per corner
 """
@@ -48,6 +50,15 @@ def clean_laps(laps: dict) -> list[str]:
     return [k for k, t in times.items() if t <= best * (1 + CLEAN_WITHIN)]
 
 
+# Size of a run's loss vs the corner's reference, so labeling covers the full range.
+SIZES = ["easy_win", "medium", "fine_tune"]
+
+
+def size_of(loss_s: float) -> str:
+    """easy_win > 0.3 s, medium 0.1-0.3 s, fine_tune < 0.1 s."""
+    return "easy_win" if loss_s > 0.3 else "medium" if loss_s >= 0.1 else "fine_tune"
+
+
 MISTAKE_MIN_S = 0.3      # a run this much slower than typical (or 5x the spread) is an obvious mistake
 MISTAKE_SPREADS = 5
 
@@ -57,13 +68,15 @@ def _median_spread(ts: np.ndarray) -> tuple[float, float]:
     return med, 1.4826 * float(np.median(np.abs(ts - med)))
 
 
-def noise_by_corner(laps: dict, track: dict, base: dict) -> tuple[pd.DataFrame, set]:
+def noise_by_corner(laps: dict, track: dict, base: dict, incident: set = frozenset()) -> tuple[pd.DataFrame, set]:
     """Per corner: the typical (median) time and the lap-to-lap spread of your clean runs,
     and the gate = 2x spread (at least 0.02 s). A run counts as a real loss only if it is
     slower than the typical run by more than the gate.
     Obvious mistakes: runs slower than typical by more than max(0.3 s, 5x spread). They are
     left out of the typical time and spread (then recomputed), and tagged in the sheets.
-    `base` = laps allowed in the baseline (no incident points). Returns the report and the
+    `base` = laps allowed in the baseline; `incident` = laps with incident points (all
+    their runs are obvious mistakes). Staged experiment laps are outside `base` but are
+    not mistakes: they are tagged by their own columns. Returns the report and the
     set of (lap, corner) runs that are obvious mistakes."""
     clean = clean_laps(base)
     rows, mistakes = [], set()
@@ -75,7 +88,7 @@ def noise_by_corner(laps: dict, track: dict, base: dict) -> tuple[pd.DataFrame, 
                 continue
             med, mad = _median_spread(ts)
             limit = max(MISTAKE_MIN_S, MISTAKE_SPREADS * mad)
-            bad = {k for k in laps if k not in base or t[k] - med > limit}
+            bad = {k for k in laps if k in incident or t[k] - med > limit}
             keep = np.array([t[k] for k in clean if k not in bad])
             if len(keep) >= 3 and len(keep) < len(ts):
                 med, mad = _median_spread(keep)      # baseline without the mistakes
@@ -133,6 +146,7 @@ def build_items(laps: dict, track: dict, refs: dict, noise: pd.DataFrame, ref_ki
                     "corner_delta_s": round(
                         segment_time(lap, c["start_m"], c["end_m"]) - segment_time(ref, c["start_m"], c["end_m"]), 3),
                 }
+                row["size"] = size_of(row["corner_delta_s"])
                 for k in run_f:
                     row[f"d_{k}"] = _round(run_f[k] - ref_f[k])
                 for k, v in line_f.items():        # already run vs reference
@@ -158,26 +172,49 @@ def _round(x):
     return round(float(x), 2) if x is not None and not (isinstance(x, float) and np.isnan(x)) else None
 
 
-def pick_pilot(items: pd.DataFrame, n: int = 30, below_gate: int = 6, seed: int = 7) -> pd.DataFrame:
-    """Mostly items above the gate, spread across corners, plus a few below it."""
+def staged_items(items: pd.DataFrame) -> pd.DataFrame:
+    """Runs where a staged mistake was asked for: the corner itself, or every corner of the section."""
+    if "experiment_corner" not in items:
+        return items.iloc[0:0]
+    where = items["experiment_corner"].astype(str)
+    return items[(where != "") & ((items["corner"] == where) | (items["complex"] == where))]
+
+
+def pick_pilot(items: pd.DataFrame, n: int = 30, seed: int = 7) -> pd.DataFrame:
+    """Stratified by size so every tier shows up (about a third each where possible):
+    easy_win, medium, fine_tune. Inside a tier, over-gate runs first, spread across corners.
+    Obvious mistakes are in the pool: they are easy wins to label, just not in the baseline."""
     rng = np.random.default_rng(seed)
-    over = items[items["over_gate"]]
-    under = items[~items["over_gate"]]
-    picked = []
-    # Round-robin over corners so no single corner dominates.
-    groups = [g.sample(frac=1, random_state=int(rng.integers(1_000_000_000))) for _, g in over.groupby(["complex", "corner"])]
-    i = 0
-    while len(picked) < n - below_gate and any(i < len(g) for g in groups):
-        for g in groups:
-            if i < len(g) and len(picked) < n - below_gate:
-                picked.append(g.iloc[i])
-        i += 1
-    if len(picked) < n - below_gate:
-        print(f"Note: only {len(picked)} runs are over the gate; filling the pilot with runs under it. "
-              "Drive more laps, or stage some mistakes, to get more real losses.")
-    k = min(below_gate + (n - below_gate - len(picked)), len(under))
-    picked += [r for _, r in under.sample(n=k, random_state=seed).iterrows()]
-    pilot = pd.DataFrame(picked)
+    forced = staged_items(items).head(n // 2)   # staged mistakes always go in: they are dev-set truth
+    items = items.drop(forced.index)
+    n -= len(forced)
+    if len(forced):
+        print(f"Label sheet includes {len(forced)} staged-mistake runs.")
+
+    def ordered(tier: pd.DataFrame) -> list:
+        out = []
+        for part in (tier[tier["over_gate"]], tier[~tier["over_gate"]]):
+            groups = [g.sample(frac=1, random_state=int(rng.integers(1_000_000_000)))
+                      for _, g in part.groupby(["complex", "corner"])]
+            i = 0
+            while any(i < len(g) for g in groups):   # round-robin: no single corner dominates
+                out += [g.iloc[i] for g in groups if i < len(g)]
+                i += 1
+        return out
+
+    pools = {t: ordered(items[items["size"] == t]) for t in SIZES}
+    quota = {t: n // len(SIZES) + (1 if i < n % len(SIZES) else 0) for i, t in enumerate(SIZES)}
+    picked = {t: pools[t][:quota[t]] for t in SIZES}
+    spare = n - sum(len(v) for v in picked.values())
+    for t in SIZES:                                    # a short tier is filled from the others, in order
+        extra = pools[t][len(picked[t]):len(picked[t]) + spare]
+        picked[t] += extra
+        spare -= len(extra)
+    counts = ", ".join(f"{t} {len(picked[t])}" for t in SIZES)
+    print(f"Label sheet by size: {counts}.")
+    if any(len(picked[t]) < quota[t] for t in SIZES):
+        print("Note: some sizes are short. Drive more laps, or stage some mistakes, to fill them.")
+    pilot = pd.concat([forced, pd.DataFrame([r for t in SIZES for r in picked[t]])])
     return pilot.sample(frac=1, random_state=seed)  # shuffle so order gives nothing away
 
 
@@ -317,18 +354,23 @@ def main() -> None:
     args.out = args.out or Path("pilot") / session
 
     track = None if args.track is None else load_track(args.track)
-    skip = excluded_laps(args.laps)
+    exps = json.loads((args.laps / "experiments.json").read_text()) if (args.laps / "experiments.json").exists() else {}
+    skip = excluded_laps(args.laps) - set(exps)   # warm-up laps: dropped. Staged laps: kept as items (dev-set truth)
     laps = {k: resample_by_distance(v) for k, v in load_laps(args.laps).items() if k not in skip}
     if track is None:
         track = auto_track(laps, args.laps)
     if skip:
-        print(f"Left out {len(skip)} warm-up or experiment laps: {', '.join(sorted(skip))}")
+        print(f"Left out {len(skip)} warm-up laps: {', '.join(sorted(skip))}")
     ctx = load_context(args.laps)
     policy = offtrack_policy()
     kinds = {k: lap_offtrack_kind(ctx.get(k, {}), policy) for k in laps}
     offlaps = {k for k, v in kinds.items() if v == "mistake"}
-    offlaps |= {k for k in laps if (ctx.get(k, {}).get("incidents_added") or 0) > 0}   # incident points: never baseline
-    base = {k: v for k, v in laps.items() if k not in offlaps}   # off-track mistakes: labeled, never a reference
+    incident = {k for k in laps if (ctx.get(k, {}).get("incidents_added") or 0) > 0}   # incident points: never baseline
+    offlaps |= incident
+    staged = {k for k in laps if k in exps}
+    if staged:
+        print(f"{len(staged)} staged experiment laps: kept as items, left out of references and noise.")
+    base = {k: v for k, v in laps.items() if k not in offlaps and k not in staged}   # off-track mistakes: labeled, never a reference
     if offlaps:
         print(f"{len(offlaps)} laps with off-track mistakes: kept as items, left out of references and noise.")
     tl = [k for k, v in kinds.items() if v == "track_limits"]
@@ -338,11 +380,15 @@ def main() -> None:
     if args.reference == "external" and ext is None:
         raise SystemExit("--reference external needs --ref-lap")
 
-    noise, mistakes = noise_by_corner(laps, track, base)
+    noise, mistakes = noise_by_corner(laps, track, base, incident)
     refs = pick_references(base, track, args.reference, ext)
     items = build_items(laps, track, refs, noise, args.reference, ctx, mistakes)
     if items.empty:
         raise SystemExit(f"Only {len(laps)} counted lap(s) after warm-up: drive more laps, then run this again.")
+    # Staged mistakes: what you were asked to do, and where (a corner like S3-C1, or a whole section like S3).
+    here = [exps.get(r.lap, {}).get("corner") in (r.corner, r.complex) for r in items.itertuples()]
+    items["experiment_cause"] = [exps[r.lap]["cause"] if h else "" for r, h in zip(items.itertuples(), here)]
+    items["experiment_corner"] = [exps[r.lap]["corner"] if h else "" for r, h in zip(items.itertuples(), here)]
     spread = input_spread(base, track)
 
     args.out.mkdir(parents=True, exist_ok=True)
