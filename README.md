@@ -11,8 +11,7 @@ Records your iRacing laps and builds labeling sheets. Your laps and sheets stay 
    git clone https://github.com/Altrino/aaira.git
    ```
    A browser window asks you to sign in to GitHub once. This makes the folder `C:\Users\Albert Huang\aaira`.
-3. Double-click `setup.bat` in that folder.
-4. Move your old `laps` folder from `AI Driving App` into `aaira` (optional, to keep sessions in one place).
+3. Double-click `setup.bat` in that folder. It also copies your laps and sheets from the old `AI Driving App` folder, if it finds one. It never overwrites or deletes anything.
 
 ## Every day
 
