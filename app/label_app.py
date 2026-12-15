@@ -61,6 +61,9 @@ FEATURES = {
     "throttle_off_m": ("Off throttle", "m"), "speed_at_ref_brake_kmh": ("Speed at ref's brake point", "km/h"),
     "speed_lost_kmh": ("Speed scrubbed", "km/h"), "throttle_after_apex": ("Throttle used after apex", "%"),
     "pickup_to_full_m": ("Pickup to full throttle", "m"), "turn_in_m": ("Turn-in", "m"),
+    # grip use: share of the most grip this car showed at that speed and direction (lap_tools.grip_limit)
+    "grip_entry_pct": ("Grip used, entry", "%"), "grip_exit_pct": ("Grip used, exit", "%"),
+    "grip_low_pct": ("Grip used, weakest 20 m", "%"),
 }
 
 # How a difference reads in words: (when you are higher, when you are lower). {a} = size.
@@ -82,6 +85,9 @@ PHRASES = {
     "throttle_on_m": ("throttle pickup {a} m later", "throttle pickup {a} m earlier"),
     "full_throttle_m": ("full throttle {a} m later", "full throttle {a} m earlier"),
     "exit_kmh": ("{a} km/h faster out", "{a} km/h slower out"),
+    "grip_entry_pct": ("used {a}% more grip on entry", "used {a}% less grip on entry"),
+    "grip_exit_pct": ("used {a}% more grip on exit", "used {a}% less grip on exit"),
+    "grip_low_pct": ("weakest stretch used {a}% more grip", "weakest stretch used {a}% less grip"),
     "line_entry_m": ("{a} m tighter at entry", "{a} m wider at entry"),
     "line_apex_m": ("{a} m tighter at apex", "{a} m wider at apex"),
     "line_exit_m": ("{a} m tighter at exit", "{a} m wider at exit"),
@@ -294,6 +300,11 @@ class Session:
                              "lon": [round(float(x), 7) for x in pts["lon"]], "corners": corners}
         return self._outline
 
+    @property
+    def grip(self) -> dict | None:
+        """The car's grip limit from make_label_sheets (None for sheets built before it)."""
+        return self.corners.get("grip_limit") or None
+
     def spread(self, corner: str) -> dict:
         return (self.corners.get("spread") or {}).get(corner, {})
 
@@ -309,7 +320,7 @@ class Session:
             for p in sorted(self.folder.glob("*_lap*.csv")):
                 try:
                     seg = segment(self.lap(p.stem), c["start_m"], c["end_m"])
-                    rows.append({**corner_features(seg), **extra_features(seg, ff)})
+                    rows.append({**corner_features(seg, self.grip), **extra_features(seg, ff)})
                 except Exception:
                     continue
             df = pd.DataFrame(rows)
@@ -499,8 +510,9 @@ def line_offset(run: dict, ref: dict) -> list | None:
     return [None if x != x else round(float(x), 2) for x in inside]
 
 
-def feature_table(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, row: pd.Series, spread: dict) -> list[dict]:
-    rf, ff = corner_features(run_seg), corner_features(ref_seg)
+def feature_table(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, row: pd.Series, spread: dict,
+                  grip: dict | None = None) -> list[dict]:
+    rf, ff = corner_features(run_seg, grip), corner_features(ref_seg, grip)
     rf.update(extra_features(run_seg, ff))
     ff.update(extra_features(ref_seg, ff))
     rows = []
@@ -674,7 +686,7 @@ class State:
             "complex_span": {"start_m": cx["start_m"], "end_m": cx["end_m"]},
             "traces": traces(run, ref, a, b),
             "track": se.outline(ref),
-            "features": feature_table(run_c, ref_c, row, {**spread, **se.input_spread(c, ref_id)}),
+            "features": feature_table(run_c, ref_c, row, {**spread, **se.input_spread(c, ref_id)}, se.grip),
             "phases": time_phases(run_c, ref_c, corner_features(ref_c)),
             "note": note,
             "status": [sh.is_done(r) for _, r in sh.df.iterrows()],

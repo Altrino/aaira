@@ -98,7 +98,7 @@ Labels save into the sheet as you go, plus a backup file next to it. Older .xlsx
 | logger_windows.py | The three screens and Windows voice |
 | checklist.json | Data targets and checklist steps (edit freely) |
 | suggest_corners.py | Plot and suggested corner boundaries |
-| make_label_sheets.py | References, noise gate, features, labeling sheets |
+| make_label_sheets.py | References, noise gate, features, grip used per corner, labeling sheets |
 | excel_sheet.py | Label sheet columns and the rubric's label list (CSV; older Excel sheets still readable) |
 | plot_run_vs_reference.py | Trace comparison picture per item (like Garage 61) |
 | jump_to_replay.py | Jumps the iRacing replay to a corner run |
