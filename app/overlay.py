@@ -130,6 +130,9 @@ class Overlay:
             self._last = key
             for w in self.frame.winfo_children():
                 w.destroy()
+            if state.get("phase"):         # big, so the switch from warm-up is obvious
+                _label(self.frame, state["phase"], OK if not state["phase"].startswith("WARM") else TODO,
+                       bold=True, font=("Segoe UI", 16))
             _label(self.frame, state.get("lap", ""), DIM)
             for it in state.get("items", []):
                 if it["manual"]:

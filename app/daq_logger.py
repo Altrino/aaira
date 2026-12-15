@@ -151,7 +151,7 @@ class Session:
         self.out, self.track = out, track
         self.cl = checklist or DEFAULT_CHECKLIST
         self.T = self.cl["targets"]
-        self.state: dict = {"lap": "Waiting for the first full lap...", "items": [], "next": "", "experiment": ""}
+        self.state: dict = {"phase": f"WARM-UP 0/{self.T['warmup_laps']}", "lap": "Waiting for the first full lap...", "items": [], "next": "", "experiment": ""}
         out.mkdir(parents=True, exist_ok=True)
         self.ctx = self._load_json("lap_context.json")
         self.experiments = self._load_json("experiments.json")
@@ -325,9 +325,14 @@ class Session:
         }
         if not times:
             tag = "warm-up lap" if name in warm else "experiment lap"
-            nxt = smoke_problem or "Warm up. These laps don't count."
-            self.state = {"lap": f"{name} saved ({tag}).", "items": self._items(common_items), "next": nxt, "experiment": ""}
-            return [self.state["lap"], f"NEXT: {nxt}"]
+            warm_done = len(warm) >= T["warmup_laps"]
+            phase = "DATA COLLECTION" if warm_done else f"WARM-UP {len(warm)}/{T['warmup_laps']}"
+            # The moment warm-up ends, say so: the next lap already counts.
+            nxt = smoke_problem or ("Warm-up done. From now on every lap counts: drive normally."
+                                    if warm_done else "Warm up. These laps don't count.")
+            self.state = {"phase": phase, "lap": f"{name} saved ({tag}).", "items": self._items(common_items),
+                          "next": nxt, "experiment": ""}
+            return [f"== {phase} ==", self.state["lap"], f"NEXT: {nxt}"]
         best_id = min(times, key=times.get)
         best = times[best_id]
         policy = (T.get("offtrack_policy", "allow_short"), float(T.get("offtrack_short_s", 0.3)))
@@ -393,8 +398,9 @@ class Session:
             self.pending_experiment = {"cause": cause, "corner": corner, "instruction": text.format(c=corner)}
             experiment = f"Next lap only: {text.format(c=corner)}. Rest of the lap normal."
 
-        self.state = {"lap": lap_line, "items": items, "next": nxt, "experiment": experiment}
-        lines = [lap_line]
+        phase = "ENOUGH DATA" if nxt.startswith("Enough data") else "DATA COLLECTION"
+        self.state = {"phase": phase, "lap": lap_line, "items": items, "next": nxt, "experiment": experiment}
+        lines = [f"== {phase} ==", lap_line]
         lines += [f"[{'x' if i['done'] else ' '}] {i['label']}: {i['value']}" for i in items if not i["manual"]]
         lines.append(f"NEXT: {nxt}")
         if experiment:
