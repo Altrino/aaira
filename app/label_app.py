@@ -202,6 +202,7 @@ class Session:
         self.corners = json.loads(cf.read_text())
         self.folder = folder
         self.laps: dict[str, pd.DataFrame] = {}
+        self.replay_file = ""
         self.notes = self._notes()
 
     def lap(self, lap_id: str) -> pd.DataFrame:
@@ -224,6 +225,7 @@ class Session:
         if p.exists():
             try:
                 for entry in json.loads(p.read_text()).values():
+                    self.replay_file = (entry.get("files") or {}).get("replay") or self.replay_file
                     for k, v in (entry.get("notes") or {}).items():
                         if v and str(v).strip() not in {"-", ""}:
                             out[k] = str(v).strip()
@@ -392,6 +394,7 @@ class State:
         info["lap_no"] = str(row["lap"]).rsplit("_lap", 1)[-1].lstrip("0") or "0"
         info["ref_lap_no"] = ref_id.rsplit("_lap", 1)[-1].lstrip("0") if "_lap" in ref_id else ref_id
         info["session"] = se.folder.name
+        info["replay_file"] = se.replay_file
         staged = row.get("experiment_cause")
         staged = "" if staged is None or (isinstance(staged, float) and math.isnan(staged)) else str(staged)
         labels = sh.labels_of(row)
@@ -458,11 +461,17 @@ class State:
         return {"msg": "\n".join(msgs) or "Nothing to rebuild."}
 
 
-def jump_replay(spec: str) -> str:
+LAST_OPENED: dict[str, str] = {}
+
+
+def jump_replay(spec: str, replay_file: str = "") -> str:
     try:
         session_num, seconds = spec.split()
         from jump_to_replay import jump
-        return jump(int(session_num), float(seconds))
+        msg = jump(int(session_num), float(seconds), replay_file, LAST_OPENED.get("rpy"))
+        if replay_file and "another session" not in msg and not msg.startswith("Open this"):
+            LAST_OPENED["rpy"] = replay_file
+        return msg
     except Exception as e:  # noqa: BLE001
         return f"Couldn't jump the replay: {e}"
 
@@ -509,7 +518,7 @@ def make_handler(state: State):
                 if u.path == "/api/save":
                     self._json(state.save(body["sheet"], body["item_id"], body["labels"]))
                 elif u.path == "/api/replay":
-                    self._json({"msg": jump_replay(body.get("replay", ""))})
+                    self._json({"msg": jump_replay(body.get("replay", ""), body.get("replay_file", ""))})
                 elif u.path == "/api/relabel":
                     self._json(state.make_relabel(body["sheet"]))
                 elif u.path == "/api/check":

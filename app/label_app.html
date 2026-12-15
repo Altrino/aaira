@@ -257,7 +257,7 @@ function render() {
   document.getElementById("notes").value = L.notes;
   document.getElementById("cause2").value = L.cause_2 || "";
   document.getElementById("replayBtn").disabled = !f.replay;
-  document.getElementById("replayBtn").title = f.replay ? "Needs iRacing open with this session's replay" : "No replay link for this lap";
+  document.getElementById("replayBtn").title = f.replay ? (f.replay_file ? `Opens ${f.replay_file} in iRacing if needed` : "Needs this session's replay open in iRacing") : "No replay link for this lap";
   const rv = document.getElementById("reveal");
   rv.classList.toggle("hidden", !(d.staged && d.staged !== "hidden"));
   if (d.staged && d.staged !== "hidden") rv.innerHTML = `Staged lap: you were asked for <b>${pretty(d.staged)}</b> here.` +
@@ -336,8 +336,8 @@ async function saveNext() {
 async function move(k) { const j = S.i + k; if (j >= 0 && j < S.data.n) await load(j); }
 async function replay() {
   if (!S.data.info.replay) return;
-  setMsg("Jumping the replay...");
-  const r = await api("/api/replay", {replay:S.data.info.replay});
+  setMsg("Jumping the replay (if iRacing has to open it, this takes up to a minute)...");
+  const r = await api("/api/replay", {replay:S.data.info.replay, replay_file:S.data.info.replay_file || ""});
   if (!S.form.video) { S.form.video = true; drawForm(); setMsg(r.msg + " Marked 'Needed video' (untick if you didn't need it)."); }
   else setMsg(r.msg);
 }
