@@ -116,7 +116,7 @@
         <span style="flex:1"></span><button id="exBtn" onclick="toggleExaggerate()" title="Draw the gap between the lines 5 times bigger">Gap ×5<kbd>L</kbd></button></div>
       <svg id="map"></svg>
       <svg id="track"></svg>
-      <div id="mapkey"><b style="color:#374151">B</b> brakes on · <b style="color:#374151">min</b> slowest point · <b style="color:#374151">T</b> throttle on ·
+      <div id="mapkey"><b style="color:#374151">B</b> brakes on · <b style="color:#374151">I</b> turn-in · <b style="color:#374151">min</b> slowest point · <b style="color:#374151">T</b> throttle on ·
         gap <span style="display:inline-block;width:60px;height:8px;vertical-align:middle;border-radius:2px;background:linear-gradient(90deg,#def5de,#006d2c)"></span> 0 to 2 m+, ticks every 10 m</div>
     </div>
     <div class="card" id="evid">
@@ -626,7 +626,7 @@ function drawMap(x0, x1) {
   };
   S.mapMarks = [];
   const marks = [];
-  for (const who of ["ref", "run"]) for (const [key, mark] of [["brake_on_m", "B"], ["apex_m", "min"], ["throttle_on_m", "T"]]) {
+  for (const who of ["ref", "run"]) for (const [key, mark] of [["brake_on_m", "B"], ["turn_in_m", "I"], ["apex_m", "min"], ["throttle_on_m", "T"]]) {
     const v = feat[key] && feat[key][who];
     if (v === null || v === undefined) continue;
     const near = marks.find(m => m.who === who && Math.abs(m.v - v) < 8);   // close together: one tick, both letters

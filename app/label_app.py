@@ -36,6 +36,7 @@ PORT = 8765
 MARGIN_M = 60          # traces show a little before and after the complex
 LINE_BEND_PTS = 20      # bend direction from heading change over this many trace points (2 m each)
 LINE_BEND_MIN = 0.05    # heading change (sine) below this = straight: keep the last bend's inside
+TURN_IN_MIN_DEG = 10   # a corner needs at least this much steering to have a turn-in
 PHASE_MIN_M = 10       # a corner phase shorter than this is merged into the next
 STEP_M = 2             # trace resolution sent to the page (meters)
 RELABEL_WAIT_DAYS = 3
@@ -58,7 +59,7 @@ FEATURES = {
     # lifting early, scrubbing speed, throttle use and how fast it reaches 100%)
     "throttle_off_m": ("Off throttle", "m"), "speed_at_ref_brake_kmh": ("Speed at ref's brake point", "km/h"),
     "speed_lost_kmh": ("Speed scrubbed", "km/h"), "throttle_after_apex": ("Throttle used after apex", "%"),
-    "pickup_to_full_m": ("Pickup to full throttle", "m"),
+    "pickup_to_full_m": ("Pickup to full throttle", "m"), "turn_in_m": ("Turn-in", "m"),
 }
 
 # How a difference reads in words: (when you are higher, when you are lower). {a} = size.
@@ -87,6 +88,7 @@ PHRASES = {
     "speed_lost_kmh": ("scrubbed {a} km/h more", "scrubbed {a} km/h less"),
     "throttle_after_apex": ("{a}% more throttle after apex", "{a}% less throttle after apex"),
     "pickup_to_full_m": ("took {a} m longer to reach full throttle", "reached full throttle {a} m sooner"),
+    "turn_in_m": ("turned in {a} m later", "turned in {a} m earlier"),
     "gear_apex": ("{a} gear higher at apex", "{a} gear lower at apex"),
     "upshift_m": ("upshifted {a} m later", "upshifted {a} m earlier"),
     "min_throttle": ("{a}% more minimum throttle", "{a}% less minimum throttle"),
@@ -392,6 +394,14 @@ def extra_features(seg: pd.DataFrame, ref_f: dict) -> dict:
     ra = ref_f.get("apex_m")
     if ra is not None and ra == ra and (d >= ra).any():
         f["throttle_after_apex"] = float(thr[d >= ra].mean() * 100)
+    st = seg["steer"].values
+    if not np.isnan(st).all():
+        # turn-in: going back from the most steering in the corner, where steering that way
+        # last rose past a third of that peak (so the previous corner's unwinding doesn't count)
+        k = int(np.nanargmax(np.abs(st)))
+        if abs(st[k]) > TURN_IN_MIN_DEG:
+            below = np.flatnonzero(st[:k + 1] * np.sign(st[k]) < abs(st[k]) / 3)
+            f["turn_in_m"] = float(d[below[-1] + 1 if below.size else 0])
     cf = corner_features(seg)
     if cf.get("full_throttle_m") == cf.get("full_throttle_m") and cf.get("throttle_on_m") == cf.get("throttle_on_m"):
         f["pickup_to_full_m"] = float(cf["full_throttle_m"] - cf["throttle_on_m"])
