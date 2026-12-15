@@ -1,10 +1,10 @@
 """Data acquisition logger: records iRacing laps live and tells you, between laps,
 what data the project still needs.
 
-    python daq_logger.py          (or double-click the .exe): start screen with all options
-    python daq_logger.py --out laps\\spa_s1 --track tracks\\spa.json --voice
-    python daq_logger.py --out laps\\daytona_s1                      (no track file yet)
-    python daq_logger.py --out laps\\spa_s2 --track tracks\\spa.json --experiments
+    python app/daq_logger.py          (or double-click the .exe): start screen with all options
+    python app/daq_logger.py --out laps\\spa_s1 --track tracks\\spa.json --voice
+    python app/daq_logger.py --out laps\\daytona_s1                      (no track file yet)
+    python app/daq_logger.py --out laps\\spa_s2 --track tracks\\spa.json --experiments
 
 What it does
   - Saves every finished lap in the kit's format (+ lap_context.json for fuel, tires, temps).

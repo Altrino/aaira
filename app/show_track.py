@@ -1,6 +1,6 @@
 """Help write a track file: plot the fastest lap and suggest corner boundaries.
 
-    python show_track.py laps/my_session --out track_plot.png
+    python app/show_track.py laps/my_session --out track_plot.png
 
 Prints one suggested corner per braking or lift zone, with start and end in
 meters. Group them into complexes by hand (a chicane's two corners go in one

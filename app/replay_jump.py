@@ -3,7 +3,7 @@
 Each row of the labeling sheet has a "replay" cell like "2 1834.6" (session number,
 seconds into the session, already 3 s before the corner). With iRacing open and
 that session's replay loaded:
-    python replay_jump.py 2 1834.6
+    python app/replay_jump.py 2 1834.6
 
 Replay times come from replay_index.json, which daq_logger.py writes while you
 drive. Laps from .ibt or Garage 61 files have no replay link yet.
@@ -16,7 +16,7 @@ import sys
 
 def main() -> None:
     if len(sys.argv) != 3:
-        raise SystemExit("usage: python replay_jump.py <session_num> <seconds>")
+        raise SystemExit("usage: python app/replay_jump.py <session_num> <seconds>")
     session_num, seconds = int(sys.argv[1]), float(sys.argv[2])
 
     import irsdk  # pip install pyirsdk

@@ -1,8 +1,8 @@
 @echo off
-REM Starts the data logger. Keep this file in the kit folder, next to daq_logger.py.
+REM Starts the data logger. Keep this file in the kit folder, next to the app folder.
 cd /d "%~dp0"
-if not exist daq_logger.py (
-  echo This file must sit in the kit folder, next to daq_logger.py.
+if not exist app\daq_logger.py (
+  echo This file must sit in the kit folder, next to the app folder.
   echo Now it is in: %CD%
   pause
   exit /b 1
@@ -22,8 +22,8 @@ if errorlevel 1 (
 .venv\Scripts\python -c "import tkinter" >nul 2>&1
 if errorlevel 1 (
   echo No tkinter in this Python: running in the terminal only. Laps go to laps\session_latest.
-  .venv\Scripts\python daq_logger.py --no-window --out laps\session_latest %*
+  .venv\Scripts\python app\daq_logger.py --no-window --out laps\session_latest %*
 ) else (
-  .venv\Scripts\python daq_logger.py %*
+  .venv\Scripts\python app\daq_logger.py %*
 )
 if errorlevel 1 pause

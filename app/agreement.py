@@ -1,6 +1,6 @@
 """How often two labelings agree on cause_1: you vs. your blind relabel, or you vs. an expert.
 
-    python agreement.py pilot/pilot_30_best_lap.xlsx pilot/relabel_15.xlsx
+    python app/agreement.py pilot/pilot_30_best_lap.xlsx pilot/relabel_15.xlsx
 
 Prints:
   - percent agreement, with a 95% Wilson interval (honest for small samples)

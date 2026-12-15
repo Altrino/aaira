@@ -16,7 +16,7 @@ for %%p in (pandas numpy openpyxl matplotlib pyirsdk) do (
   %PY% -m pip install %%p || echo *** %%p failed to install ***
 )
 REM Optional faster .ibt reader. Prebuilt wheel only; skipped if none exists for this Python.
-%PY% -m pip install --only-binary=:all: -r requirements-ibt.txt >nul 2>&1 && echo libibt installed. || echo libibt skipped: .ibt files will be read with pyirsdk instead. That is fine.
+%PY% -m pip install --only-binary=:all: -r app\requirements-ibt.txt >nul 2>&1 && echo libibt installed. || echo libibt skipped: .ibt files will be read with pyirsdk instead. That is fine.
 echo.
 echo Checking...
 %PY% -c "import pandas, numpy, openpyxl, matplotlib, irsdk; print('Packages OK')" || echo *** Some packages are missing. Send this window's text to Claude. ***

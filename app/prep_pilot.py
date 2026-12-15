@@ -1,8 +1,8 @@
 """Build the pilot labeling sheet from one session of laps.
 
-    python prep_pilot.py laps/my_session tracks/my_track.json --reference best_lap --out pilot/
-    python prep_pilot.py laps/my_session tracks/my_track.json --reference stitched --out pilot/
-    python prep_pilot.py laps/my_session tracks/my_track.json --reference external \
+    python app/prep_pilot.py laps/my_session tracks/my_track.json --reference best_lap --out pilot/
+    python app/prep_pilot.py laps/my_session tracks/my_track.json --reference stitched --out pilot/
+    python app/prep_pilot.py laps/my_session tracks/my_track.json --reference external \
         --ref-lap laps/pro/pro_lap01.csv --out pilot/
 
 What it does, in order:
