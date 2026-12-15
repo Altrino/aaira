@@ -60,36 +60,32 @@ python app\make_label_sheets.py laps\<session> --reference best_lap
 - Each run gets a `size` from its loss vs the reference: `easy_win` (over 0.3 s), `medium` (0.1 to 0.3 s), `fine_tune` (under 0.1 s). The 30-item sheet takes about a third of each, over-gate runs first.
 - Obvious mistakes are kept out of that baseline and tagged `obvious_mistake = yes`: laps with incident points, and runs slower than typical by more than 0.3 s or 5x the spread. They stay in the sheet to label.
 - Warm-up laps and active-reset laps (the car jumps along the track, or an impossible lap time) are left out automatically. Laps with an off-track that cost incident points stay as items but are never used as a reference or for noise. Offs with no incident points are legal track use: the lap stays clean.
-- Writes into `pilot\<session>`: `<session>_label_30_best_lap.xlsx` (label this one), `<session>_all_runs_best_lap.xlsx` (everything), plots and the noise report.
+- Writes into `pilot\<session>`: `<session>_label_30_best_lap.csv` (label this one, on the labeling screen), `<session>_all_runs_best_lap.csv` (everything), plots, corner positions and the noise report. Plain CSV: you never need to open them.
 - `--reference stitched` compares each complex to your fastest run of it from any lap. `--reference external --ref-lap <lap csv>` compares to someone else's lap (keep that lap outside your laps folder).
 - Start with best_lap tonight. Same rubric for all three later.
 
-## 5. Label (about 1 min per item, 30-45 min)
+## 5. Label (about 1 min per item)
 
-Open `<session>_label_30_best_lap.xlsx`. For each row fill the yellow columns:
-- `cause_1` (dropdown): the first input that differs from the reference before the time loss grows. Follow the decision procedure in the project doc.
-- `direction` (dropdown): early, late, more, less.
-- `cause_2` (optional): a second contributing cause.
-- `confidence`: sure or unsure.
-- `needed_video` (dropdown): yes if you couldn't decide from the plot alone.
-- `evidence`: the column(s) you based it on, e.g. `d_brake_on_m -11`.
+Double-click `label.bat`. Your browser opens the labeling screen (only your PC can see it). Pick a sheet, then for each item:
+- **Look:** your traces (red) vs the reference (blue), the corner shaded, an orange line where the loss starts, and a GPS map of both lines. Hover for values. "Corner" and "Section" switch the zoom.
+- **Read the table:** inputs that differ more than usual are yellow. Click a row to add it as evidence.
+- **Pick:** the cause (keys 1-9, 0, Q-T), direction (Z X C B N), optional second cause, Unsure (U), Needed video (V).
+- **Stuck?** Watch replay (P) jumps iRacing's replay there, and ticks Needed video.
+- **Enter** saves and goes to the next unlabeled item. Arrow keys move without saving.
 
 Rules:
-- Start with the `plot` link: your traces vs the reference, corner shaded.
-- Stuck? Watch the replay: with iRacing open on that replay, run `python app\jump_to_replay.py` plus the `replay` cell (e.g. `python app\jump_to_replay.py 0 343.9`). Then set `needed_video` to yes, since the model can't see video.
-- An input "differs clearly" only if its `d_` value is bigger than the `spread` tab shows for that corner.
-- `gap_grows_at_m`: where the time loss starts building (meters from the corner start). Look for the cause at or before it.
-- Fast corner, no braking, throttle eased? Use `lift`.
-- `offtrack_here`: iRacing reported the car off track in this corner (and on what: grass, gravel...). The off-track is the result; label the input that caused it.
-- `d_*` columns are run minus reference. Positions (`_m`) are meters from the corner's start, so `d_brake_on_m = -11` means you braked 11 m earlier.
-- `d_line_*` columns: meters off the reference line (+ = more to the inside). `ctx_*` columns: fuel and temps for that lap.
-- If you can't tell, use `insufficient_evidence`. Don't guess.
-- Write a note when a row makes you want to change the rubric. Those notes are the point of the pilot.
+- Cause = the first input that differs clearly, at or before where the loss starts.
+- Fast corner, no braking, throttle eased? `lift`.
+- Off track: label the input that caused it.
+- Can't tell? `insufficient_evidence`. Don't guess.
+- Write a note when an item makes you want to change the rubric.
+- Staged laps: what you were asked to do shows only after you save.
+
+Labels save into the sheet as you go, plus a backup file next to it. Older .xlsx sheets still open here too.
 
 ## 6. Later (not tonight)
 
-- In 3+ days, without looking at your labels: `python app\make_blind_relabel.py pilot\<session>\<session>_label_30_best_lap.xlsx` (all 30, reshuffled, saved next to it as `..._blind_relabel.xlsx`), label it, then `python app\label_agreement.py <label sheet> <blind relabel sheet>`. That agreement is the ceiling.
-- Then `python app\pilot_pass_fail.py <label sheet> <blind relabel sheet>` prints PASS or FAIL for the three targets, and what to fix.
+- In 3+ days, without looking at your labels: on the labeling screen's home page, click **Make blind relabel** (all 30, reshuffled), label it the same way, then click **Check agreement**. It prints PASS or FAIL for the three targets, and what to fix. That agreement is the ceiling.
 - Give an expert the same 30 rows and run `label_agreement.py` on their file vs. yours.
 
 ## Files (all in `app`)
@@ -103,9 +99,10 @@ Rules:
 | checklist.json | Data targets and checklist steps (edit freely) |
 | suggest_corners.py | Plot and suggested corner boundaries |
 | make_label_sheets.py | References, noise gate, features, labeling sheets |
-| excel_sheet.py | Excel sheet with dropdowns, rubric tab |
+| excel_sheet.py | Label sheet columns and the rubric's label list (CSV; older Excel sheets still readable) |
 | plot_run_vs_reference.py | Trace comparison picture per item (like Garage 61) |
 | jump_to_replay.py | Jumps the iRacing replay to a corner run |
+| label_app.py, label_app.html | The labeling screen (`label.bat`) |
 | add_gps_from_ibt.py | Adds GPS from the .ibt to a session's laps (the finish panel runs it) |
 | repair_old_session.py | Fixes sessions recorded before Dec 15 (lap times, missed off-tracks) |
 | pilot_pass_fail.py | Pilot pass/fail against the three targets |

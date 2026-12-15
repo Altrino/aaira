@@ -1,4 +1,4 @@
-"""The labeling sheet: an Excel file with dropdowns so labels stay inside the rubric."""
+"""The labeling sheet: a CSV (labeled in label_app.py), or the older Excel file with dropdowns."""
 
 from __future__ import annotations
 
@@ -43,6 +43,8 @@ YES_NO = ["no", "yes"]   # needed_video: "yes" = the call could not be made from
 
 
 def write_sheet(items: pd.DataFrame, path: Path, spread: pd.DataFrame | None = None) -> None:
+    """A .csv path writes a plain CSV (the default: labeling happens in label_app.py).
+    A .xlsx path writes the older Excel sheet with dropdowns."""
     items = items.copy()
     for c in LABEL_COLS:
         if c not in items:
@@ -50,6 +52,9 @@ def write_sheet(items: pd.DataFrame, path: Path, spread: pd.DataFrame | None = N
     ids = [c for c in ID_COLS if c in items]
     rest = [c for c in items.columns if c not in ids + LABEL_COLS]
     items = items[ids + LABEL_COLS + rest]
+    if Path(path).suffix == ".csv":
+        items.to_csv(path, index=False)
+        return
 
     wb = Workbook()
     ws = wb.active
@@ -121,5 +126,5 @@ def write_sheet(items: pd.DataFrame, path: Path, spread: pd.DataFrame | None = N
 
 def read_sheet(path: Path) -> pd.DataFrame:
     if Path(path).suffix == ".csv":
-        return pd.read_csv(path)
+        return pd.read_csv(path, keep_default_na=False, na_values=[""])
     return pd.read_excel(path, sheet_name="label")

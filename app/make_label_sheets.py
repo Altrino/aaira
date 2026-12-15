@@ -20,10 +20,11 @@ What it does, in order:
  4. For every lap and corner, computes the input features (lap_tools.corner_features)
     for the run and the reference, and their difference (run minus reference).
  5. Writes:
-      <session>_all_runs_<ref>.xlsx   every corner run, with blank label columns
-      <session>_label_30_<ref>.xlsx   30 items to label now, about a third per size
+      <session>_all_runs_<ref>.csv    every corner run, with blank label columns
+      <session>_label_30_<ref>.csv    30 items to label now, about a third per size
     (in pilot\\<session> unless --out is given)
       <session>_noise_report.csv      typical time, spread, gate per corner
+      <session>_corners_<ref>.json    corner positions, references, spreads (for label_app.py)
 """
 
 from __future__ import annotations
@@ -377,6 +378,18 @@ def add_plots(pilot: pd.DataFrame, laps: dict, track: dict, refs: dict, out: Pat
     pilot["plot"] = paths
 
 
+def save_corners(track: dict, refs: dict, spread: pd.DataFrame, args, path: Path) -> None:
+    """Where each corner is, which lap is its reference, and each input's normal spread,
+    so the labeling app (label_app.py) shows exactly what the sheet measured."""
+    sp = {r["corner"]: {k: v for k, v in r.items() if k in SPREAD_FEATURES and v == v and v is not None}
+          for r in spread.to_dict("records")}
+    out = {"reference": args.reference, "laps_folder": str(args.laps.resolve()),
+           "ref_lap_file": str(args.ref_lap.resolve()) if args.ref_lap else None,
+           "complexes": [{**cx, "ref_lap": refs[cx["name"]][0]} for cx in track["complexes"]],
+           "spread": sp}
+    path.write_text(json.dumps(out, indent=2, default=str))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("laps", type=Path)
@@ -465,8 +478,9 @@ def main() -> None:
     pilot = pick_pilot(items, n=args.n)
     add_plots(pilot, laps, track, refs, args.out)
     noise.to_csv(args.out / f"{session}_noise_report.csv", index=False)
-    write_sheet(items, args.out / f"{session}_all_runs_{args.reference}.xlsx", spread)
-    write_sheet(pilot, spread=spread, path=args.out / f"{session}_label_{args.n}_{args.reference}.xlsx")
+    write_sheet(items, args.out / f"{session}_all_runs_{args.reference}.csv", spread)
+    write_sheet(pilot, spread=spread, path=args.out / f"{session}_label_{args.n}_{args.reference}.csv")
+    save_corners(track, refs, spread, args, args.out / f"{session}_corners_{args.reference}.json")
 
     print(noise.to_string(index=False))
     print(f"\n{len(laps)} laps, {len(items)} corner runs, {int(items['over_gate'].sum())} over the gate, "

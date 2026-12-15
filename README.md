@@ -23,6 +23,7 @@ Records your iRacing laps and builds labeling sheets. Your laps and sheets stay 
 ## Every day
 
 - **Drive:** double-click `start_logger.bat`.
+- **Label:** double-click `label.bat`. Your browser opens the labeling screen.
 - **Get the latest version:** double-click `update.bat`. It shows what changed and re-runs setup only when needed.
 
 Then follow [docs/PILOT_STEPS.md](docs/PILOT_STEPS.md) for driving, sheets and labeling.
@@ -31,7 +32,7 @@ Then follow [docs/PILOT_STEPS.md](docs/PILOT_STEPS.md) for driving, sheets and l
 
 | Folder | What's in it |
 | --- | --- |
-| *(top)* | The three buttons: `setup.bat`, `start_logger.bat`, `update.bat` |
+| *(top)* | The buttons: `setup.bat`, `start_logger.bat`, `label.bat`, `update.bat` |
 | `app` | The program, its settings (`checklist.json`) and track files |
 | `docs` | Steps, screenshots, example sheet |
 | `laps` | Your recorded sessions, one folder each, named track_car_date_time (on your PC only) |
@@ -40,7 +41,7 @@ Then follow [docs/PILOT_STEPS.md](docs/PILOT_STEPS.md) for driving, sheets and l
 
 ## Appendix
 
-- **What never gets uploaded:** what's in `laps`, `pilot`, `raw`, `sheets`, `.ibt` and replay files, Excel sheets, and `.venv` (see `.gitignore`).
+- **What never gets uploaded:** what's in `laps`, `pilot`, `raw`, `sheets`, `.ibt` and replay files, label sheets, and `.venv` (see `.gitignore`).
 - **Your own edits** (for example to `app\checklist.json`) are kept when you update. If an update can't merge them, it stops and changes nothing.
 - **Undo a bad update:** in PowerShell in the folder, `git log --oneline` lists versions; `git checkout <id>` goes back to one, `git checkout main` returns to the latest.
 - **Commands:** PowerShell blocks venv activation, so always run Python as `.venv\Scripts\python`, e.g. `.venv\Scripts\python app\make_label_sheets.py laps\<session>`.

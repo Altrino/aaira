@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>aaira labeling</title>
+<style>
+  :root { --run:#d6453d; --ref:#3b6fd8; --ink:#1d2330; --mute:#6b7280; --line:#e5e7eb; --bg:#f6f7f9;
+          --hi:#fff4d6; --ok:#1f9d55; --accent:#2f5bd3; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; gap:16px; padding:10px 18px; background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+  header b { font-size:15px; }
+  header .grow { flex:1; }
+  a { color:var(--accent); cursor:pointer; text-decoration:none; }
+  button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:7px; padding:6px 10px; cursor:pointer; color:var(--ink); }
+  button:hover { border-color:#c7ccd6; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  button:disabled { opacity:.45; cursor:default; }
+  kbd { font:11px ui-monospace,monospace; color:var(--mute); border:1px solid var(--line); border-radius:4px; padding:0 4px; margin-left:6px; background:#fafafa; }
+  button.on kbd { color:#cfd5e1; background:transparent; border-color:#56607a; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .mute { color:var(--mute); }
+  .chip { display:inline-block; padding:2px 8px; border-radius:20px; font-size:12px; background:#eef1f6; margin-right:4px; }
+  .chip.warn { background:#fde8e6; color:#9b2c22; }
+  .chip.good { background:#e3f5ea; color:#17663a; }
+  .chip.gold { background:var(--hi); color:#7a5200; }
+  /* home */
+  #home { max-width:980px; margin:24px auto; display:grid; gap:14px; }
+  .sess h3 { margin:0 0 8px; font-size:15px; }
+  .row { display:flex; align-items:center; gap:10px; padding:6px 0; border-top:1px solid var(--line); }
+  .row:first-of-type { border-top:0; }
+  .bar { width:160px; height:8px; background:#eef1f6; border-radius:5px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--ok); }
+  pre.out { white-space:pre-wrap; background:#f3f4f6; padding:10px; border-radius:8px; font-size:12px; }
+  /* item */
+  #item { display:grid; grid-template-columns:minmax(0,1fr) 390px; gap:14px; padding:14px 18px; }
+  #title { font-size:17px; font-weight:600; margin-bottom:6px; }
+  #top { display:grid; grid-template-columns:270px minmax(0,1fr); gap:14px; margin-bottom:14px; }
+  #map { width:100%; height:240px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th { text-align:left; font-weight:600; color:var(--mute); font-size:12px; padding:3px 6px; border-bottom:1px solid var(--line); }
+  td { padding:3px 6px; border-bottom:1px solid #f1f2f4; font-variant-numeric:tabular-nums; }
+  td.n { text-align:right; }
+  tr.clear td { background:var(--hi); }
+  tr.f { cursor:pointer; }
+  tr.f:hover td { background:#eef3ff; }
+  #charts svg { display:block; width:100%; }
+  #legend { display:flex; gap:14px; align-items:center; font-size:12px; margin-bottom:4px; }
+  .sw { display:inline-block; width:18px; height:3px; vertical-align:middle; margin-right:5px; }
+  #tip { position:fixed; pointer-events:none; background:#fff; border:1px solid var(--line); border-radius:8px; padding:6px 8px; font-size:12px; box-shadow:0 4px 14px rgba(0,0,0,.08); display:none; z-index:9; }
+  /* form */
+  #form h4 { margin:14px 0 6px; font-size:13px; color:var(--mute); font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
+  #form h4:first-child { margin-top:0; }
+  #causes { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  #causes button { text-align:left; display:flex; justify-content:space-between; padding:6px 8px; }
+  #sig { min-height:36px; margin-top:6px; font-size:12.5px; color:var(--mute); }
+  .seg { display:flex; gap:6px; flex-wrap:wrap; }
+  select, input[type=text], textarea { font:inherit; width:100%; border:1px solid var(--line); border-radius:7px; padding:6px 8px; background:#fff; }
+  textarea { height:56px; resize:vertical; }
+  #strip { display:flex; flex-wrap:wrap; gap:3px; margin:10px 0 0; }
+  #strip span { width:16px; height:16px; border-radius:3px; background:#e5e7eb; cursor:pointer; }
+  #strip span.d { background:var(--ok); }
+  #strip span.cur { outline:2px solid var(--ink); outline-offset:1px; }
+  #msg { font-size:13px; margin-top:8px; } #msg:empty { display:none; }
+  .note { background:#f3f6ff; border-radius:8px; padding:8px 10px; font-size:13px; margin-top:10px; }
+  .reveal { background:#fff4d6; border-radius:8px; padding:8px 10px; font-size:13px; margin-top:10px; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <b>aaira</b><span class="mute">Labeling</span>
+  <a id="homeLink" onclick="goHome()">All sheets</a>
+  <span class="grow"></span>
+  <span id="where" class="mute"></span>
+  <div class="bar" id="hbar"><i style="width:0"></i></div>
+  <span id="count" class="mute"></span>
+</header>
+
+<div id="home"></div>
+
+<div id="item" class="hidden">
+  <div>
+    <div class="card">
+      <div id="title"></div>
+      <div id="chips"></div>
+      <div id="reveal" class="reveal hidden"></div>
+      <div id="msg"></div>
+    </div>
+    <div style="height:14px"></div>
+    <div id="top">
+      <div class="card"><div class="mute" style="font-size:12px">Track map of this corner (from GPS)</div><svg id="map"></svg></div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:baseline">
+          <div class="mute" style="font-size:12px">Inputs vs reference. <span style="background:var(--hi);padding:0 4px">Yellow</span> = differs more than usual. Click a row to add it as evidence.</div>
+          <a id="allToggle" onclick="toggleAll()" style="font-size:12px">show all</a>
+        </div>
+        <table id="feat"></table>
+        <div class="mute" style="font-size:11.5px;margin-top:4px">Positions are meters from the corner start. Line: + = more to the inside.</div>
+      </div>
+    </div>
+    <div class="card" id="charts">
+      <div id="legend">
+        <span><span class="sw" style="background:var(--run)"></span>This run</span>
+        <span><span class="sw" style="background:var(--ref)"></span><span id="refname">Reference</span></span>
+        <span><span class="sw" style="background:#e9ecf2;height:10px"></span>Corner</span>
+        <span><span class="sw" style="border-top:2px dashed #e08a00;height:0"></span>Loss starts</span>
+        <span class="grow" style="flex:1"></span>
+        <span class="seg"><button id="vCorner" onclick="setView('corner')">Corner</button><button id="vSection" onclick="setView('section')">Section</button></span>
+      </div>
+      <svg id="plot"></svg>
+    </div>
+  </div>
+
+  <div>
+    <div class="card" id="form">
+      <h4>Cause <span style="text-transform:none;font-weight:400">· first input that differs before the loss grows</span></h4>
+      <div id="causes"></div>
+      <div id="sig"></div>
+      <h4>Direction</h4>
+      <div class="seg" id="dirs"></div>
+      <h4>Also</h4>
+      <div class="seg">
+        <button id="unsure" onclick="toggle('unsure')">Unsure<kbd>U</kbd></button>
+        <button id="video" onclick="toggle('video')">Needed video<kbd>V</kbd></button>
+        <button id="replayBtn" onclick="replay()">Watch replay<kbd>P</kbd></button>
+      </div>
+      <h4>Second cause (optional)</h4>
+      <select id="cause2"></select>
+      <h4>Evidence</h4>
+      <input type="text" id="evidence" placeholder="Click rows in the table, or type">
+      <h4>Note (anything that makes you want to change the rubric)</h4>
+      <textarea id="notes"></textarea>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button onclick="move(-1)">← Back</button>
+        <button class="primary" style="flex:1" onclick="saveNext()">Save and next<kbd style="color:#dfe6ff;border-color:#6f8ee6;background:transparent">Enter</kbd></button>
+        <button onclick="move(1)">Skip →</button>
+      </div>
+      <div id="note" class="note hidden"></div>
+      <div id="strip"></div>
+    </div>
+  </div>
+</div>
+<div id="tip"></div>
+
+<script>
+const CFG = /*CONFIG*/{};
+const KEYS = "1234567890qwert";
+const DIRKEYS = {early:"z", late:"x", more:"c", less:"b", "n/a":"n"};
+const pretty = s => s.replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+let S = {sheet:null, i:0, data:null, view:"corner", showAll:false, form:null};
+
+async function api(path, body) {
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  const j = await r.json();
+  if (j.error) throw new Error(j.error);
+  return j;
+}
+
+// ------------------------------------------------------------ home
+async function goHome() {
+  S.sheet = null; location.hash = "";
+  document.getElementById("item").classList.add("hidden");
+  const home = document.getElementById("home"); home.classList.remove("hidden");
+  document.getElementById("where").textContent = ""; document.getElementById("count").textContent = "";
+  document.getElementById("hbar").style.visibility = "hidden";
+  const h = await api("/api/home");
+  const bySess = {};
+  h.sheets.forEach(s => (bySess[s.session || s.sheet] ||= []).push(s));
+  home.innerHTML = `<div class="card"><b>Label sheets</b> <span class="mute">· rubric ${h.rubric}. Open a sheet and label one item at a time. Labels save into the sheet as you go.</span></div>`;
+  if (!h.sheets.length) home.innerHTML += `<div class="card">No label sheets yet. Build them first: <code>.venv\\Scripts\\python app\\make_label_sheets.py laps\\&lt;session&gt;</code></div>`;
+  for (const [sess, sheets] of Object.entries(bySess)) {
+    const card = document.createElement("div"); card.className = "card sess";
+    card.innerHTML = `<h3>${sessName(sess)}</h3>`;
+    for (const s of sheets) {
+      const row = document.createElement("div"); row.className = "row";
+      if (s.error) { row.innerHTML = `<span class="chip warn">${s.error}</span> ${s.sheet}`; card.append(row); continue; }
+      const pct = s.n ? Math.round(100 * s.done / s.n) : 0;
+      const kind = s.blind ? `<span class="chip gold">Blind relabel</span>` : `<span class="chip">First pass</span>`;
+      let act = "";
+      if (!s.ready && s.mixed) act = `<span class="mute" title="${s.missing.join(', ')}">Corner files missing for ${s.missing.length} session(s)</span> <button onclick="rebuild('${s.sheet}', this)">Rebuild them</button>`;
+      else if (!s.ready) act = `<span class="mute">Needs a quick rebuild first</span> <button onclick="rebuild('${s.sheet}', this)">Rebuild</button>`;
+      else act = `<button class="primary" onclick="openSheet('${s.sheet}')">${s.done ? (s.done >= s.n ? "Review" : "Continue") : "Start"}</button>`;
+      if (!s.blind && s.done >= s.n && !s.has_blind)
+        act += ` <button onclick="relabel('${s.sheet}', this)" title="Best done a few days later, without looking at your first labels">Make blind relabel</button>
+                <span class="mute" style="font-size:12px">${s.relabel_from ? "best from " + s.relabel_from : ""}</span>`;
+      if (!s.blind && s.has_blind) act += ` <button onclick="check('${s.sheet}', this)">Check agreement</button>`;
+      row.innerHTML = `${kind}<span style="flex:1">${refName(s.name)}${s.mixed ? ` <span class="mute">· ${s.n_sessions} sessions</span>` : ""}</span>
+        <div class="bar"><i style="width:${pct}%"></i></div><span class="mute" style="width:56px">${s.done}/${s.n}</span>
+        ${s.pending ? '<span class="chip warn" title="The sheet is open in another program; labels are kept in the backup file meanwhile">Sheet locked</span>' : ""}${act}`;
+      card.append(row);
+    }
+    const out = document.createElement("pre"); out.className = "out hidden"; card.append(out);
+    home.append(card);
+  }
+}
+function sessName(s) {
+  const m = s.match(/^(.*?)_(.*?)_(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})$/);
+  if (s.startsWith("mixed_")) return "Mixed sessions · " + s.slice(6);
+  if (!m) return s;
+  return `${pretty(m[1].replace(/-/g, " "))} · ${m[2].replace(/-/g, " ")} · ${m[3]} ${m[4]}:${m[5]}`;
+}
+function refName(n) { return n.includes("stitched") ? "vs your best run of each section" : n.includes("external") ? "vs another driver's lap" : "vs your best lap"; }
+async function homeAction(path, sheet, btn) {
+  btn.disabled = true; const out = btn.closest(".card").querySelector("pre");
+  out.classList.remove("hidden"); out.textContent = "Working...";
+  try { out.textContent = (await api(path, {sheet})).msg; } catch (e) { out.textContent = e.message; }
+  if (path !== "/api/check") setTimeout(goHome, 1500);
+}
+const rebuild = (s, b) => homeAction("/api/rebuild", s, b);
+const relabel = (s, b) => homeAction("/api/relabel", s, b);
+const check = (s, b) => homeAction("/api/check", s, b);
+
+// ------------------------------------------------------------ item
+async function openSheet(sheet, i) {
+  S.sheet = sheet;
+  document.getElementById("home").classList.add("hidden");
+  document.getElementById("item").classList.remove("hidden");
+  document.getElementById("hbar").style.visibility = "visible";
+  await load(i ?? null);
+}
+async function load(i) {
+  if (i === null) {   // first unlabeled item
+    const d = await api(`/api/item?sheet=${encodeURIComponent(S.sheet)}&i=0`);
+    i = d.status.findIndex(x => !x); if (i < 0) i = 0;
+  }
+  setMsg("");
+  S.data = await api(`/api/item?sheet=${encodeURIComponent(S.sheet)}&i=${i}`);
+  S.i = S.data.i;
+  location.hash = `${S.sheet}|${S.i}`;
+  render();
+}
+function render() {
+  const d = S.data, f = d.info;
+  document.getElementById("where").textContent = (d.blind ? "Blind relabel · " : "") + sessName(S.sheet.split("/")[1]);
+  document.getElementById("count").textContent = `${d.done}/${d.n} labeled`;
+  document.querySelector("#hbar i").style.width = `${100 * d.done / d.n}%`;
+  const sign = v => (v > 0 ? "+" : "") + v.toFixed(3);
+  document.getElementById("title").innerHTML =
+    `Item ${d.i + 1} of ${d.n}: lap ${f.lap_no}, ${f.corner} <span class="mute">(${f.complex})</span> · ${sign(f.corner_delta_s)} s vs ${refLabel(f)}`;
+  document.getElementById("refname").textContent = refLabel(f);
+  const chips = [];
+  const size = {easy_win:"Easy win (over 0.3 s)", medium:"Medium (0.1 to 0.3 s)", fine_tune:"Fine-tune (under 0.1 s)"}[f.size] || f.size;
+  chips.push(`<span class="chip">${size}</span>`);
+  chips.push(f.over_gate ? `<span class="chip warn">Slower than your typical run by ${sign(f.corner_vs_median_s)} s (noise is ±${f.gate_s})</span>`
+                         : `<span class="chip good">Within your normal variation (${sign(f.corner_vs_median_s)} s vs typical, noise ±${f.gate_s})</span>`);
+  if (f.obvious_mistake === "yes") chips.push(`<span class="chip warn">Obvious mistake</span>`);
+  if (f.offtrack_here) chips.push(`<span class="chip warn">Off track: ${f.offtrack_here}</span>`);
+  chips.push(`<span class="chip">Section ${sign(f.complex_delta_s)} s</span>`);
+  document.getElementById("chips").innerHTML = chips.join("");
+  // form state from saved labels
+  const L = d.labels;
+  S.form = {cause_1:L.cause_1, direction:L.direction, cause_2:L.cause_2,
+            unsure:L.confidence === "unsure", video:L.needed_video === "yes"};
+  document.getElementById("evidence").value = L.evidence;
+  document.getElementById("notes").value = L.notes;
+  document.getElementById("cause2").value = L.cause_2 || "";
+  document.getElementById("replayBtn").disabled = !f.replay;
+  document.getElementById("replayBtn").title = f.replay ? "Needs iRacing open with this session's replay" : "No replay link for this lap";
+  const rv = document.getElementById("reveal");
+  rv.classList.toggle("hidden", !(d.staged && d.staged !== "hidden"));
+  if (d.staged && d.staged !== "hidden") rv.innerHTML = `Staged lap: you were asked for <b>${pretty(d.staged)}</b> here.` +
+      (L.cause_1 ? (L.cause_1 === d.staged ? " Your label matches." : ` You labeled ${pretty(L.cause_1)}.`) : "");
+  const nt = document.getElementById("note");
+  nt.classList.toggle("hidden", !d.note);
+  nt.innerHTML = d.note ? `Your note on this section: “${esc(d.note)}”` : "";
+  drawForm(); drawFeatures(); drawStrip(); drawPlots();
+}
+function refLabel(f) {
+  const r = (f.reference || "").split(":")[0];
+  return r === "external" ? "the external lap" : r === "stitched" ? `your best run here (lap ${f.ref_lap_no})` : `your best lap (lap ${f.ref_lap_no})`;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function drawForm() {
+  const c = document.getElementById("causes"); c.innerHTML = "";
+  Object.keys(CFG.labels).forEach((k, j) => {
+    const b = document.createElement("button");
+    b.innerHTML = `<span>${pretty(k)}</span><kbd>${KEYS[j].toUpperCase()}</kbd>`;
+    b.title = CFG.labels[k];
+    b.className = S.form.cause_1 === k ? "on" : "";
+    b.onclick = () => setCause(k);
+    b.onmouseenter = () => document.getElementById("sig").textContent = CFG.labels[k];
+    b.onmouseleave = showSig;
+    c.append(b);
+  });
+  showSig();
+  const ds = document.getElementById("dirs"); ds.innerHTML = "";
+  CFG.directions.forEach(k => {
+    const b = document.createElement("button");
+    b.innerHTML = `${k}<kbd>${DIRKEYS[k].toUpperCase()}</kbd>`;
+    b.className = S.form.direction === k ? "on" : "";
+    b.onclick = () => { S.form.direction = k; drawForm(); };
+    ds.append(b);
+  });
+  document.getElementById("unsure").className = S.form.unsure ? "on" : "";
+  document.getElementById("video").className = S.form.video ? "on" : "";
+}
+function showSig() {
+  const k = S.form && S.form.cause_1;
+  document.getElementById("sig").innerHTML = k ? `<b>${pretty(k)}:</b> ${esc(CFG.labels[k])}` : "Hover a cause to see what it looks like in the traces.";
+}
+function setCause(k) {
+  S.form.cause_1 = k;
+  if (CFG.no_direction.includes(k)) S.form.direction = "n/a";
+  else if (S.form.direction === "n/a") S.form.direction = "";
+  drawForm();
+}
+function toggle(w) { S.form[w] = !S.form[w]; drawForm(); }
+function setMsg(t, cls) { const m = document.getElementById("msg"); m.textContent = t; m.className = cls || ""; }
+
+async function save() {
+  if (!S.form.cause_1) { setMsg("Pick a cause first.", "chip warn"); return false; }
+  if (!S.form.direction) { setMsg("Pick a direction (or n/a).", "chip warn"); return false; }
+  const labels = {cause_1:S.form.cause_1, direction:S.form.direction, cause_2:document.getElementById("cause2").value,
+                  confidence:S.form.unsure ? "unsure" : "sure", needed_video:S.form.video ? "yes" : "no",
+                  evidence:document.getElementById("evidence").value.trim(), notes:document.getElementById("notes").value.trim()};
+  try {
+    const r = await api("/api/save", {sheet:S.sheet, item_id:S.data.info.item_id, labels});
+    if (!r.in_sheet) setMsg("Saved to the backup file. The sheet is open in another program (Excel?); close it and the next save puts it in.", "chip warn");
+    return true;
+  } catch (e) { setMsg(e.message, "chip warn"); return false; }
+}
+async function saveNext() {
+  const wasStaged = S.data.staged === "hidden";
+  if (!(await save())) return;
+  if (wasStaged) { await load(S.i); setMsg("Saved. Press Enter for the next item.", "chip good"); S.revealShown = true; return; }
+  if (S.revealShown) S.revealShown = false;
+  const st = S.data.status.slice(); st[S.i] = true;
+  if (st.every(x => x)) { await load(S.i); setMsg("All items labeled. Nice work. Back to All sheets for the next step.", "chip good"); return; }
+  let j = S.i + 1; while (j < st.length && st[j]) j++;
+  if (j >= st.length) j = st.findIndex(x => !x);
+  await load(j);
+}
+async function move(k) { const j = S.i + k; if (j >= 0 && j < S.data.n) await load(j); }
+async function replay() {
+  if (!S.data.info.replay) return;
+  const r = await api("/api/replay", {replay:S.data.info.replay});
+  if (!S.form.video) { S.form.video = true; drawForm(); setMsg(r.msg + " Marked 'Needed video' (untick if you didn't need it)."); }
+  else setMsg(r.msg);
+}
+function drawStrip() {
+  const s = document.getElementById("strip"); s.innerHTML = "";
+  S.data.status.forEach((d, j) => {
+    const e = document.createElement("span");
+    e.className = (d ? "d " : "") + (j === S.i ? "cur" : "");
+    e.title = `Item ${j + 1}${d ? " (labeled)" : ""}`;
+    e.onclick = () => load(j);
+    s.append(e);
+  });
+}
+
+// ------------------------------------------------------------ inputs table
+function toggleAll() { S.showAll = !S.showAll; drawFeatures(); }
+function fmt(v, unit) {
+  if (v === null || v === undefined) return "";
+  const a = Math.abs(v), dp = unit === "" ? 2 : a >= 100 ? 0 : 1;
+  return v.toFixed(dp);
+}
+function drawFeatures() {
+  let rows = S.data.features.slice();
+  const clear = rows.filter(r => r.clear).sort((a, b) => b.score - a.score);
+  const rest = rows.filter(r => !r.clear);
+  rows = S.showAll ? clear.concat(rest) : (clear.length ? clear : rest.slice(0, 6));
+  document.getElementById("allToggle").textContent = S.showAll ? "show fewer" : `show all ${S.data.features.length}`;
+  const t = document.getElementById("feat");
+  t.innerHTML = `<tr><th>Input</th><th class="n">You</th><th class="n">Ref</th><th class="n">Difference</th><th class="n">Normal ±</th></tr>` +
+    rows.map(r => `<tr class="f ${r.clear ? "clear" : ""}" data-k="${r.key}" data-d="${r.diff}">
+      <td>${r.label}</td><td class="n">${fmt(r.run, r.unit)}</td><td class="n">${fmt(r.ref, r.unit)}</td>
+      <td class="n"><b>${r.diff > 0 ? "+" : ""}${fmt(r.diff, r.unit)}</b> ${r.unit}</td><td class="n mute">${r.normal == null ? "" : fmt(r.normal, r.unit)}</td></tr>`).join("") +
+    (!clear.length && !S.showAll ? `<tr><td colspan="5" class="mute">Nothing differs more than usual here.</td></tr>` : "");
+  t.querySelectorAll("tr.f").forEach(tr => tr.onclick = () => {
+    const ev = document.getElementById("evidence");
+    const d = +tr.dataset.d, tok = `d_${tr.dataset.k} ${d > 0 ? "+" : ""}${Math.round(d * 100) / 100}`;
+    ev.value = ev.value ? (ev.value.includes(tok) ? ev.value : ev.value + ", " + tok) : tok;
+  });
+}
+
+// ------------------------------------------------------------ charts
+function setView(v) { S.view = v; drawPlots(); }
+const PANELS = [
+  {k:"speed", name:"Speed (km/h)", h:150}, {k:"throttle", name:"Throttle", h:64, lo:0, hi:1},
+  {k:"brake", name:"Brake", h:64, lo:0, hi:1}, {k:"steer", name:"Steering (deg)", h:100},
+  {k:"gear", name:"Gear", h:54}, {k:"gap", name:"Time gap (s)", h:110},
+];
+function drawPlots() {
+  document.getElementById("vCorner").className = S.view === "corner" ? "on" : "";
+  document.getElementById("vSection").className = S.view === "section" ? "on" : "";
+  const d = S.data, T = d.traces, c = d.corner;
+  let x0, x1;
+  if (S.view === "corner") { x0 = Math.max(T.dist[0], c.start_m - 80); x1 = Math.min(T.dist[T.dist.length - 1], c.end_m + 80); }
+  else { x0 = T.dist[0]; x1 = T.dist[T.dist.length - 1]; }
+  const idx = T.dist.map((x, j) => j).filter(j => T.dist[j] >= x0 && T.dist[j] <= x1);
+  const svg = document.getElementById("plot");
+  const W = svg.clientWidth || 800, L = 44, R = 12, gapY = 8;
+  const H = PANELS.reduce((s, p) => s + p.h + gapY, 0) + 22;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+  const X = x => L + (x - x0) / (x1 - x0) * (W - L - R);
+  let out = "", y = 4;
+  const growsAt = d.info.gap_grows_at_m != null ? c.start_m + d.info.gap_grows_at_m : null;
+  S.geo = {X, x0, x1, L, R, W, idx, panels:[]};
+  for (const p of PANELS) {
+    const series = p.k === "gap" ? [["run", idx.map(j => T.gap[j])]] :
+      [["ref", T.ref[p.k] ? idx.map(j => T.ref[p.k][j]) : null], ["run", T.run[p.k] ? idx.map(j => T.run[p.k][j]) : null]];
+    let vals = series.flatMap(s => s[1] || []).filter(v => v !== null);
+    if (p.k === "gap") vals.push(0);
+    let lo = p.lo ?? Math.min(...vals), hi = p.hi ?? Math.max(...vals);
+    if (p.lo === undefined) { const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad; }
+    if (p.k === "gear") { lo = Math.floor(Math.min(...vals)) - 0.5; hi = Math.ceil(Math.max(...vals)) + 0.5; }
+    const Y = v => y + p.h - (v - lo) / (hi - lo) * p.h;
+    S.geo.panels.push({p, Y, y});
+    out += `<rect x="${X(Math.max(c.start_m, x0))}" y="${y}" width="${Math.max(0, X(Math.min(c.end_m, x1)) - X(Math.max(c.start_m, x0)))}" height="${p.h}" fill="#e9ecf2"/>`;
+    out += `<rect x="${L}" y="${y}" width="${W - L - R}" height="${p.h}" fill="none" stroke="#e5e7eb"/>`;
+    out += `<text x="${L + 6}" y="${y + 13}" font-size="11" font-weight="600" fill="#6b7280" paint-order="stroke" stroke="#fff" stroke-width="3">${p.name}</text>`;
+    const ticks = p.k === "gear" ? [] : p.lo !== undefined ? [] : [lo + (hi - lo) * 0.12, hi - (hi - lo) * 0.25];
+    for (const t of ticks) out += `<text x="${L - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="10" fill="#9aa1ad">${Math.abs(hi - lo) < 3 ? t.toFixed(2) : Math.round(t)}</text>`;
+    if (p.k === "gap") out += `<line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--ref)" stroke-width="1"/>`;
+    if (growsAt !== null && growsAt >= x0 && growsAt <= x1)
+      out += `<line x1="${X(growsAt)}" x2="${X(growsAt)}" y1="${y}" y2="${y + p.h}" stroke="#e08a00" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+    for (const [who, v] of series) {
+      if (!v) continue;
+      let path = "", pen = false;
+      v.forEach((val, j) => {
+        if (val === null) { pen = false; return; }
+        path += (pen ? "L" : "M") + X(T.dist[idx[j]]).toFixed(1) + "," + Y(val).toFixed(1); pen = true;
+      });
+      out += `<path d="${path}" fill="none" stroke="var(--${who})" stroke-width="${who === "run" ? 1.6 : 1.4}" ${p.k === "gear" ? 'stroke-linejoin="miter"' : ""}/>`;
+    }
+    y += p.h + gapY;
+  }
+  // distance axis
+  const step = (x1 - x0) > 600 ? 100 : 50;
+  for (let t = Math.ceil(x0 / step) * step; t <= x1; t += step)
+    out += `<text x="${X(t)}" y="${y + 10}" text-anchor="middle" font-size="10" fill="#9aa1ad">${t} m</text>`;
+  out += `<line id="cursor" x1="0" x2="0" y1="4" y2="${y - gapY}" stroke="#1d2330" stroke-width="1" opacity="0"/>`;
+  svg.innerHTML = out;
+  svg.onmousemove = hover; svg.onmouseleave = unhover;
+  drawMap(c.start_m - 40, c.end_m + 40);
+}
+function nearest(xpix) {
+  const g = S.geo, T = S.data.traces;
+  const xm = g.x0 + (xpix - g.L) / (g.W - g.L - g.R) * (g.x1 - g.x0);
+  let best = g.idx[0];
+  for (const j of g.idx) if (Math.abs(T.dist[j] - xm) < Math.abs(T.dist[best] - xm)) best = j;
+  return best;
+}
+function hover(ev) {
+  const svg = ev.currentTarget, r = svg.getBoundingClientRect();
+  const xpix = (ev.clientX - r.left) * (S.geo.W / r.width);
+  if (xpix < S.geo.L) return unhover();
+  const j = nearest(xpix), T = S.data.traces, x = S.geo.X(T.dist[j]);
+  const cur = document.getElementById("cursor"); cur.setAttribute("x1", x); cur.setAttribute("x2", x); cur.setAttribute("opacity", .5);
+  const v = (who, k) => T[who][k] ? T[who][k][j] : null;
+  const f = (a, dp) => a === null ? "–" : a.toFixed(dp);
+  const fromCorner = Math.round(T.dist[j] - S.data.corner.start_m);
+  const tip = document.getElementById("tip");
+  tip.innerHTML = `<b>${T.dist[j]} m</b> <span class="mute">(${fromCorner >= 0 ? "+" : ""}${fromCorner} m from corner start)</span><table style="margin-top:3px">
+    <tr><th></th><th class="n" style="color:var(--run)">You</th><th class="n" style="color:var(--ref)">Ref</th></tr>
+    <tr><td>Speed</td><td class="n">${f(v("run","speed"),0)}</td><td class="n">${f(v("ref","speed"),0)}</td></tr>
+    <tr><td>Throttle</td><td class="n">${f(v("run","throttle"),2)}</td><td class="n">${f(v("ref","throttle"),2)}</td></tr>
+    <tr><td>Brake</td><td class="n">${f(v("run","brake"),2)}</td><td class="n">${f(v("ref","brake"),2)}</td></tr>
+    <tr><td>Steering</td><td class="n">${f(v("run","steer"),0)}</td><td class="n">${f(v("ref","steer"),0)}</td></tr>
+    <tr><td>Gear</td><td class="n">${f(v("run","gear"),0)}</td><td class="n">${f(v("ref","gear"),0)}</td></tr>
+    <tr><td>Gap</td><td class="n" colspan="2">${T.gap[j] > 0 ? "+" : ""}${T.gap[j].toFixed(3)} s</td></tr></table>`;
+  tip.style.display = "block";
+  tip.style.left = Math.min(ev.clientX + 14, innerWidth - 220) + "px"; tip.style.top = (ev.clientY + 14) + "px";
+  mapDot(j);
+}
+function unhover() {
+  document.getElementById("tip").style.display = "none";
+  const cur = document.getElementById("cursor"); if (cur) cur.setAttribute("opacity", 0);
+  mapDot(null);
+}
+
+// ------------------------------------------------------------ map
+function drawMap(x0, x1) {
+  const T = S.data.traces, svg = document.getElementById("map");
+  if (!T.ref.lat || !T.run.lat) { svg.innerHTML = `<text x="10" y="30" font-size="12" fill="#6b7280">No GPS for this lap.</text>`; S.mapXY = null; return; }
+  const idx = T.dist.map((x, j) => j).filter(j => T.dist[j] >= x0 && T.dist[j] <= x1 && T.ref.lat[j] !== null && T.run.lat[j] !== null);
+  const lat0 = T.ref.lat[idx[0]], k = Math.cos(lat0 * Math.PI / 180);
+  const P = (who, j) => [(T[who].lon[j] - T.ref.lon[idx[0]]) * 111320 * k, (T[who].lat[j] - lat0) * 110540];
+  const pts = idx.flatMap(j => [P("ref", j), P("run", j)]);
+  const W = svg.clientWidth || 260, H = svg.clientHeight || 240, pad = 14;
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
+  const sc = Math.min((W - 2 * pad) / (maxx - minx || 1), (H - 2 * pad) / (maxy - miny || 1));
+  const ox = (W - (maxx - minx) * sc) / 2, oy = (H - (maxy - miny) * sc) / 2;
+  const M = p => [ox + (p[0] - minx) * sc, H - (oy + (p[1] - miny) * sc)];
+  S.mapXY = (who, j) => M(P(who, j));
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const c = S.data.corner;
+  const line = (who, sel, w, op) => {
+    const js = idx.filter(sel);
+    if (!js.length) return "";
+    let path = "", prev = null;
+    for (const j of js) { const [x, y] = M(P(who, j)); path += (prev !== null && j - prev === 1 ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1); prev = j; }
+    return `<path d="${path}" fill="none" stroke="var(--${who})" stroke-width="${w}" opacity="${op}" stroke-linecap="round"/>`;
+  };
+  const inC = j => T.dist[j] >= c.start_m && T.dist[j] <= c.end_m;
+  let out = line("ref", j => true, 1.4, .4) + line("run", j => true, 1.4, .4) + line("ref", inC, 2.4, 1) + line("run", inC, 2.4, 1);
+  const s0 = M(P("ref", idx[0]));
+  out += `<circle cx="${s0[0]}" cy="${s0[1]}" r="3" fill="#1d2330"/><text x="${s0[0] + 5}" y="${s0[1] - 4}" font-size="10" fill="#6b7280">in</text>`;
+  out += `<g id="mapdot"></g>`;
+  // scale bar: 10 m
+  out += `<line x1="${pad}" x2="${pad + 10 * sc}" y1="${H - 8}" y2="${H - 8}" stroke="#6b7280"/><text x="${pad}" y="${H - 12}" font-size="10" fill="#6b7280">10 m</text>`;
+  svg.innerHTML = out;
+}
+function mapDot(j) {
+  const g = document.getElementById("mapdot"); if (!g) return;
+  if (j === null || !S.mapXY) { g.innerHTML = ""; return; }
+  const a = S.mapXY("run", j), b = S.mapXY("ref", j);
+  g.innerHTML = `<circle cx="${b[0]}" cy="${b[1]}" r="4" fill="var(--ref)"/><circle cx="${a[0]}" cy="${a[1]}" r="4" fill="var(--run)"/>`;
+}
+
+// ------------------------------------------------------------ keys
+document.addEventListener("keydown", e => {
+  if (!S.sheet || !S.data) return;
+  const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
+  if (e.key === "Escape") { document.activeElement.blur(); return; }
+  if (e.key === "Enter" && !(typing && document.activeElement.tagName === "TEXTAREA")) { e.preventDefault(); saveNext(); return; }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase(), causes = Object.keys(CFG.labels);
+  const ci = KEYS.indexOf(k);
+  if (ci >= 0 && ci < causes.length) return setCause(causes[ci]);
+  const dk = Object.entries(DIRKEYS).find(([, v]) => v === k);
+  if (dk) { S.form.direction = dk[0]; return drawForm(); }
+  if (k === "u") return toggle("unsure");
+  if (k === "v") return toggle("video");
+  if (k === "p") return replay();
+  if (e.key === "ArrowRight") return move(1);
+  if (e.key === "ArrowLeft") return move(-1);
+});
+window.addEventListener("resize", () => S.data && drawPlots());
+
+// second-cause list
+document.getElementById("cause2").innerHTML = `<option value="">(none)</option>` +
+  Object.keys(CFG.labels).map(k => `<option value="${k}">${pretty(k)}</option>`).join("");
+
+// start: reopen where you were
+const h = decodeURIComponent(location.hash.slice(1));
+if (h.includes("|")) { const [s, i] = h.split("|"); openSheet(s, +i).catch(goHome); } else goHome();
+</script>
+</body>
+</html>
