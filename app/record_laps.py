@@ -48,7 +48,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from lap_tools import staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_events, load_track, resample_by_distance, segment, segment_time
+from lap_tools import normal_spread, variance_settings, staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_events, load_track, resample_by_distance, segment, segment_time
 
 G = 9.80665
 RAD2DEG = 180 / math.pi
@@ -181,6 +181,9 @@ class Session:
         self.pending_experiment: dict | None = None   # staged mistake for the lap being driven
         self.next_experiment: dict | None = None      # announced for the lap after
         self.normal_at_last_exp = -self.T["experiment_every"]   # first suggestion right after the baseline
+        self.norm_from = 0                  # 'your usual' uses laps saved from here on (Reset usual button)
+        self._feat_cache: dict = {}
+        self.gaps: dict[str, list] = {}    # per lap: (from_m, to_m) where samples went missing > 0.5 s
 
     def _load_json(self, name):
         p = self.out / name
@@ -240,6 +243,7 @@ class Session:
             self._save_json("experiments.json", self.experiments)
             self.pending_experiment = None
         self.laps[name] = resample_by_distance(df[COLS])
+        self.gaps[name] = sample_gaps(df[COLS])
         e = self.experiments.get(name)
         if e and "start_m" in e:          # did you actually do it? Only True counts as a known answer.
             e["done"] = staged_done(self.laps[name], list(self._counted().values()), e["start_m"], e["end_m"], e["cause"],
@@ -356,6 +360,81 @@ class Session:
         scored = [x for x in sorted(scored, reverse=True) if x[0] >= 2][:2]
         return ("Typical lap vs your best: " + ", ".join(t for _, t in scored)) if scored else "No single input stands out."
 
+    # ------------------------------------------------------------ live corner recap
+
+    def reset_norm(self) -> None:
+        """Reset usual: 'your usual' restarts from the next lap (e.g. once you've got faster
+        on a new track and the old laps no longer describe how you drive now)."""
+        self.norm_from = len(self.saved)
+        need = int(variance_settings()["min_laps"])
+        self.state = {**self.state, "recap": {"waiting": f"Usual reset. Recap starts after {need} clean laps (0/{need})."}}
+        print(f"\nUsual reset after {self.saved[-1] if self.saved else 'no laps'}.")
+
+    def _feats(self, k: str, a: float, b: float) -> dict:
+        key = (k, a, b)
+        if key not in self._feat_cache:
+            try:
+                self._feat_cache[key] = corner_features(segment(self.laps[k], a, b))
+            except Exception:
+                self._feat_cache[key] = {}
+        return self._feat_cache[key]
+
+    def recap(self, name: str, clean: list[str]) -> dict:
+        """This lap, corner by corner, against your usual: the median of your clean laps (since
+        the last Reset usual), in units of your normal lap-to-lap spread (N x), the same measure
+        as the labeling screen's 'vs your usual' (variance_settings.json). Corners outside your
+        usual get the inputs that differ most from usual in plain words. Pure math, no AI."""
+        S = variance_settings()
+        need, edge = int(S["min_laps"]), float(S["outside_usual_x"])
+        if self.ctx.get(name, {}).get("reset"):
+            return {"waiting": "Reset lap: no recap."}
+        base = [k for k in clean if k != name and k in self.saved[self.norm_from:]]   # usual = your OTHER clean laps
+        if len(base) < need:
+            since = " since reset" if self.norm_from else ""
+            return {"waiting": f"Starts after {need} clean laps{since} ({len(base)}/{need})."}
+        run = self.laps[name]
+        exp = self.experiments.get(name) or {}
+        rows = []
+        for i, c in enumerate(self.corners(self._counted())):
+            a, b = c["start_m"], c["end_m"]
+            ts = [segment_time(self.laps[k], a, b) for k in base]
+            sp = max(normal_spread(ts, S) or 0.0, float(S.get("live_min_time_spread_s", 0.01)))
+            d = segment_time(run, a, b) - float(np.median(ts))
+            x = abs(d) / sp
+            row = {"corner": c["name"], "d": round(d, 2), "x": round(x, 1), "out": x > edge, "why": "", "i": i}
+            gap = any(g0 <= b and g1 >= a for g0, g1 in self.gaps.get(name, []))
+            if row["out"]:
+                row["why"] = "data gap here" if gap else self._why_vs_usual(name, base, a, b, S, edge)
+            if exp.get("corner") == c["name"]:
+                row["why"] = {True: "experiment: done", False: "experiment: not seen"}.get(exp.get("done"), "experiment")
+            rows.append(row)
+        # outside your usual first (biggest first), then the rest in track order
+        rows.sort(key=lambda r: (not r["out"], -r["x"] if r["out"] else r["i"]))
+        return {"rows": rows, "n_base": len(base)}
+
+    def _why_vs_usual(self, name: str, base: list[str], a: float, b: float, S: dict, edge: float) -> str:
+        try:
+            from label_app import FEATURES, phrase     # the labeling screen's wording
+        except Exception:
+            return ""
+        run = self._feats(name, a, b)
+        scored = []
+        for f, floor in (S.get("live_inputs") or {}).items():
+            vals = [self._feats(k, a, b).get(f) for k in base]
+            vals = [v for v in vals if v is not None and v == v]
+            v = run.get(f)
+            sp = normal_spread(vals, S)
+            if v is None or v != v or sp is None:
+                continue
+            d = float(v) - float(np.median(vals))
+            if abs(d) < float(floor):
+                continue
+            x = abs(d) / max(sp, 1e-9)
+            if x > edge and f in FEATURES:
+                scored.append((x, phrase(f, d, FEATURES[f][1])))
+        scored.sort(reverse=True)
+        return ", ".join(t for _, t in scored[:int(S.get("live_max_reasons", 2))])
+
     def corners(self, laps: dict | None = None) -> list[dict]:
         """Corners T1, T2... in track order: from the track file, else found automatically on
         the fastest lap (same as the label sheets). Recomputed only when the laps change."""
@@ -442,7 +521,7 @@ class Session:
             nxt = smoke_problem or ("Warm-up done. From now on every lap counts: drive normally."
                                     if warm_done else "Warm up. These laps don't count.")
             self.state = {"phase": phase, "lap": f"{name} saved ({tag}).", "items": self._items(common_items),
-                          "next": nxt, "experiment": ""}
+                          "next": nxt, "experiment": "", "recap": self.recap(name, [])}
             return [f"== {phase} ==", self.state["lap"], f"NEXT: {nxt}"]
         best_id = min(times, key=times.get)
         best = times[best_id]
@@ -528,14 +607,16 @@ class Session:
         now, soon = self.pending_experiment or {}, self.next_experiment or {}
         experiment = now.get("instruction", "")
 
+        recap = self.recap(name, clean)
         phase = "ENOUGH DATA" if nxt.startswith("Enough data") else "DATA COLLECTION"
         self.state = {"phase": phase, "lap": lap_line, "items": items, "next": nxt,
                       "experiment": experiment, "where": now.get("where", ""), "cue": "",
                       "experiment_next": soon.get("instruction", ""), "where_next": soon.get("where", ""),
-                      }
+                      "recap": recap}
         lines = [f"== {phase} ==", lap_line]
         lines += [f"[{'x' if i['done'] else ' '}] {i['label']}: {i['value']}" for i in items if not i["manual"]]
         lines.append(f"NEXT: {nxt}")
+        lines += recap_lines(recap)
         if experiment:
             lines.append(f"THIS LAP >>> {experiment} <<<")
         if soon:
@@ -544,6 +625,25 @@ class Session:
 
 
 # ---------------------------------------------------------------- main loop
+
+def sample_gaps(raw: pd.DataFrame, max_s: float = 0.5) -> list[tuple[float, float]]:
+    """Where the recording missed samples for more than max_s: inputs there can't be trusted."""
+    t, d = raw["t"].values, raw["dist"].values
+    idx = np.nonzero(np.diff(t) > max_s)[0]
+    return [(float(d[i]), float(d[i + 1])) for i in idx]
+
+
+def recap_lines(recap: dict) -> list[str]:
+    """The live corner recap as terminal lines."""
+    if not recap:
+        return []
+    if "waiting" in recap:
+        return [f"Last lap by corner: {recap['waiting']}"]
+    out = ["Last lap by corner, vs your usual (+ = slower):"]
+    for r in recap["rows"]:
+        out.append(f"  {'!' if r['out'] else ' '} {r['corner']:<4} {r['d']:+.2f} s  {r['x']:.1f}x" + (f"  {r['why']}" if r["why"] else ""))
+    return out
+
 
 def _lap_worker(jobs: "queue.Queue", session: Session, experiments: bool) -> None:
     """Saves laps and updates the checklist off the sampling loop, so no samples are lost

@@ -1,0 +1,21 @@
+{
+  "_about": "How 'vs your usual' is measured. One file for both the driving app (live corner recap) and the labeling screen, so they always agree; edit here, no code change needed. normal_spread_sigmas: a corner's normal lap-to-lap spread = this many robust standard deviations (1.4826 x median absolute deviation) over clean laps. outside_usual_x: a difference bigger than this many normal spreads is 'outside your usual' (highlighted). min_laps: clean laps needed before any spread is computed. live_inputs: inputs the live recap may name as the reason, with the smallest difference worth saying (in the input's own unit; peak_brake and min_throttle are 0-1). live_min_time_spread_s: floor for a corner's normal time spread, so a corner you drive almost identically doesn't show huge N x for a 0.01 s change. live_max_reasons: how many reasons per corner. live_max_corners: most corners the live window shows (only those outside your usual; the terminal lists all).",
+  "normal_spread_sigmas": 2.0,
+  "outside_usual_x": 1.0,
+  "min_laps": 3,
+  "live_inputs": {
+    "brake_on_m": 3,
+    "peak_brake": 0.05,
+    "entry_kmh": 1,
+    "min_kmh": 1,
+    "coast_m": 3,
+    "lift_m": 5,
+    "min_throttle": 0.05,
+    "throttle_on_m": 5,
+    "full_throttle_m": 5,
+    "exit_kmh": 1
+  },
+  "live_max_reasons": 1,
+  "live_min_time_spread_s": 0.01,
+  "live_max_corners": 2
+}

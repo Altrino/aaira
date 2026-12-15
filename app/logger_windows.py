@@ -17,6 +17,8 @@ import time
 import tkinter as tk
 from pathlib import Path
 
+from lap_tools import variance_settings
+
 BG, FG, DIM, OK, TODO, ACCENT = "#151515", "#eeeeee", "#9a9a9a", "#4cc26b", "#e0a33a", "#5aa0ff"
 FONT = ("Segoe UI", 11)
 SMALL = ("Segoe UI", 9)
@@ -120,7 +122,10 @@ class Overlay:
         self.root.configure(bg=BG)
         self.root.geometry("+20+20")   # width follows the content: no wrapped lines
         self.root.protocol("WM_DELETE_WINDOW", self.finish)   # closing = finishing, never silent
-        tk.Button(self.root, text="Finish session", command=self.finish).pack(side="bottom", pady=6)
+        buttons = tk.Frame(self.root, bg=BG)
+        buttons.pack(side="bottom", pady=6)
+        tk.Button(buttons, text="Reset usual", command=self.reset_usual).pack(side="left", padx=4)
+        tk.Button(buttons, text="Finish session", command=self.finish).pack(side="left", padx=4)
         self.frame = tk.Frame(self.root, bg=BG, padx=10, pady=8)
         self.frame.pack(fill="both", expand=True)
         self.root.after(200, self.refresh)
@@ -157,6 +162,7 @@ class Overlay:
                 _label(self.frame, f"{mark} {it['label']}: {it['value']}", color)
             if state.get("next"):
                 _label(self.frame, "Next: " + state["next"], ACCENT, bold=True)
+            self._recap(state.get("recap"))
             if state.get("cue", "").endswith(" m") and state.get("experiment"):
                 say = "Heads up: " + state["experiment"]       # spoken once, about 6 s before the corner
             elif state.get("experiment_next"):
@@ -167,6 +173,30 @@ class Overlay:
                 self._spoken = say
                 speak(say)
         self.root.after(500, self.refresh)
+
+    def _recap(self, recap):
+        """Last lap vs your usual, readable at a glance: only corners outside your usual (at
+        most live_max_corners, biggest first), big, each with one short reason. Amber = slower,
+        green = faster. Everything else stays in the terminal."""
+        if not recap:
+            return
+        tk.Frame(self.frame, bg="#444444", height=1).pack(fill="x", pady=(8, 4))
+        if "waiting" in recap:
+            _label(self.frame, "Corner recap: " + recap["waiting"], DIM, font=SMALL)
+            return
+        out = [r for r in recap.get("rows", []) if r["out"]]
+        if not out:
+            _label(self.frame, "Last lap: every corner as usual.", OK)
+            return
+        _label(self.frame, "LAST LAP vs USUAL", DIM, bold=True, font=SMALL)
+        for r in out[:int(variance_settings().get("live_max_corners", 3))]:
+            color = TODO if r["d"] > 0 else OK
+            _label(self.frame, f"{r['corner']}  {r['d']:+.2f} s", color, bold=True, font=("Segoe UI", 18))
+            if r.get("why"):
+                _label(self.frame, r["why"], color, font=FONT)
+
+    def reset_usual(self):
+        self.session.reset_norm()
 
     def finish(self):
         self.root.withdraw()

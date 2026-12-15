@@ -47,7 +47,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from lap_tools import (grip_limit, grip_limits_by_corner, staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_policy, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
+from lap_tools import (normal_spread, grip_limit, grip_limits_by_corner, staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_policy, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
                     load_laps, load_track, resample_by_distance, segment, segment_time)
 from plot_run_vs_reference import plot_item
 from excel_sheet import write_sheet
@@ -254,7 +254,7 @@ SPREAD_FEATURES = ["brake_on_m", "peak_brake", "brake_release_m", "min_kmh", "ap
 
 def input_spread(laps: dict, track: dict, limits: dict | None = None) -> pd.DataFrame:
     """Normal lap-to-lap spread of each input, per corner, over clean laps.
-    "Differs clearly" in the rubric = more than 2x this spread."""
+    Same definition as the labeling screen and the live recap (variance_settings.json)."""
     clean = clean_laps(laps)
     rows = []
     for cx in track["complexes"]:
@@ -264,7 +264,8 @@ def input_spread(laps: dict, track: dict, limits: dict | None = None) -> pd.Data
             row = {"complex": cx["name"], "corner": c["name"]}
             for f in SPREAD_FEATURES:
                 v = feats[f].dropna() if f in feats else pd.Series(dtype=float)
-                row[f] = round(2 * 1.4826 * float(np.median(np.abs(v - v.median()))), 2) if len(v) >= 3 else None
+                sp = normal_spread(v.tolist())
+                row[f] = None if sp is None else round(sp, 2)
             rows.append(row)
     return pd.DataFrame(rows)
 
