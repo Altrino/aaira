@@ -336,6 +336,7 @@ async function saveNext() {
 async function move(k) { const j = S.i + k; if (j >= 0 && j < S.data.n) await load(j); }
 async function replay() {
   if (!S.data.info.replay) return;
+  setMsg("Jumping the replay...");
   const r = await api("/api/replay", {replay:S.data.info.replay});
   if (!S.form.video) { S.form.video = true; drawForm(); setMsg(r.msg + " Marked 'Needed video' (untick if you didn't need it)."); }
   else setMsg(r.msg);

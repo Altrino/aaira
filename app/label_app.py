@@ -461,14 +461,8 @@ class State:
 def jump_replay(spec: str) -> str:
     try:
         session_num, seconds = spec.split()
-        import irsdk
-        ir = irsdk.IRSDK()
-        if not ir.startup():
-            return "iRacing isn't running, or no replay is open."
-        ir.replay_search_session_time(int(session_num), int(float(seconds) * 1000))
-        ir.replay_set_play_speed(1)
-        ir.shutdown()
-        return "Replay jumped. Switch to iRacing."
+        from jump_to_replay import jump
+        return jump(int(session_num), float(seconds))
     except Exception as e:  # noqa: BLE001
         return f"Couldn't jump the replay: {e}"
 
