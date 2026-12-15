@@ -12,7 +12,7 @@ What it does
   - After each lap prints a short report: lap time, clean laps so far, noise per complex,
     how many corner runs actually lost time, and whether conditions are drifting.
   - Advice is about DATA (what to collect next), not driving coaching.
-  - --experiments: once the baseline is solid, suggests one deliberate change every 4th
+  - --experiments: once the baseline is solid, suggests one deliberate change every 2nd
     lap (e.g. brake 10 m early at a named corner) and logs it to experiments.json.
     Those laps are labeled by design and go in the dev set. Off by default so normal
     laps stay normal.
@@ -68,7 +68,7 @@ COLS = ["t", "dist", "speed", "brake", "throttle", "gear", "steer", "lat_g", "lo
 # Data targets live in checklist.json, so they can change without touching code.
 DEFAULT_CHECKLIST = {
     "targets": {"clean_within": 0.015, "clean_laps": 8, "slow_laps_per_section": 10,
-                "min_gate_s": 0.02, "track_temp_drift_c": 3.0, "experiment_every": 4,
+                "min_gate_s": 0.02, "track_temp_drift_c": 3.0, "experiment_every": 2, "experiment_after_clean": 4,
                 "offtrack_policy": "incidents", "offtrack_short_s": 0.3,
                 "warmup_laps": 3, "smoke_test_laps": 3},
     "items": [{"id": "warmup", "type": "auto", "label": "Warm-up laps"},
@@ -78,7 +78,7 @@ DEFAULT_CHECKLIST = {
               {"id": "track_temp", "type": "auto", "label": "Track temp steady"},
               {"id": "offtracks", "type": "auto", "label": "Off-tracks (clean unless they cost incident points)"},
               {"id": "drive_minutes", "type": "auto", "label": "Driving time"}],
-    "experiments": [["brake_point", "brake 10 m EARLIER into {c}"]],
+    "experiments": [["brake_point", "BRAKE 20 m EARLY"]],
 }
 
 
@@ -336,6 +336,15 @@ class Session:
         scored = [x for x in sorted(scored, reverse=True) if x[0] >= 2][:2]
         return ("Typical lap vs your best: " + ", ".join(t for _, t in scored)) if scored else "No single input stands out."
 
+    def _auto_corners(self, laps: dict) -> list[dict]:
+        """No track file: find corners on the fastest lap, the same way the label sheets do,
+        so a staged mistake names one corner (S3-C2), not a whole sector."""
+        try:
+            from make_label_sheets import auto_track
+            return [c for cx in auto_track(laps, self.out)["complexes"] for c in cx["corners"]]
+        except Exception:
+            return []
+
     def save_notes(self, notes: dict) -> None:
         old = self._load_json("session_notes.json")
         old[time.strftime("%Y-%m-%d %H:%M")] = notes
@@ -425,14 +434,18 @@ class Session:
 
         experiment = ""
         since_exp = len(normal) - self.normal_at_last_exp
-        if experiments_on and len(clean) >= T["clean_laps"] and since_exp >= T["experiment_every"] - 1:
+        if (experiments_on and len(clean) >= T.get("experiment_after_clean", 4)
+                and since_exp >= T["experiment_every"] - 1):
             self.normal_at_last_exp = len(normal)
-            target = min(weak)[1] if weak else random.choice([s[0] for s in self.sections(length)])
-            corners = next((c for s, _, _, c in self.sections(length) if s == target), [])
-            corner = random.choice(corners)["name"] if corners else target
-            cause, text = random.choice(self.cl["experiments"])
-            self.pending_experiment = {"cause": cause, "corner": corner, "instruction": text.format(c=corner)}
-            experiment = f"Next lap only: {text.format(c=corner)}. Rest of the lap normal."
+            # Every cause in turn (so all of them get staged), each at one named corner.
+            cause, text = self.cl["experiments"][len(self.experiments) % len(self.cl["experiments"])]
+            corners = [c for _, _, _, cs in self.sections(length) for c in cs] or self._auto_corners(normal)
+            pick = random.choice(corners) if corners else {"name": random.choice([s[0] for s in self.sections(length)])}
+            corner = pick["name"]
+            text = text.format(c=corner) if "{c}" in text else f"{corner}: {text}"
+            self.pending_experiment = {"cause": cause, "corner": corner, "instruction": text,
+                                       **{k: pick[k] for k in ("start_m", "end_m") if k in pick}}
+            experiment = text
 
         phase = "ENOUGH DATA" if nxt.startswith("Enough data") else "DATA COLLECTION"
         self.state = {"phase": phase, "lap": lap_line, "items": items, "next": nxt, "experiment": experiment}
@@ -440,7 +453,7 @@ class Session:
         lines += [f"[{'x' if i['done'] else ' '}] {i['label']}: {i['value']}" for i in items if not i["manual"]]
         lines.append(f"NEXT: {nxt}")
         if experiment:
-            lines.append(f"EXPERIMENT: {experiment}")
+            lines.append(f"NEXT LAP ONLY >>> {experiment} <<<")
         return lines
 
 

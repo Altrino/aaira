@@ -37,7 +37,7 @@ CONFIDENCE = ["sure", "unsure"]
 # Columns Albert fills in, placed right after the identifying columns.
 LABEL_COLS = ["cause_1", "direction", "cause_2", "confidence", "needed_video", "evidence", "notes"]
 ID_COLS = ["item_id", "lap", "complex", "corner", "reference",
-           "complex_delta_s", "corner_vs_median_s", "size", "gate_s", "over_gate", "obvious_mistake", "corner_delta_s",
+           "complex_delta_s", "corner_vs_median_s", "size", "gate_s", "over_gate", "obvious_mistake", "experiment_cause", "experiment_corner", "corner_delta_s",
            "gap_grows_at_m", "offtrack_here", "plot", "replay"]
 YES_NO = ["no", "yes"]   # needed_video: "yes" = the call could not be made from the traces alone
 
