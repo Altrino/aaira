@@ -26,7 +26,7 @@ LABELS = {
     "lift": "Fast corner, no braking: throttle eased more or for longer (d_min_throttle, d_lift_m)",
     "gear": "Different gear at minimum speed, or a shift at a different point",
     "complex_setup": "Corner gains or matches, but the complex exit loses more",
-    "no_meaningful_loss": "Complex time vs your median lap is under the gate (over_gate is FALSE)",
+    "no_meaningful_loss": "Corner time vs your typical run is under the gate (over_gate is FALSE)",
     "insufficient_evidence": "No input differs by more than 2x its normal spread (see the spread tab)",
 }
 DIRECTIONS = ["early", "late", "more", "less", "n/a"]
@@ -36,7 +36,7 @@ CONFIDENCE = ["sure", "unsure"]
 # Columns Albert fills in, placed right after the identifying columns.
 LABEL_COLS = ["cause_1", "direction", "cause_2", "confidence", "needed_video", "evidence", "notes"]
 ID_COLS = ["item_id", "lap", "complex", "corner", "reference",
-           "complex_delta_s", "complex_vs_median_s", "gate_s", "over_gate", "corner_delta_s",
+           "complex_delta_s", "corner_vs_median_s", "gate_s", "over_gate", "obvious_mistake", "corner_delta_s",
            "gap_grows_at_m", "offtrack_here", "plot", "replay"]
 YES_NO = ["no", "yes"]   # needed_video: "yes" = the call could not be made from the traces alone
 

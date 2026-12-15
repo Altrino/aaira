@@ -11,15 +11,17 @@ What it does, in order:
       best_lap  the fastest whole lap (what you need to do it every lap)
       stitched  the fastest run of each complex from any lap (your optimal lap)
       external  one lap you supply, e.g. a fast Garage 61 or pro lap
- 3. Measures noise: how much each complex's time varies across your clean laps.
+ 3. Measures noise per corner: how much its time varies across your clean laps.
     The gate is 2x that spread, at least 0.02 s. Losses under the gate are noise.
+    Obvious mistakes (incident laps, or runs slower than typical by more than
+    max(0.3 s, 5x spread)) are left out of the baseline and tagged obvious_mistake=yes.
  4. For every lap and corner, computes the input features (lap_tools.corner_features)
     for the run and the reference, and their difference (run minus reference).
  5. Writes:
       <session>_all_runs_<ref>.xlsx   every corner run, with blank label columns
       <session>_label_30_<ref>.xlsx   30 items to label now, mostly above the gate
     (in pilot\\<session> unless --out is given)
-      noise_report.csv   spread and gate per complex
+      <session>_noise_report.csv      typical time, spread, gate per corner
 """
 
 from __future__ import annotations
@@ -46,27 +48,48 @@ def clean_laps(laps: dict) -> list[str]:
     return [k for k, t in times.items() if t <= best * (1 + CLEAN_WITHIN)]
 
 
-def noise_by_complex(laps: dict, track: dict) -> pd.DataFrame:
-    """Gate per complex = 2x the lap-to-lap spread of clean laps, measured around the MEDIAN.
-    A run counts as a real loss only if it is slower than the median clean lap by more than
-    the gate. (Against the best or stitched lap, plain noise already looks like a loss.)"""
-    clean = clean_laps(laps)
-    rows = []
+MISTAKE_MIN_S = 0.3      # a run this much slower than typical (or 5x the spread) is an obvious mistake
+MISTAKE_SPREADS = 5
+
+
+def _median_spread(ts: np.ndarray) -> tuple[float, float]:
+    med = float(np.median(ts))
+    return med, 1.4826 * float(np.median(np.abs(ts - med)))
+
+
+def noise_by_corner(laps: dict, track: dict, base: dict) -> tuple[pd.DataFrame, set]:
+    """Per corner: the typical (median) time and the lap-to-lap spread of your clean runs,
+    and the gate = 2x spread (at least 0.02 s). A run counts as a real loss only if it is
+    slower than the typical run by more than the gate.
+    Obvious mistakes: runs slower than typical by more than max(0.3 s, 5x spread). They are
+    left out of the typical time and spread (then recomputed), and tagged in the sheets.
+    `base` = laps allowed in the baseline (no incident points). Returns the report and the
+    set of (lap, corner) runs that are obvious mistakes."""
+    clean = clean_laps(base)
+    rows, mistakes = [], set()
     for cx in track["complexes"]:
-        ts = np.array([segment_time(laps[k], cx["start_m"], cx["end_m"]) for k in clean])
-        mad = 1.4826 * np.median(np.abs(ts - np.median(ts))) if len(ts) else np.nan
-        rows.append({
-            "complex": cx["name"],
-            "clean_laps": len(ts),
-            "best_s": round(float(ts.min()), 3),
-            "median_s": round(float(np.median(ts)), 3),
-            "spread_s": round(float(mad), 3),
-            "gate_s": round(max(MIN_GATE_S, 2 * float(mad)), 3),
-        })
-    report = pd.DataFrame(rows)
+        for c in cx["corners"]:
+            t = {k: segment_time(laps[k], c["start_m"], c["end_m"]) for k in laps}
+            ts = np.array([t[k] for k in clean])
+            if not len(ts):
+                continue
+            med, mad = _median_spread(ts)
+            limit = max(MISTAKE_MIN_S, MISTAKE_SPREADS * mad)
+            bad = {k for k in laps if k not in base or t[k] - med > limit}
+            keep = np.array([t[k] for k in clean if k not in bad])
+            if len(keep) >= 3 and len(keep) < len(ts):
+                med, mad = _median_spread(keep)      # baseline without the mistakes
+            mistakes |= {(k, c["name"]) for k in bad}
+            rows.append({
+                "complex": cx["name"], "corner": c["name"], "clean_runs": len(keep),
+                "best_s": round(float(keep.min() if len(keep) else ts.min()), 3),
+                "median_s": round(med, 3), "spread_s": round(mad, 3),
+                "gate_s": round(max(MIN_GATE_S, 2 * mad), 3),
+                "obvious_mistakes": sum(1 for k in laps if k in base and (k, c["name"]) in mistakes),
+            })
     if len(clean) < 8:
         print(f"WARNING: only {len(clean)} clean laps. Noise estimates need about 8 or more.")
-    return report
+    return pd.DataFrame(rows), mistakes
 
 
 def pick_references(laps: dict, track: dict, kind: str, ext_lap: pd.DataFrame | None):
@@ -83,8 +106,9 @@ def pick_references(laps: dict, track: dict, kind: str, ext_lap: pd.DataFrame | 
     return refs
 
 
-def build_items(laps: dict, track: dict, refs: dict, gates: dict, ref_kind: str, context: dict,
-                medians: dict) -> pd.DataFrame:
+def build_items(laps: dict, track: dict, refs: dict, noise: pd.DataFrame, ref_kind: str, context: dict,
+                mistakes: set) -> pd.DataFrame:
+    stats = {r.corner: r for r in noise.itertuples()}
     rows = []
     for lap_id, lap in laps.items():
         for cx in track["complexes"]:
@@ -102,9 +126,10 @@ def build_items(laps: dict, track: dict, refs: dict, gates: dict, ref_kind: str,
                     "corner": c["name"],
                     "reference": f"{ref_kind}:{ref_id}",
                     "complex_delta_s": round(cx_delta, 3),
-                    "gate_s": gates[cx["name"]],
-                    "complex_vs_median_s": round(segment_time(lap, cx["start_m"], cx["end_m"]) - medians[cx["name"]], 3),
-                    "over_gate": bool(segment_time(lap, cx["start_m"], cx["end_m"]) - medians[cx["name"]] > gates[cx["name"]]),
+                    "corner_vs_median_s": round(segment_time(lap, c["start_m"], c["end_m"]) - stats[c["name"]].median_s, 3),
+                    "gate_s": stats[c["name"]].gate_s,
+                    "over_gate": bool(segment_time(lap, c["start_m"], c["end_m"]) - stats[c["name"]].median_s > stats[c["name"]].gate_s),
+                    "obvious_mistake": "yes" if (lap_id, c["name"]) in mistakes else "no",
                     "corner_delta_s": round(
                         segment_time(lap, c["start_m"], c["end_m"]) - segment_time(ref, c["start_m"], c["end_m"]), 3),
                 }
@@ -302,6 +327,7 @@ def main() -> None:
     policy = offtrack_policy()
     kinds = {k: lap_offtrack_kind(ctx.get(k, {}), policy) for k in laps}
     offlaps = {k for k, v in kinds.items() if v == "mistake"}
+    offlaps |= {k for k in laps if (ctx.get(k, {}).get("incidents_added") or 0) > 0}   # incident points: never baseline
     base = {k: v for k, v in laps.items() if k not in offlaps}   # off-track mistakes: labeled, never a reference
     if offlaps:
         print(f"{len(offlaps)} laps with off-track mistakes: kept as items, left out of references and noise.")
@@ -312,11 +338,11 @@ def main() -> None:
     if args.reference == "external" and ext is None:
         raise SystemExit("--reference external needs --ref-lap")
 
-    noise = noise_by_complex(base, track)
-    gates = dict(zip(noise["complex"], noise["gate_s"]))
+    noise, mistakes = noise_by_corner(laps, track, base)
     refs = pick_references(base, track, args.reference, ext)
-    medians = dict(zip(noise["complex"], noise["median_s"]))
-    items = build_items(laps, track, refs, gates, args.reference, load_context(args.laps), medians)
+    items = build_items(laps, track, refs, noise, args.reference, ctx, mistakes)
+    if items.empty:
+        raise SystemExit(f"Only {len(laps)} counted lap(s) after warm-up: drive more laps, then run this again.")
     spread = input_spread(base, track)
 
     args.out.mkdir(parents=True, exist_ok=True)
@@ -328,7 +354,8 @@ def main() -> None:
     write_sheet(pilot, spread=spread, path=args.out / f"{session}_label_{args.n}_{args.reference}.xlsx")
 
     print(noise.to_string(index=False))
-    print(f"\n{len(laps)} laps, {len(items)} corner runs, {int(items['over_gate'].sum())} over the gate.")
+    print(f"\n{len(laps)} laps, {len(items)} corner runs, {int(items['over_gate'].sum())} over the gate, "
+          f"{int((items['obvious_mistake'] == 'yes').sum())} obvious mistakes (left out of the baseline).")
     print(f"Sheets written to {args.out}/")
 
 
