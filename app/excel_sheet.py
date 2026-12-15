@@ -35,7 +35,10 @@ CONFIDENCE = ["sure", "unsure"]
 # d_line_* columns: meters, + = closer to the inside than the reference.
 
 # Columns Albert fills in, placed right after the identifying columns.
-LABEL_COLS = ["cause_1", "direction", "cause_2", "confidence", "needed_video", "evidence", "notes"]
+LABEL_COLS = ["cause_1", "direction", "cause_2", "confidence", "needed_video", "evidence", "notes", "invalid_reason"]
+# invalid_reason: the item can't be labeled (bad data, wrong corner split...). Such rows keep
+# cause_1 empty, so agreement and pass/fail leave them out; the reasons show what to fix.
+INVALID_REASONS = ["bad data", "wrong corner split", "reset or teleport", "not a real corner", "wrong reference", "other"]
 ID_COLS = ["item_id", "lap", "complex", "corner", "reference",
            "complex_delta_s", "corner_vs_median_s", "size", "gate_s", "over_gate", "obvious_mistake", "experiment_cause", "experiment_corner", "corner_delta_s",
            "gap_grows_at_m", "offtrack_here", "plot", "replay"]
