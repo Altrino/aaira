@@ -76,7 +76,10 @@
   tr.f:hover td { background:#eef3ff; }
   #charts { display:flex; flex-direction:column; min-height:0; }
   #charts svg { display:block; width:100%; flex:1; min-height:0; }
-  #form { grid-row:1 / 3; grid-column:3; overflow:auto; }
+  #form { grid-row:1 / 3; grid-column:3; display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+  #formBody { flex:1; min-height:0; overflow:auto; padding-right:4px; }
+  #formFoot { flex:none; border-top:1px solid var(--line); padding-top:10px; margin-top:8px; }
+  #head .note { display:inline-block; margin:6px 0 0; padding:3px 8px; font-size:12.5px; }
   #legend { display:flex; gap:12px; align-items:center; font-size:12px; margin-bottom:4px; white-space:nowrap; }
   #legend .seg { flex-wrap:nowrap; gap:4px; } #legend button { padding:3px 8px; }
   .sw { display:inline-block; width:18px; height:3px; vertical-align:middle; margin-right:5px; }
@@ -90,7 +93,7 @@
   .seg { display:flex; gap:6px; flex-wrap:wrap; }
   select, input[type=text], textarea { font:inherit; width:100%; border:1px solid var(--line); border-radius:7px; padding:6px 8px; background:#fff; }
   textarea { height:44px; resize:vertical; }
-  #strip { display:flex; flex-wrap:wrap; gap:3px; margin:10px 0 0; }
+  #strip { display:flex; flex-wrap:wrap; gap:3px; margin:10px 0 0; max-height:58px; overflow:auto; }
   #strip span { width:16px; height:16px; border-radius:3px; background:#e5e7eb; cursor:pointer; }
   #strip span.d { background:var(--ok); }
   #strip span.cur { outline:2px solid var(--ink); outline-offset:1px; }
@@ -130,6 +133,7 @@
     <div id="title"></div>
     <div id="chips"></div>
     <div id="reveal" class="reveal hidden"></div>
+    <div id="note" class="note hidden"></div>
     <div id="msg"></div>
   </div>
   <div id="info">
@@ -172,6 +176,7 @@
   </div>
 
   <div class="card" id="form">
+    <div id="formBody">
       <h4>Cause <span style="text-transform:none;font-weight:400">· first input that differs before the loss grows</span></h4>
       <div class="mute" style="font-size:12px;margin:-2px 0 6px">A later difference is usually its result: over the limit after braking late or a sudden throttle = the brake or throttle cause. Judge the net time to the next brake zone.</div>
       <div id="causes"></div>
@@ -202,13 +207,15 @@
       <textarea id="evidence" style="height:96px" placeholder="Click rows in the evidence table, or type here (Shift+Enter for a new line)"></textarea>
       <h4>Note (anything that makes you want to change the rubric)</h4>
       <textarea id="notes"></textarea>
-      <div style="display:flex;gap:8px;margin-top:12px">
+    </div>
+    <div id="formFoot">
+      <div style="display:flex;gap:8px">
         <button onclick="move(-1)">← Back</button>
         <button class="primary" style="flex:1" onclick="saveNext()">Save and next<kbd style="color:#dfe6ff;border-color:#6f8ee6;background:transparent">Enter</kbd></button>
         <button onclick="move(1)">Skip →</button>
       </div>
-      <div id="note" class="note hidden"></div>
       <div id="strip"></div>
+    </div>
   </div>
 </div>
 <div id="tip"></div>
