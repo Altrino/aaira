@@ -104,8 +104,9 @@ def phrase(key: str, d: float, unit: str) -> str:
     if key in ("peak_brake", "min_throttle", "throttle_lift"):
         d = d * 100
     a = abs(d)
-    a_txt = (f"{a:.0f}" if a >= 10 or key in ("peak_brake", "min_throttle", "throttle_lift", "gear_apex", "steer_corrections")
-             or unit in ("m", "km/h", "%") and a >= 1 else f"{a:.1f}")
+    a_txt = (f"{a:.0f}" if a >= 10 or key in ("gear_apex", "steer_corrections")
+             or (unit in ("m", "km/h", "%") or key in ("peak_brake", "min_throttle", "throttle_lift")) and a >= 1
+             else f"{a:.1f}")
     pos, neg = PHRASES.get(key, (f"{FEATURES[key][0].lower()} +{{a}} {unit}", f"{FEATURES[key][0].lower()} -{{a}} {unit}"))
     return (pos if d > 0 else neg).format(a=a_txt).strip()
 
