@@ -44,3 +44,4 @@ Then follow [docs/PILOT_STEPS.md](docs/PILOT_STEPS.md) for driving, sheets and l
 - **Your own edits** (for example to `app\checklist.json`) are kept when you update. If an update can't merge them, it stops and changes nothing.
 - **Undo a bad update:** in PowerShell in the folder, `git log --oneline` lists versions; `git checkout <id>` goes back to one, `git checkout main` returns to the latest.
 - **Commands:** PowerShell blocks venv activation, so always run Python as `.venv\Scripts\python`, e.g. `.venv\Scripts\python app\make_label_sheets.py laps\<session>`.
+- **Corner names** come from [Lovely Track Data](https://github.com/Lovely-Sim-Racing/lovely-track-data) (CC BY-NC-SA 4.0, Lovely Sim Racing), downloaded once per track. A track it doesn't cover yet (e.g. Fuji) gets corners C1, C2...; to name them, add `app\tracks\turns\<track>.json` in the same format.

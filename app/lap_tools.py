@@ -77,6 +77,44 @@ def reset_jumps(lap: pd.DataFrame, time_col: str = "t") -> list[float]:
     return [float(d[i]) for i in np.nonzero((dd < -10) | (dd > could))[0]]
 
 
+# What a staged mistake changes, per cause: the inputs to compare with your normal runs.
+STAGED_SIGNS = {
+    "brake_point": ["brake_on_m"], "brake_pressure": ["peak_brake", "brake_build_m"],
+    "brake_release": ["brake_release_m", "brake_off_m"], "coasting": ["throttle_on_m", "brake_off_m"],
+    "throttle_pickup": ["throttle_on_m"], "throttle_commit": ["full_throttle_m", "min_throttle"],
+    "lift": ["min_throttle", "lift_m"], "apex_position": ["apex_m"], "rotation": ["steer_peak_deg"],
+    "car_control": ["steer_corrections", "yaw_peak_dps", "peak_brake"],
+}
+
+
+def staged_done(run: pd.DataFrame, normal: list[pd.DataFrame], start_m: float, end_m: float,
+                cause: str) -> bool | None:
+    """Did you actually do the staged mistake? Inferred from telemetry, no click needed:
+    yes if the corner cost clearly more time than usual, or the input the scenario changes
+    differs by more than 3x its normal spread. None if there are too few normal runs."""
+    if len(normal) < 3:
+        return None
+    t = segment_time(run, start_m, end_m)
+    ts = np.array([segment_time(n, start_m, end_m) for n in normal])
+    med = float(np.median(ts))
+    spread = 1.4826 * float(np.median(np.abs(ts - med)))
+    if t - med > max(0.1, 3 * spread):
+        return True
+    f_run = corner_features(segment(run, start_m, end_m))
+    f_norm = [corner_features(segment(n, start_m, end_m)) for n in normal]
+    for f in STAGED_SIGNS.get(cause, []):
+        vals = np.array([x.get(f, np.nan) for x in f_norm], dtype=float)
+        vals = vals[~np.isnan(vals)]
+        v = f_run.get(f, np.nan)
+        if len(vals) < 3 or v is None or v != v:
+            continue
+        m = float(np.median(vals))
+        sp = 1.4826 * float(np.median(np.abs(vals - m)))
+        if abs(v - m) > max(3 * sp, 1e-6) and abs(v - m) > 0.05 * (abs(m) + 1):
+            return True
+    return False
+
+
 def too_fast(times: dict[str, float], share: float = 0.97) -> set[str]:
     """Backstop for resets the jump check misses: laps faster than 97% of the median."""
     if len(times) < 3:

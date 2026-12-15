@@ -48,7 +48,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from lap_tools import reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_events, load_track, resample_by_distance, segment, segment_time
+from lap_tools import staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_events, load_track, resample_by_distance, segment, segment_time
 
 G = 9.80665
 RAD2DEG = 180 / math.pi
@@ -235,13 +235,15 @@ class Session:
         self.replay[name] = {"session_num": int(session_num), "lap_start_s": round(float(df["t_abs"].iloc[0]), 3)}
         self._save_json("replay_index.json", self.replay)
         if self.pending_experiment:
-            # done = None until you answer "Did you do it?" after the lap. Only done = True
-            # counts as a known answer in the label sheets; "No" makes it a normal lap.
+            # done: inferred from the telemetry once the lap is resampled (no click needed).
             self.experiments[name] = {**self.pending_experiment, "done": None}
             self._save_json("experiments.json", self.experiments)
             self.pending_experiment = None
-            self.state["confirm"] = {"lap": name, "instruction": self.experiments[name]["instruction"]}
         self.laps[name] = resample_by_distance(df[COLS])
+        e = self.experiments.get(name)
+        if e and "start_m" in e:          # did you actually do it? Only True counts as a known answer.
+            e["done"] = staged_done(self.laps[name], list(self._counted().values()), e["start_m"], e["end_m"], e["cause"])
+            self._save_json("experiments.json", self.experiments)
         if not ctx.get("reset"):          # backstop: a lap far faster than usual is a missed reset
             times = {k: float(v["t"].iloc[-1] - v["t"].iloc[0]) for k, v in self.laps.items()
                      if not self.ctx.get(k, {}).get("reset") and not self.ctx.get(k, {}).get("warmup")}
@@ -392,21 +394,6 @@ class Session:
             return sec
         return f"{sec} ({inside[0]})" if len(inside) == 1 else f"{sec} ({inside[0]}-{inside[-1]})"
 
-    def confirm_experiment(self, lap: str, did: bool) -> None:
-        """Your answer to "Did you do it?". No: the lap was driven normally, so it counts."""
-        e = self.experiments.get(lap)
-        if e is None:
-            return
-        if did:
-            e["done"] = True
-        else:
-            skipped = self._load_json("experiments_skipped.json")
-            skipped[lap] = {**e, "done": False}
-            self._save_json("experiments_skipped.json", skipped)
-            del self.experiments[lap]
-        self._save_json("experiments.json", self.experiments)
-        self.state = {**self.state, "confirm": None}
-
     def cue(self, dist: float, speed_kmh: float) -> None:
         """While a staged lap is driven: count down to its corner, then say NOW."""
         e = self.pending_experiment
@@ -454,7 +441,7 @@ class Session:
             nxt = smoke_problem or ("Warm-up done. From now on every lap counts: drive normally."
                                     if warm_done else "Warm up. These laps don't count.")
             self.state = {"phase": phase, "lap": f"{name} saved ({tag}).", "items": self._items(common_items),
-                          "next": nxt, "experiment": "", "confirm": self.state.get("confirm")}
+                          "next": nxt, "experiment": ""}
             return [f"== {phase} ==", self.state["lap"], f"NEXT: {nxt}"]
         best_id = min(times, key=times.get)
         best = times[best_id]
@@ -513,23 +500,28 @@ class Session:
             nxt = "Enough data here. Click Finish session."
 
         # Staged mistakes are announced one lap ahead (NEXT LAP), then driven (THIS LAP, with a
-        # heads-up just before the corner), then confirmed (Did you do it?).
+        # heads-up just before the corner), then checked: did the telemetry change? (no click).
         if self.next_experiment:
             self.pending_experiment, self.next_experiment = self.next_experiment, None
         elif (experiments_on and not self.pending_experiment and len(clean) >= T.get("experiment_after_clean", 4)
                 and len(normal) - self.normal_at_last_exp >= T["experiment_every"] - 1):
             self.normal_at_last_exp = len(normal)
-            # Every cause in turn (so all of them get staged), each at one named corner.
-            cause, text = self.cl["experiments"][len(self.experiments) % len(self.cl["experiments"])]
+            # Every cause in turn (so all of them get staged), each at a corner it fits:
+            # braking scenarios only where you brake, lift only where you don't.
             corners = self.corners(normal)
-            pick = random.choice(corners) if corners else {"name": random.choice([s[0] for s in self.sections(length)])}
+            scen = self.cl["experiments"]
+            start = len(self.experiments) + getattr(self, "_exp_skip", 0)
+            for i in range(len(scen)):
+                entry = scen[(start + i) % len(scen)]
+                cause, text, needs = entry[0], entry[1], (entry[2] if len(entry) > 2 else "")
+                fits = [c for c in corners if needs == "" or c.get("brakes", True) == (needs == "brake")]
+                if fits or not corners:
+                    self._exp_skip = getattr(self, "_exp_skip", 0) + i
+                    break
+            pick = random.choice(fits) if corners and fits else {"name": random.choice([s[0] for s in self.sections(length)])}
             corner = pick["name"]
             text = text.format(c=corner) if "{c}" in text else f"{corner}  {text}"
-            where = ""
-            if "start_m" in pick:
-                n = int(corner[1:]) if corner[1:].isdigit() else 0
-                nth = {1: "1st", 2: "2nd", 3: "3rd"}.get(n, f"{n}th")
-                where = f"{nth} corner after the line, {pick['start_m'] / 1000:.1f} km into the lap"
+            where = f"{pick['start_m'] / 1000:.1f} km into the lap" if "start_m" in pick else ""
             self.next_experiment = {"cause": cause, "corner": corner, "instruction": text, "where": where,
                                     **{k: pick[k] for k in ("start_m", "end_m") if k in pick}}
         now, soon = self.pending_experiment or {}, self.next_experiment or {}
@@ -539,7 +531,7 @@ class Session:
         self.state = {"phase": phase, "lap": lap_line, "items": items, "next": nxt,
                       "experiment": experiment, "where": now.get("where", ""), "cue": "",
                       "experiment_next": soon.get("instruction", ""), "where_next": soon.get("where", ""),
-                      "confirm": self.state.get("confirm")}
+                      }
         lines = [f"== {phase} ==", lap_line]
         lines += [f"[{'x' if i['done'] else ' '}] {i['label']}: {i['value']}" for i in items if not i["manual"]]
         lines.append(f"NEXT: {nxt}")
@@ -585,7 +577,8 @@ def run(ir, session: Session, dynamic: bool, experiments: bool, straight_every: 
             sectors = ir_sector_starts(ir)
             if sectors:
                 session.ir_sectors = sectors
-                session._save_json("sectors.json", {"start_pct": sectors, "track_length_m": length})
+                session._save_json("sectors.json", {"start_pct": sectors, "track_length_m": length,
+                                                    "track_id": (ir["WeekendInfo"] or {}).get("TrackName", "")})
             print(f"Connected. Track length: {length} m. iRacing sectors: {len(sectors) or 'none (using 10 equal)'}")
             try:                           # same as pressing Alt+L: .ibt file with GPS, saved by iRacing
                 ir.telem_command(1)
