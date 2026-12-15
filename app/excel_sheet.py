@@ -25,7 +25,7 @@ LABELS = {
     "throttle_commit": "Slower ramp to full, partial throttle, or a lift after pickup",
     "lift": "Fast corner, no braking: throttle eased more or for longer (d_min_throttle, d_lift_m)",
     "gear": "Different gear at minimum speed, or a shift at a different point",
-    "car_control": "Lockup, snap or slide correction: brake or steering spike, or yaw rate that doesn't match the steering",
+    "car_control": "Lockup, snap or slide correction (brake or steering spike, or yaw rate that doesn't match the steering) that no earlier input explains; after a late brake or sudden throttle, label that input instead",
     "complex_setup": "Corner gains or matches, but the complex exit loses more",
     "no_meaningful_loss": "Corner time vs your typical run is under the gate (over_gate is FALSE)",
     "insufficient_evidence": "No input differs by more than 2x its normal spread (see the spread tab)",
