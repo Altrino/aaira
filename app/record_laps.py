@@ -242,7 +242,8 @@ class Session:
         self.laps[name] = resample_by_distance(df[COLS])
         e = self.experiments.get(name)
         if e and "start_m" in e:          # did you actually do it? Only True counts as a known answer.
-            e["done"] = staged_done(self.laps[name], list(self._counted().values()), e["start_m"], e["end_m"], e["cause"])
+            e["done"] = staged_done(self.laps[name], list(self._counted().values()), e["start_m"], e["end_m"], e["cause"],
+                                    raw=df[COLS])
             self._save_json("experiments.json", self.experiments)
         if not ctx.get("reset"):          # backstop: a lap far faster than usual is a missed reset
             times = {k: float(v["t"].iloc[-1] - v["t"].iloc[0]) for k, v in self.laps.items()

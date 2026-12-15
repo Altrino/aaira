@@ -88,10 +88,13 @@ STAGED_SIGNS = {
 
 
 def staged_done(run: pd.DataFrame, normal: list[pd.DataFrame], start_m: float, end_m: float,
-                cause: str) -> bool | None:
+                cause: str, raw: pd.DataFrame | None = None) -> bool | None:
     """Did you actually do the staged mistake? Inferred from telemetry, no click needed:
     yes if the corner cost clearly more time than usual, or the input the scenario changes
-    differs by more than 3x its normal spread. None if there are too few normal runs."""
+    differs by more than 3x its normal spread. None if there are too few normal runs, or if
+    the run has a gap in its samples inside the corner (inputs there can't be trusted)."""
+    if has_gap(run if raw is None else raw, start_m, end_m):   # raw = the lap as recorded,
+        return None                                            # before resampling hides gaps
     if len(normal) < 3:
         return None
     t = segment_time(run, start_m, end_m)
@@ -113,6 +116,14 @@ def staged_done(run: pd.DataFrame, normal: list[pd.DataFrame], start_m: float, e
         if abs(v - m) > max(3 * sp, 1e-6) and abs(v - m) > 0.05 * (abs(m) + 1):
             return True
     return False
+
+
+def has_gap(lap: pd.DataFrame, start_m: float, end_m: float, max_s: float = 0.5) -> bool:
+    """True if samples are missing for more than max_s anywhere in the corner (edges included)."""
+    t, d = lap["t"].values, lap["dist"].values
+    i = max(int(np.searchsorted(d, start_m)) - 1, 0)
+    j = min(int(np.searchsorted(d, end_m)) + 1, len(t))
+    return len(t[i:j]) < 2 or float(np.max(np.diff(t[i:j]))) > max_s
 
 
 def too_fast(times: dict[str, float], share: float = 0.97) -> set[str]:
