@@ -591,7 +591,7 @@ function drawMap(x0, x1) {
   const sc = Math.min((W - 2 * pad) / (maxx - minx || 1), (H - 2 * pad) / (maxy - miny || 1));
   const ox = (W - (maxx - minx) * sc) / 2, oy = (H - (maxy - miny) * sc) / 2;
   const M = p => [ox + (p[0] - minx) * sc, H - (oy + (p[1] - miny) * sc)];
-  S.mapXY = (who, j) => M(P(who, j));
+  S.mapXY = (who, j) => M(P(who, j)); S.mapIdx = idx;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   const line = (who, sel, w, op) => {
     const js = idx.filter(sel);
@@ -631,23 +631,17 @@ function drawMap(x0, x1) {
     const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; return [-dy / L, dx / L];
   };
   S.mapMarks = [];
-  const marks = [];
+  // each marker gets its own tick at its own spot; drawMarks lays the letters out in screen space
+  S.marks = [];
   for (const who of ["ref", "run"]) for (const [key, mark] of [["brake_on_m", "B"], ["turn_in_m", "I"], ["apex_m", "min"], ["throttle_on_m", "T"]]) {
     const v = feat[key] && feat[key][who];
     if (v === null || v === undefined) continue;
-    const near = marks.find(m => m.who === who && Math.abs(m.v - v) < 8);   // close together: one tick, both letters
-    if (near) near.mark += " " + mark; else marks.push({who, v, mark});
+    const jj = at(c.start_m + v), [x, y] = M(P(who, jj)), n = normal(who, jj);
+    const other = M(P(who === "run" ? "ref" : "run", jj));
+    const side = Math.sign((x - other[0]) * n[0] + (y - other[1]) * n[1]) || (who === "run" ? 1 : -1);
+    S.marks.push({who, mark, v, x, y, n, side});
   }
-  for (const {who, v, mark} of marks) {
-    const j = at(c.start_m + v), [x, y] = M(P(who, j)), n = normal(who, j);
-    const other = M(P(who === "run" ? "ref" : "run", j));
-    let side = Math.sign((x - other[0]) * n[0] + (y - other[1]) * n[1]) || (who === "run" ? 1 : -1);
-    const t = 7, off = mark.length > 3 ? 22 : 17;
-    out += `<g class="mk" data-x="${x}" data-y="${y}" transform="translate(${x},${y})">
-      <line x1="${-n[0] * t}" y1="${-n[1] * t}" x2="${n[0] * t}" y2="${n[1] * t}" stroke="var(--${who})" stroke-width="2.4" stroke-linecap="round"/>
-      <text class="mk" x="${n[0] * side * off}" y="${n[1] * side * off + 4}" text-anchor="middle" font-size="${mark.length > 1 ? 10.5 : 12}" font-weight="700"
-      fill="var(--${who})" paint-order="stroke" stroke="#fff" stroke-width="3">${mark}</text></g>`;
-  }
+  out += `<g id="marks"></g>`;
   const s0 = M(P("ref", idx[0]));
   out += `<text x="${s0[0] + 5}" y="${s0[1] - 4}" font-size="10" fill="#6b7280">in</text>`;
   out += `<g id="mapdot"></g>`;
@@ -656,10 +650,35 @@ function drawMap(x0, x1) {
   svg.innerHTML = out;
   S.mapBox = [0, 0, W, H]; S.mapHome = [0, 0, W, H];
   mapZoomSetup(svg);
+  drawMarks();
+}
+function drawMarks() {
+  // Sizes are in screen pixels at any zoom (k = map units per pixel). Letters sit beside the line,
+  // on the side away from the other line; a letter that would touch another is pushed further out
+  // with a thin leader back to its tick.
+  const g = document.getElementById("marks"); if (!g || !S.marks) return;
+  const k = S.mapBox[2] / S.mapHome[2], T = 7 * k, BASE = 16, STEP = 15, R = 9;
+  const placed = [];       // label centers in screen pixels
+  const order = S.marks.slice().sort((a, b) => a.v - b.v);
+  let out = "";
+  for (const m of order) {
+    let off = BASE, lx, ly;
+    for (let tries = 0; tries < 8; tries++, off += STEP) {
+      lx = m.x + m.n[0] * m.side * off * k; ly = m.y + m.n[1] * m.side * off * k;
+      const px = lx / k, py = ly / k, w = m.mark.length * 4 + 6;
+      if (!placed.some(q => Math.abs(q[0] - px) < (q[2] + w) && Math.abs(q[1] - py) < 2 * R)) { placed.push([px, py, w]); break; }
+    }
+    out += `<path d="M${m.x - m.n[0] * T},${m.y - m.n[1] * T}L${m.x + m.n[0] * T},${m.y + m.n[1] * T}" stroke="var(--${m.who})" stroke-width="2.4" stroke-linecap="round"/>`;
+    if (off > BASE)
+      out += `<path d="M${m.x + m.n[0] * m.side * T},${m.y + m.n[1] * m.side * T}L${lx - m.n[0] * m.side * 7 * k},${ly - m.n[1] * m.side * 7 * k}" stroke="var(--${m.who})" stroke-width="1" opacity=".6"/>`;
+    out += `<text x="${lx}" y="${ly + 4 * k}" text-anchor="middle" font-size="${(m.mark.length > 1 ? 10.5 : 12) * k}" font-weight="700"
+      fill="var(--${m.who})" paint-order="stroke" stroke="#fff" stroke-width="${3 * k}">${m.mark}</text>`;
+  }
+  g.innerHTML = out;
 }
 function drawTrack() {
   const svg = document.getElementById("track"), o = S.data.track, c = S.data.corner;
-  if (!o) { svg.innerHTML = `<text x="10" y="30" font-size="12" fill="#6b7280">No GPS for this lap.</text>`; return; }
+  if (!o) { svg.innerHTML = `<text x="10" y="30" font-size="12" fill="#6b7280">No GPS for this lap.</text>`; S.trackXY = null; return; }
   const W = svg.clientWidth || 220, H = svg.clientHeight || 240, pad = 12;
   const lat0 = o.lat[0], k = Math.cos(lat0 * Math.PI / 180);
   const P = o.lat.map((la, j) => [(o.lon[j] - o.lon[0]) * 111320 * k, (la - lat0) * 110540]);
@@ -683,14 +702,15 @@ function drawTrack() {
       fill="${cur ? "var(--run)" : "#4b5563"}" paint-order="stroke" stroke="#fff" stroke-width="3">${cr.name}</text>`;
   }
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  svg.innerHTML = `<title>Whole track: ${S.data.info.corner} in red</title>` + out;
+  S.trackXY = m => { let j = 0; for (let q = 0; q < o.dist.length; q++) if (Math.abs(o.dist[q] - m) < Math.abs(o.dist[j] - m)) j = q; return M(P[j]); };
+  svg.innerHTML = `<title>Whole track: ${S.data.info.corner} in red</title>` + out + `<g id="trackdot"></g>`;
 }
 function mapZoomSetup(svg) {
   const set = () => {
     svg.setAttribute("viewBox", S.mapBox.join(" "));
     const k = S.mapBox[2] / S.mapHome[2];          // keep labels and dots the same size on screen
-    svg.querySelectorAll("text:not(.mk)").forEach(t => { t.dataset.fs ||= t.getAttribute("font-size"); t.setAttribute("font-size", t.dataset.fs * k); });
-    svg.querySelectorAll("g.mk").forEach(g => g.setAttribute("transform", `translate(${g.dataset.x},${g.dataset.y}) scale(${k})`));
+    svg.querySelectorAll(":scope > text").forEach(t => { t.dataset.fs ||= t.getAttribute("font-size"); t.setAttribute("font-size", t.dataset.fs * k); });
+    drawMarks();
     svg.querySelectorAll("circle").forEach(c => c.setAttribute("r", (c.dataset.r || 3) * k));
   };
   S.mapSet = set;
@@ -705,11 +725,32 @@ function mapZoomSetup(svg) {
   let drag = null;
   svg.onmousedown = ev => { drag = pt(ev); svg.style.cursor = "grabbing"; };
   window.addEventListener("mouseup", () => { drag = null; svg.style.cursor = "grab"; });
-  svg.onmousemove = ev => { if (!drag) return; const [x, y] = pt(ev);
-    S.mapBox[0] -= x - drag[0]; S.mapBox[1] -= y - drag[1]; set(); };
+  svg.onmousemove = ev => {
+    const [x, y] = pt(ev);
+    if (drag) { S.mapBox[0] -= x - drag[0]; S.mapBox[1] -= y - drag[1]; set(); return; }
+    // moving along the lines: show the spot on both maps and on the charts
+    let best = null, bd = Infinity;
+    for (const j of S.mapIdx || []) for (const who of ["ref", "run"]) {
+      const [a, b] = S.mapXY(who, j), dd = (a - x) ** 2 + (b - y) ** 2;
+      if (dd < bd) { bd = dd; best = j; }
+    }
+    const k = S.mapBox[2] / S.mapHome[2];
+    if (best === null || Math.sqrt(bd) > 25 * k) { mapDot(null); chartCursor(null); return; }
+    mapDot(best); chartCursor(best);
+  };
+  svg.onmouseleave = () => { mapDot(null); chartCursor(null); };
   svg.ondblclick = () => { S.mapBox = S.mapHome.slice(); set(); };
 }
+function chartCursor(j) {
+  const cur = document.getElementById("cursor"); if (!cur || !S.geo) return;
+  const T = S.data.traces;
+  if (j === null || T.dist[j] < S.geo.x0 || T.dist[j] > S.geo.x1) { cur.setAttribute("opacity", 0); return; }
+  const x = S.geo.X(T.dist[j]); cur.setAttribute("x1", x); cur.setAttribute("x2", x); cur.setAttribute("opacity", .5);
+}
 function mapDot(j) {
+  const td = document.getElementById("trackdot");       // the same spot on the whole-track map
+  if (td) td.innerHTML = j === null || !S.trackXY ? "" : (([x, y]) =>
+    `<circle cx="${x}" cy="${y}" r="3.5" fill="#1d2330" stroke="#fff" stroke-width="1.5"/>`)(S.trackXY(S.data.traces.dist[j]));
   const g = document.getElementById("mapdot"); if (!g) return;
   if (j === null || !S.mapXY) { g.innerHTML = ""; return; }
   const a = S.mapXY("run", j), b = S.mapXY("ref", j);
