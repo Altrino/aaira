@@ -36,9 +36,11 @@ import argparse
 import csv
 import json
 import math
+import queue
 import random
 import re
 import sys
+import threading
 import time
 import traceback
 from pathlib import Path
@@ -46,7 +48,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from lap_tools import corner_features, lap_offtrack_kind, offtrack_events, load_track, resample_by_distance, segment, segment_time
+from lap_tools import reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_events, load_track, resample_by_distance, segment, segment_time
 
 G = 9.80665
 RAD2DEG = 180 / math.pi
@@ -176,7 +178,8 @@ class Session:
         self.saved: list[str] = []          # laps saved in this run (for the smoke test)
         self.laps: dict[str, pd.DataFrame] = {}
         self.n = len(list(out.glob(f"{out.name}_lap*.csv")))
-        self.pending_experiment: dict | None = None
+        self.pending_experiment: dict | None = None   # staged mistake for the lap being driven
+        self.next_experiment: dict | None = None      # announced for the lap after
         self.normal_at_last_exp = -self.T["experiment_every"]   # first suggestion right after the baseline
 
     def _load_json(self, name):
@@ -219,6 +222,9 @@ class Session:
         inc = df["incidents"].dropna()
         if len(inc):
             ctx["incidents_added"] = int(inc.iloc[-1] - inc.iloc[0])
+        jumps = reset_jumps(df, "t_abs")
+        if jumps:
+            ctx["reset"] = f"active reset at {jumps[0]:.0f} m"   # timing is meaningless: never counted
         if self.n <= self.T["warmup_laps"]:
             ctx["warmup"] = True           # first laps of a session: tyres and driver warming up
         if "FuelLevel" in ctx_start and "FuelLevel" in ctx_end:
@@ -229,10 +235,19 @@ class Session:
         self.replay[name] = {"session_num": int(session_num), "lap_start_s": round(float(df["t_abs"].iloc[0]), 3)}
         self._save_json("replay_index.json", self.replay)
         if self.pending_experiment:
-            self.experiments[name] = self.pending_experiment
+            # done = None until you answer "Did you do it?" after the lap. Only done = True
+            # counts as a known answer in the label sheets; "No" makes it a normal lap.
+            self.experiments[name] = {**self.pending_experiment, "done": None}
             self._save_json("experiments.json", self.experiments)
             self.pending_experiment = None
+            self.state["confirm"] = {"lap": name, "instruction": self.experiments[name]["instruction"]}
         self.laps[name] = resample_by_distance(df[COLS])
+        if not ctx.get("reset"):          # backstop: a lap far faster than usual is a missed reset
+            times = {k: float(v["t"].iloc[-1] - v["t"].iloc[0]) for k, v in self.laps.items()
+                     if not self.ctx.get(k, {}).get("reset") and not self.ctx.get(k, {}).get("warmup")}
+            if name in too_fast(times):
+                ctx["reset"] = "suspect: much faster than usual"
+                self._save_json("lap_context.json", self.ctx)
         # iRacing's LapLastLapTime can lag a lap behind when we read it at the line.
         # Give it to whichever recent lap (this one or the one before) it matches.
         if official:
@@ -295,15 +310,17 @@ class Session:
     # ------------------------------------------------------------ end of session
 
     def summary(self, top: int = 3) -> list[dict]:
-        """Biggest time left on the table per section: median clean lap vs your best there,
+        """Biggest time left on the table per corner (T1, T2...; sectors if none found): median clean lap vs your best there,
         with the inputs that differ most. Facts from the data, not coaching."""
-        warm = {k for k in self.laps if self.ctx.get(k, {}).get("warmup")}
+        warm = {k for k in self.laps if self.ctx.get(k, {}).get("warmup") or self.ctx.get(k, {}).get("reset")}
         normal = {k: v for k, v in self.laps.items() if k not in self.experiments and k not in warm}
         if len(normal) < 3:
             return []
         length = float(next(iter(normal.values()))["dist"].iloc[-1])
         out = []
-        for sec, a, b, _ in self.sections(length):
+        zones = [(c["name"], c["start_m"], c["end_m"]) for c in self.corners(normal)] or \
+                [(sec, a, b) for sec, a, b, _ in self.sections(length)]
+        for sec, a, b in zones:
             ts = {k: segment_time(v, a, b) for k, v in normal.items()}
             best_k = min(ts, key=ts.get)
             med = float(np.median(list(ts.values())))
@@ -336,14 +353,74 @@ class Session:
         scored = [x for x in sorted(scored, reverse=True) if x[0] >= 2][:2]
         return ("Typical lap vs your best: " + ", ".join(t for _, t in scored)) if scored else "No single input stands out."
 
-    def _auto_corners(self, laps: dict) -> list[dict]:
-        """No track file: find corners on the fastest lap, the same way the label sheets do,
-        so a staged mistake names one corner (S3-C2), not a whole sector."""
+    def corners(self, laps: dict | None = None) -> list[dict]:
+        """Corners T1, T2... in track order: from the track file, else found automatically on
+        the fastest lap (same as the label sheets). Recomputed only when the laps change."""
+        if self.track:
+            return [c for cx in self.track["complexes"] for c in cx["corners"]]
+        laps = laps if laps is not None else self._counted()
+        key = len(laps)
+        if not laps or getattr(self, "_corner_key", None) == key:
+            return getattr(self, "_corner_cache", [])
         try:
             from make_label_sheets import auto_track
-            return [c for cx in auto_track(laps, self.out)["complexes"] for c in cx["corners"]]
+            found = [c for cx in auto_track(laps, self.out)["complexes"] for c in cx["corners"]]
         except Exception:
-            return []
+            found = []
+        self._corner_key, self._corner_cache = key, found
+        return found
+
+    def _counted(self) -> dict:
+        skip = {k for k in self.laps if self.ctx.get(k, {}).get("warmup") or self.ctx.get(k, {}).get("reset")}
+        return {k: v for k, v in self.laps.items() if k not in self.experiments and k not in skip}
+
+    def corner_at(self, m: float) -> str:
+        """Name of the corner at this distance, or the nearest one ('near T3')."""
+        cs = self.corners()
+        if not cs:
+            return ""
+        for c in cs:
+            if c["start_m"] <= m <= c["end_m"]:
+                return c["name"]
+        near = min(cs, key=lambda c: min(abs(m - c["start_m"]), abs(m - c["end_m"])))
+        return f"near {near['name']}"
+
+    def section_label(self, sec: str, a: float, b: float) -> str:
+        """'S2 (T3-T5)': sectors are hard to place, corner numbers are not."""
+        inside = [c["name"] for c in self.corners() if a <= (c["start_m"] + c["end_m"]) / 2 <= b]
+        if not inside:
+            return sec
+        return f"{sec} ({inside[0]})" if len(inside) == 1 else f"{sec} ({inside[0]}-{inside[-1]})"
+
+    def confirm_experiment(self, lap: str, did: bool) -> None:
+        """Your answer to "Did you do it?". No: the lap was driven normally, so it counts."""
+        e = self.experiments.get(lap)
+        if e is None:
+            return
+        if did:
+            e["done"] = True
+        else:
+            skipped = self._load_json("experiments_skipped.json")
+            skipped[lap] = {**e, "done": False}
+            self._save_json("experiments_skipped.json", skipped)
+            del self.experiments[lap]
+        self._save_json("experiments.json", self.experiments)
+        self.state = {**self.state, "confirm": None}
+
+    def cue(self, dist: float, speed_kmh: float) -> None:
+        """While a staged lap is driven: count down to its corner, then say NOW."""
+        e = self.pending_experiment
+        if not e or "start_m" not in e:
+            return
+        to_go = e["start_m"] - dist
+        if 0 < to_go <= max(150.0, speed_kmh / 3.6 * 6):     # about 6 s before the corner
+            cue = f"{e['corner']} IN {int(to_go // 50 + 1) * 50} m"
+        elif e["start_m"] <= dist <= e["end_m"]:
+            cue = "NOW"
+        else:
+            cue = ""
+        if cue != self.state.get("cue"):
+            self.state = {**self.state, "cue": cue}
 
     def save_notes(self, notes: dict) -> None:
         old = self._load_json("session_notes.json")
@@ -354,7 +431,8 @@ class Session:
         """Update self.state (shown in the window) and return it as terminal lines."""
         T = self.T
         warm = {k for k in self.laps if self.ctx.get(k, {}).get("warmup")}
-        normal = {k: v for k, v in self.laps.items() if k not in self.experiments and k not in warm}
+        resets = {k for k in self.laps if self.ctx.get(k, {}).get("reset")}
+        normal = {k: v for k, v in self.laps.items() if k not in self.experiments and k not in warm | resets}
 
         def lap_t(k):
             return self.ctx.get(k, {}).get("official_lap_time") or float(self.laps[k]["t"].iloc[-1] - self.laps[k]["t"].iloc[0])
@@ -368,14 +446,15 @@ class Session:
             "drive_minutes": (f"{minutes:.0f} min", True),   # shown for reference, no target
         }
         if not times:
-            tag = "warm-up lap" if name in warm else "experiment lap"
+            tag = ("reset lap, not counted" if self.ctx.get(name, {}).get("reset")
+                   else "warm-up lap" if name in warm else "experiment lap")
             warm_done = len(warm) >= T["warmup_laps"]
             phase = "DATA COLLECTION" if warm_done else f"WARM-UP {len(warm)}/{T['warmup_laps']}"
             # The moment warm-up ends, say so: the next lap already counts.
             nxt = smoke_problem or ("Warm-up done. From now on every lap counts: drive normally."
                                     if warm_done else "Warm up. These laps don't count.")
             self.state = {"phase": phase, "lap": f"{name} saved ({tag}).", "items": self._items(common_items),
-                          "next": nxt, "experiment": ""}
+                          "next": nxt, "experiment": "", "confirm": self.state.get("confirm")}
             return [f"== {phase} ==", self.state["lap"], f"NEXT: {nxt}"]
         best_id = min(times, key=times.get)
         best = times[best_id]
@@ -383,7 +462,7 @@ class Session:
         offlaps = {k for k in normal if lap_offtrack_kind(self.ctx.get(k, {}), policy) == "mistake"}
         clean = [k for k, t in times.items() if t <= best * (1 + T["clean_within"]) and k not in offlaps]
         this_t = lap_t(name)
-        tag = " (experiment)" if name in self.experiments else ""
+        tag = (" (reset, not counted)" if name in resets else " (experiment)" if name in self.experiments else "")
         lap_line = f"{name}{tag}: {this_t:.3f} s | best {best:.3f}"
 
         # Measured checklist values.
@@ -396,9 +475,9 @@ class Session:
                 gate = max(T["min_gate_s"], 2 * spread)
                 # Real loss = slower than your MEDIAN clean lap by more than the gate.
                 losses = sum(1 for k in normal if segment_time(normal[k], a, b) - float(np.median(ts)) > gate)
-                sections.append((sec, losses))
+                sections.append((self.section_label(sec, a, b), losses))
                 if losses < T["slow_laps_per_section"]:
-                    weak.append((losses, sec))
+                    weak.append((losses, self.section_label(sec, a, b)))
         temps = [c.get("TrackTempCrew_start") for c in (self.ctx.get(k, {}) for k in normal)
                  if c.get("TrackTempCrew_start") is not None]
         drift = (max(temps) - min(temps)) if temps else 0.0
@@ -406,7 +485,8 @@ class Session:
         where = []
         for k in self.laps:
             for e in self.ctx.get(k, {}).get("offtracks", []):
-                sec = next((sn for sn, a, b, _ in self.sections(length) if a <= e["start_m"] <= b), "?")
+                sec = self.corner_at(e["start_m"]) or next(
+                    (sn for sn, a, b, _ in self.sections(length) if a <= e["start_m"] <= b), "?")
                 dur = e.get("duration_s")      # None for an off-track known only from an incident point
                 where.append(f"{sec} ({e['surface']}" + (f", {dur:.1f} s)" if dur is not None else ")"))
         auto = {
@@ -432,34 +512,63 @@ class Session:
         else:
             nxt = "Enough data here. Click Finish session."
 
-        experiment = ""
-        since_exp = len(normal) - self.normal_at_last_exp
-        if (experiments_on and len(clean) >= T.get("experiment_after_clean", 4)
-                and since_exp >= T["experiment_every"] - 1):
+        # Staged mistakes are announced one lap ahead (NEXT LAP), then driven (THIS LAP, with a
+        # heads-up just before the corner), then confirmed (Did you do it?).
+        if self.next_experiment:
+            self.pending_experiment, self.next_experiment = self.next_experiment, None
+        elif (experiments_on and not self.pending_experiment and len(clean) >= T.get("experiment_after_clean", 4)
+                and len(normal) - self.normal_at_last_exp >= T["experiment_every"] - 1):
             self.normal_at_last_exp = len(normal)
             # Every cause in turn (so all of them get staged), each at one named corner.
             cause, text = self.cl["experiments"][len(self.experiments) % len(self.cl["experiments"])]
-            corners = [c for _, _, _, cs in self.sections(length) for c in cs] or self._auto_corners(normal)
+            corners = self.corners(normal)
             pick = random.choice(corners) if corners else {"name": random.choice([s[0] for s in self.sections(length)])}
             corner = pick["name"]
-            text = text.format(c=corner) if "{c}" in text else f"{corner}: {text}"
-            self.pending_experiment = {"cause": cause, "corner": corner, "instruction": text,
-                                       **{k: pick[k] for k in ("start_m", "end_m") if k in pick}}
-            experiment = text
+            text = text.format(c=corner) if "{c}" in text else f"{corner}  {text}"
+            where = ""
+            if "start_m" in pick:
+                n = int(corner[1:]) if corner[1:].isdigit() else 0
+                nth = {1: "1st", 2: "2nd", 3: "3rd"}.get(n, f"{n}th")
+                where = f"{nth} corner after the line, {pick['start_m'] / 1000:.1f} km into the lap"
+            self.next_experiment = {"cause": cause, "corner": corner, "instruction": text, "where": where,
+                                    **{k: pick[k] for k in ("start_m", "end_m") if k in pick}}
+        now, soon = self.pending_experiment or {}, self.next_experiment or {}
+        experiment = now.get("instruction", "")
 
         phase = "ENOUGH DATA" if nxt.startswith("Enough data") else "DATA COLLECTION"
-        self.state = {"phase": phase, "lap": lap_line, "items": items, "next": nxt, "experiment": experiment}
+        self.state = {"phase": phase, "lap": lap_line, "items": items, "next": nxt,
+                      "experiment": experiment, "where": now.get("where", ""), "cue": "",
+                      "experiment_next": soon.get("instruction", ""), "where_next": soon.get("where", ""),
+                      "confirm": self.state.get("confirm")}
         lines = [f"== {phase} ==", lap_line]
         lines += [f"[{'x' if i['done'] else ' '}] {i['label']}: {i['value']}" for i in items if not i["manual"]]
         lines.append(f"NEXT: {nxt}")
         if experiment:
-            lines.append(f"NEXT LAP ONLY >>> {experiment} <<<")
+            lines.append(f"THIS LAP >>> {experiment} <<<")
+        if soon:
+            lines.append(f"NEXT LAP >>> {soon['instruction']} <<< ({soon.get('where', '')})")
         return lines
 
 
 # ---------------------------------------------------------------- main loop
 
+def _lap_worker(jobs: "queue.Queue", session: Session, experiments: bool) -> None:
+    """Saves laps and updates the checklist off the sampling loop, so no samples are lost
+    while a lap is written (seen at Lime Rock: a 4 s gap right after the line)."""
+    while True:
+        rows, ctx_start, ctx_end, session_num = jobs.get()
+        try:
+            name = session.save_lap(rows, ctx_start, ctx_end, session_num)
+            print("\n" + "\n".join(session.report(name, experiments)))
+        except Exception as e:     # a report bug must never stop the recording
+            traceback.print_exc()
+            session.state = {**session.state, "lap": f"Checklist update failed: {e}",
+                             "next": "Keep driving: laps are still being saved. Send this message to Claude."}
+
+
 def run(ir, session: Session, dynamic: bool, experiments: bool, straight_every: int = 6) -> None:
+    jobs: queue.Queue = queue.Queue()
+    threading.Thread(target=_lap_worker, args=(jobs, session, experiments), daemon=True).start()
     rows, lap_no, on_pit, ctx_start, tick, length, last_tick = [], None, False, {}, 0, None, None
     info_done = False
     print("Waiting for iRacing...")
@@ -500,16 +609,11 @@ def run(ir, session: Session, dynamic: bool, experiments: bool, straight_every: 
                 official = ir["LapLastLapTime"]
                 if official and official > 0:
                     ctx_end["official_lap_time"] = round(float(official), 3)
-                name = session.save_lap(rows, ctx_start, ctx_end, ir["SessionNum"] or 0)
-                try:
-                    print("\n" + "\n".join(session.report(name, experiments)))
-                except Exception as e:     # a report bug must never stop the recording
-                    traceback.print_exc()
-                    session.state = {**session.state, "lap": f"{name} saved. Checklist update failed: {e}",
-                                     "next": "Keep driving: laps are still being saved. Send this message to Claude."}
+                jobs.put((rows, ctx_start, ctx_end, ir["SessionNum"] or 0))   # saved in the background
             rows, on_pit, lap_no, ctx_start, tick = [], False, lap, read_context(ir), 0
         on_pit = on_pit or bool(ir["OnPitRoad"])
         row = read_row(ir)
+        session.cue(row["dist"], row["speed"] or 0.0)   # heads-up before a staged corner
         tick += 1
         if not dynamic or busy(row) or tick % straight_every == 0:
             rows.append(row)

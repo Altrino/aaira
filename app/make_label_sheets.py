@@ -35,7 +35,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from lap_tools import (corner_features, lap_offtrack_kind, offtrack_policy, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
+from lap_tools import (reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_policy, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
                     load_laps, load_track, resample_by_distance, segment, segment_time)
 from plot_run_vs_reference import plot_item
 from excel_sheet import write_sheet
@@ -176,8 +176,7 @@ def staged_items(items: pd.DataFrame) -> pd.DataFrame:
     """Runs where a staged mistake was asked for: the corner itself, or every corner of the section."""
     if "experiment_corner" not in items:
         return items.iloc[0:0]
-    where = items["experiment_corner"].astype(str)
-    return items[(where != "") & ((items["corner"] == where) | (items["complex"] == where))]
+    return items[items["experiment_cause"].fillna("").astype(str) != ""]   # filled only where it applied
 
 
 def pick_pilot(items: pd.DataFrame, n: int = 30, seed: int = 7) -> pd.DataFrame:
@@ -288,12 +287,14 @@ def auto_track(laps: dict, folder: Path) -> dict:
     edges = [pc * length for pc in pcts] + [length]
     complexes = [{"name": f"S{i + 1}", "start_m": int(edges[i]), "end_m": int(edges[i + 1]), "corners": []}
                  for i in range(len(pcts))]
+    num = 0                               # corners are numbered T1, T2... in track order
     for a, b in corner_spans(best):
         apex = d[a + int(np.argmin(best["speed"].values[a:b + 1]))]
         cx = next(c for c in complexes if c["start_m"] <= apex <= c["end_m"])
         start, end = max(d[a] - 30, cx["start_m"]), min(d[b] + 20, cx["end_m"])
         if end - start >= 20:
-            cx["corners"].append({"name": f"{cx['name']}-C{len(cx['corners']) + 1}", "start_m": int(start), "end_m": int(end)})
+            num += 1
+            cx["corners"].append({"name": f"T{num}", "start_m": int(start), "end_m": int(end)})
     complexes = [c for c in complexes if c["corners"]]
     print(f"No track file: using {len(complexes)} sectors with corners "
           f"({'iRacing sectors' if p.exists() else '10 equal sectors'}), corners found automatically.")
@@ -356,7 +357,15 @@ def main() -> None:
     track = None if args.track is None else load_track(args.track)
     exps = json.loads((args.laps / "experiments.json").read_text()) if (args.laps / "experiments.json").exists() else {}
     skip = excluded_laps(args.laps) - set(exps)   # warm-up laps: dropped. Staged laps: kept as items (dev-set truth)
-    laps = {k: resample_by_distance(v) for k, v in load_laps(args.laps).items() if k not in skip}
+    raw = {k: v for k, v in load_laps(args.laps).items() if k not in skip}
+    # Active resets: the car jumps along the track, so the lap time means nothing. Dropped
+    # completely (not an item, never a reference). Backstop: laps far faster than usual.
+    ctx0 = load_context(args.laps)
+    resets = {k for k, v in raw.items() if ctx0.get(k, {}).get("reset") or reset_jumps(v)}
+    resets |= too_fast({k: lap_time(v) for k, v in raw.items() if k not in resets})
+    if resets:
+        print(f"Left out {len(resets)} reset laps (active reset or impossible lap time): {', '.join(sorted(resets))}")
+    laps = {k: resample_by_distance(v) for k, v in raw.items() if k not in resets}
     if track is None:
         track = auto_track(laps, args.laps)
     if skip:
@@ -385,8 +394,21 @@ def main() -> None:
     items = build_items(laps, track, refs, noise, args.reference, ctx, mistakes)
     if items.empty:
         raise SystemExit(f"Only {len(laps)} counted lap(s) after warm-up: drive more laps, then run this again.")
-    # Staged mistakes: what you were asked to do, and where (a corner like S3-C1, or a whole section like S3).
-    here = [exps.get(r.lap, {}).get("corner") in (r.corner, r.complex) for r in items.itertuples()]
+    # Staged mistakes: what you were asked to do, and where: a corner (by its meters when the
+    # logger saved them, else by name like T3) or a whole section (S3, older sessions).
+    spans = {c["name"]: (c["start_m"], c["end_m"]) for cx in track["complexes"] for c in cx["corners"]}
+
+    def staged_here(r) -> bool:
+        e = exps.get(r.lap)
+        if not e or e.get("done", True) is not True:   # only laps you confirmed are known answers
+            return False
+        if "start_m" in e:
+            a, b = spans[r.corner]
+            mid = (e["start_m"] + e["end_m"]) / 2
+            return a <= mid <= b
+        return e.get("corner") in (r.corner, r.complex)
+
+    here = [staged_here(r) for r in items.itertuples()]
     items["experiment_cause"] = [exps[r.lap]["cause"] if h else "" for r, h in zip(items.itertuples(), here)]
     items["experiment_corner"] = [exps[r.lap]["corner"] if h else "" for r, h in zip(items.itertuples(), here)]
     spread = input_spread(base, track)

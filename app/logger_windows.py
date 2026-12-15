@@ -80,7 +80,7 @@ def start_screen(checklist: dict, defaults: dict | None = None) -> dict | None:
 
     _label(root, "\nOptions", ACCENT, bold=True)
     for key, text in [("voice", "Speak the next step out loud (only as a lap ends)"),
-                      ("experiments", "Experiments: a staged mistake every 2nd lap, shown big (dev data)"),
+                      ("experiments", "Experiments: staged mistakes, announced a lap ahead with a heads-up (dev data)"),
                       ("dynamic", "Smaller files: straights at 10 Hz (not recommended)")]:
         tk.Checkbutton(root, text=text, variable=flags[key], **CHECK).pack(fill="x")
 
@@ -133,10 +133,27 @@ class Overlay:
             self.root.title(f"{self.title}: {self.session.out.name}")
             for w in self.frame.winfo_children():
                 w.destroy()
-            if state.get("experiment"):    # staged mistake: biggest thing on screen, few words
-                _label(self.frame, "NEXT LAP ONLY", TODO, bold=True)
+            # Staged mistakes: biggest things on screen, few words.
+            if state.get("confirm"):       # after the staged lap: did you do it?
+                c = state["confirm"]
+                _label(self.frame, f"Did you do it?  {c['instruction']}", TODO, bold=True, font=("Segoe UI", 14))
+                row = tk.Frame(self.frame, bg=BG)
+                row.pack(anchor="w", pady=2)
+                for text, did in (("Yes", True), ("No", False)):
+                    tk.Button(row, text=text, width=8, font=(FONT[0], 12, "bold"),
+                              command=lambda d=did, lap=c["lap"]: self.session.confirm_experiment(lap, d)).pack(side="left", padx=3)
+            if state.get("experiment"):    # the lap being driven
+                _label(self.frame, "THIS LAP", TODO, bold=True)
                 _label(self.frame, state["experiment"], TODO, bold=True, font=("Segoe UI", 26))
-                _label(self.frame, "Rest of the lap normal.", DIM, font=SMALL)
+                if state.get("cue"):
+                    _label(self.frame, state["cue"], OK, bold=True, font=("Segoe UI", 30))
+                elif state.get("where"):
+                    _label(self.frame, state["where"], DIM, font=SMALL)
+            if state.get("experiment_next"):   # announced one lap ahead
+                _label(self.frame, "NEXT LAP", ACCENT, bold=True)
+                _label(self.frame, state["experiment_next"], ACCENT, bold=True, font=("Segoe UI", 22))
+                if state.get("where_next"):
+                    _label(self.frame, state["where_next"] + ". Rest of that lap normal.", DIM, font=SMALL)
             if state.get("phase"):         # big, so the switch from warm-up is obvious
                 _label(self.frame, state["phase"], OK if not state["phase"].startswith("WARM") else TODO,
                        bold=True, font=("Segoe UI", 16))
@@ -148,8 +165,13 @@ class Overlay:
                 _label(self.frame, f"{mark} {it['label']}: {it['value']}", color)
             if state.get("next"):
                 _label(self.frame, "Next: " + state["next"], ACCENT, bold=True)
-            say = state.get("experiment") or state.get("next", "")
-            if self.voice and say and say != self._spoken:   # state changes only at lap end
+            if state.get("cue", "").endswith(" m") and state.get("experiment"):
+                say = "Heads up: " + state["experiment"]       # spoken once, about 6 s before the corner
+            elif state.get("experiment_next"):
+                say = "Next lap: " + state["experiment_next"]
+            else:
+                say = state.get("experiment") or state.get("next", "")
+            if (self.voice or say.startswith("Heads up")) and say and say != self._spoken:
                 self._spoken = say
                 speak(say)
         self.root.after(500, self.refresh)
@@ -179,7 +201,7 @@ class FinishPanel:
         win.attributes("-topmost", True)
         win.protocol("WM_DELETE_WINDOW", self.leave)
 
-        _label(win, "Biggest time left vs your own best (typical lap minus best, per section)", ACCENT, bold=True)
+        _label(win, "Biggest time left vs your own best (typical lap minus best, per corner)", ACCENT, bold=True)
         self.top = session.summary()
         if not self.top:
             _label(win, "Not enough normal laps for a summary.", DIM)
@@ -197,7 +219,7 @@ class FinishPanel:
 
         _label(win, "\nYour notes (2 minutes): what you felt or tried. Write '-' if nothing.", ACCENT, bold=True)
         length = float(next(iter(session.laps.values()))["dist"].iloc[-1]) if session.laps else 0.0
-        names = [s[0] for s in session.sections(length)] if length else []
+        names = [session.section_label(*s[:3]) for s in session.sections(length)] if length else []
         self.notes = {}
         for name in names + ["Overall"]:
             f = tk.Frame(win, bg=BG)

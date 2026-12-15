@@ -65,6 +65,26 @@ def load_laps(folder: Path) -> dict[str, pd.DataFrame]:
     return laps
 
 
+def reset_jumps(lap: pd.DataFrame, time_col: str = "t") -> list[float]:
+    """Where an active reset (or any teleport) happened inside a lap: the distance jumps
+    backward, or forward much further than the car could drive in that time. Returns the
+    distances (m) just before each jump. Timing of such a lap is meaningless."""
+    d = lap["dist"].values
+    t = lap[time_col].values
+    v = lap["speed"].values / 3.6 if "speed" in lap else np.full(len(d), 100.0)
+    dd, dt = np.diff(d), np.diff(t)
+    could = np.maximum(v[:-1], v[1:]) * dt * 1.5 + 30      # generous: sample gaps are fine
+    return [float(d[i]) for i in np.nonzero((dd < -10) | (dd > could))[0]]
+
+
+def too_fast(times: dict[str, float], share: float = 0.97) -> set[str]:
+    """Backstop for resets the jump check misses: laps faster than 97% of the median."""
+    if len(times) < 3:
+        return set()
+    med = float(np.median(list(times.values())))
+    return {k for k, t in times.items() if t < share * med}
+
+
 def load_context(folder: Path) -> dict[str, dict]:
     """Per-lap conditions (fuel, tires, temps), if import_laps.py saved them."""
     p = Path(folder) / "lap_context.json"
