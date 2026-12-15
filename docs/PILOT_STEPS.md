@@ -79,6 +79,7 @@ Rules:
 - Off track: label the input that caused it.
 - Can't tell? `insufficient_evidence`. Don't guess.
 - Write a note when an item makes you want to change the rubric.
+- Found a really clear example? Press **O** (Golden example), tick the Driving Ethos ideas it shows, and say why in one line. The home page counts examples per idea (targets in `app\golden_targets.json`). Golden items become the prompt's examples, so they are never test items.
 - Staged laps: what you were asked to do shows only after you save.
 
 Labels save into the sheet as you go, plus a backup file next to it. Older .xlsx sheets still open here too.
@@ -99,6 +100,7 @@ Labels save into the sheet as you go, plus a backup file next to it. Older .xlsx
 | checklist.json | Data targets and checklist steps (edit freely) |
 | suggest_corners.py | Plot and suggested corner boundaries |
 | make_label_sheets.py | References, noise gate, features, grip used per corner, labeling sheets |
+| golden_examples.py | Collects your golden examples into pilot\golden_examples.json for the prompt; golden_targets.json lists the ideas that need examples |
 | excel_sheet.py | Label sheet columns and the rubric's label list (CSV; older Excel sheets still readable) |
 | plot_run_vs_reference.py | Trace comparison picture per item (like Garage 61) |
 | jump_to_replay.py | Jumps the iRacing replay to a corner run |

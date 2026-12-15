@@ -29,6 +29,7 @@ import pandas as pd
 APP = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP))
 
+from golden_examples import coverage, golden_items, load_targets  # noqa: E402
 from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
 from make_third_review import disagreements, make as make_third, third_of  # noqa: E402
 from lap_tools import FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment  # noqa: E402
@@ -645,7 +646,12 @@ class State:
                 entry["relabel_from"] = ((datetime.fromisoformat(last) + timedelta(days=RELABEL_WAIT_DAYS))
                                          .strftime("%a %d %b") if last else "")
             items.append(entry)
-        return {"sheets": self._current(items), "rubric": RUBRIC_VERSION}
+        try:
+            gold = golden_items(self.root)
+            golden = {"total": len(gold), "ideas": coverage(gold)}
+        except Exception as e:  # noqa: BLE001
+            golden = {"error": str(e)}
+        return {"sheets": self._current(items), "rubric": RUBRIC_VERSION, "golden": golden}
 
     @staticmethod
     def _current(items: list[dict]) -> list[dict]:
@@ -726,6 +732,10 @@ class State:
             labels = {"invalid_reason": labels["invalid_reason"], "notes": labels.get("notes", "")}
         elif labels.get("cause_1") not in LABELS:
             raise ValueError("Pick a cause first.")
+        if labels.get("golden") == "yes" and round_of(self.path_of(rel)) > 1:
+            labels = {**labels, "golden": "", "golden_ideas": "", "golden_why": ""}   # golden is marked on the first pass only
+        if labels.get("golden") == "yes" and not labels.get("golden_ideas"):
+            raise ValueError("Tick at least one idea this golden example shows.")
         labels = {**labels, "labeled_on": where}
         return self.sheet(rel).save(item_id, labels)
 
@@ -816,7 +826,7 @@ def make_handler(state: State):
                 if u.path == "/":
                     cfg = {"labels": LABELS, "directions": DIRECTIONS, "dir_by_cause": DIRECTIONS_BY_CAUSE,
                            "rubric": RUBRIC_VERSION,
-                           "invalid_reasons": INVALID_REASONS}
+                           "invalid_reasons": INVALID_REASONS, "golden_targets": load_targets()["targets"]}
                     self._send(200, page.replace("/*CONFIG*/{}", json.dumps(cfg)).encode(), "text/html; charset=utf-8")
                 elif u.path == "/api/home":
                     self._json(state.home())

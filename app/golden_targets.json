@@ -1,0 +1,102 @@
+{
+  "_about": "Examples the labeling prompt needs: one line per idea in the Driving Ethos (https://claude.ai/artifact/LJqWrm2oY7Mr6tSRkCtAuk). Mark a labeled item as golden in label.bat (O key) and tick the ideas it shows; the home page counts them against 'want'. 'short' is the button text. Edit this list when the Ethos changes; no code change needed. Golden items go into the prompt as examples, so they must never be in the test set (golden_examples.py lists them).",
+  "want_default": 2,
+  "targets": [
+    {
+      "id": "speed_thrown_away",
+      "short": "Speed thrown away",
+      "group": "Where time goes",
+      "idea": "Speed thrown away: over-slowing, coasting, late throttle"
+    },
+    {
+      "id": "grip_unused",
+      "short": "Grip unused",
+      "group": "Where time goes",
+      "idea": "Grip or power left unused: abrupt input, wrong gear"
+    },
+    {
+      "id": "grip_overused",
+      "short": "Grip overused",
+      "group": "Where time goes",
+      "idea": "Grip overused: a slide or scrub, labeled as the input that caused it"
+    },
+    {
+      "id": "path_balance",
+      "short": "Path balance",
+      "group": "Where time goes",
+      "idea": "Path out of balance: too long, or too tight to carry speed"
+    },
+    {
+      "id": "exit_compromised",
+      "short": "Exit compromised",
+      "group": "Where time goes",
+      "idea": "Exit compromised: the loss shows down the straight"
+    },
+    {
+      "id": "complex_tradeoff",
+      "short": "Complex",
+      "group": "Where time goes",
+      "idea": "Complex: an earlier corner given up for the exit that matters"
+    },
+    {
+      "id": "camber_on",
+      "short": "On-camber",
+      "group": "Grip",
+      "idea": "On-camber or compression used to carry more speed"
+    },
+    {
+      "id": "camber_off",
+      "short": "Off-camber",
+      "group": "Grip",
+      "idea": "Off-camber or crest: less grip there, line or limit adjusted"
+    },
+    {
+      "id": "line_shape",
+      "short": "Line shape",
+      "group": "Line",
+      "idea": "Line shape that does or doesn't suit the car"
+    },
+    {
+      "id": "steer_combo",
+      "short": "Steering makes up",
+      "group": "Rotation",
+      "idea": "Steering makes up for a weaker brake or throttle trace"
+    },
+    {
+      "id": "steer_rate",
+      "short": "Steering rate",
+      "group": "Rotation",
+      "idea": "Steering rate helps or costs time"
+    },
+    {
+      "id": "carryover",
+      "short": "Carry-over",
+      "group": "Rotation",
+      "idea": "Rotation or momentum carried over from the previous corner"
+    },
+    {
+      "id": "untidy_no_loss",
+      "short": "Untidy, no loss",
+      "group": "Order of judging",
+      "idea": "Untidy trace, but no time lost"
+    },
+    {
+      "id": "clean_but_loses",
+      "short": "Clean, loses time",
+      "group": "Order of judging",
+      "idea": "Clean trace, but still loses time"
+    },
+    {
+      "id": "no_loss",
+      "short": "No loss",
+      "group": "Order of judging",
+      "idea": "No meaningful loss: within normal variation"
+    },
+    {
+      "id": "borderline",
+      "short": "Borderline",
+      "group": "Hard cases",
+      "idea": "Borderline: a hard call, with your reason"
+    }
+  ]
+}
