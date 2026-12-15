@@ -166,11 +166,12 @@ class Session:
         self.out, self.track = out, track
         self.cl = checklist or DEFAULT_CHECKLIST
         self.T = self.cl["targets"]
-        self.state: dict = {"phase": f"WARM-UP 0/{self.T['warmup_laps']}", "lap": "Waiting for the first full lap...", "items": [], "next": "", "experiment": ""}
+        self.state: dict = {"phase": "WARM UP", "lap": "Waiting for the first full lap...", "items": [], "next": "", "experiment": ""}
         if not auto_name:
             out.mkdir(parents=True, exist_ok=True)
         self.ctx = self._load_json("lap_context.json")
         self.experiments = self._load_json("experiments.json")
+        self.insights = self._load_json("insights.json")   # corner notes shown live, rated in the Finish panel
         self.replay = self._load_json("replay_index.json")
         self.started: float | None = None   # time the first lap was saved
         self.ir = None                      # live iRacing connection, for disk telemetry on/off
@@ -284,8 +285,9 @@ class Session:
         items = []
         for it in self.cl["items"]:
             if it.get("type") == "auto" and it["id"] in auto:
-                value, done = auto[it["id"]]
-                items.append({"id": it["id"], "label": it["label"], "value": value, "done": done, "manual": False})
+                value, done, *extra = auto[it["id"]]     # extra: counts drawn as pills in the window
+                items.append({"id": it["id"], "label": it["label"], "value": value, "done": done, "manual": False,
+                              **(extra[0] if extra else {})})
             elif it.get("type") == "manual":
                 items.append({"id": it["id"], "label": it["label"], "value": "", "done": None, "manual": True})
         return items
@@ -367,7 +369,8 @@ class Session:
         on a new track and the old laps no longer describe how you drive now)."""
         self.norm_from = len(self.saved)
         need = int(variance_settings()["min_laps"])
-        self.state = {**self.state, "recap": {"waiting": f"Usual reset. Recap starts after {need} clean laps (0/{need})."}}
+        self.state = {**self.state, "phase": "WARM UP", "recap": {"waiting": f"Usual reset. Recap starts after {need} clean laps (0/{need}).",
+                                                 "title": "Usual reset", "have": 0, "need": need}}
         print(f"\nUsual reset after {self.saved[-1] if self.saved else 'no laps'}.")
 
     def _feats(self, k: str, a: float, b: float) -> dict:
@@ -391,7 +394,8 @@ class Session:
         base = [k for k in clean if k != name and k in self.saved[self.norm_from:]]   # usual = your OTHER clean laps
         if len(base) < need:
             since = " since reset" if self.norm_from else ""
-            return {"waiting": f"Starts after {need} clean laps{since} ({len(base)}/{need})."}
+            return {"waiting": f"Starts after {need} clean laps{since} ({len(base)}/{need}).",
+                    "title": "Corner recap", "have": len(base), "need": need}
         run = self.laps[name]
         exp = self.experiments.get(name) or {}
         rows = []
@@ -404,19 +408,21 @@ class Session:
             row = {"corner": c["name"], "d": round(d, 2), "x": round(x, 1), "out": x > edge, "why": "", "i": i}
             gap = any(g0 <= b and g1 >= a for g0, g1 in self.gaps.get(name, []))
             if row["out"]:
-                row["why"] = "data gap here" if gap else self._why_vs_usual(name, base, a, b, S, edge)
+                row["why"], row["inputs"] = ("data gap here", []) if gap else self._why_vs_usual(name, base, a, b, S, edge)
             if exp.get("corner") == c["name"]:
                 row["why"] = {True: "experiment: done", False: "experiment: not seen"}.get(exp.get("done"), "experiment")
+                row["inputs"] = []
             rows.append(row)
         # outside your usual first (biggest first), then the rest in track order
         rows.sort(key=lambda r: (not r["out"], -r["x"] if r["out"] else r["i"]))
         return {"rows": rows, "n_base": len(base)}
 
-    def _why_vs_usual(self, name: str, base: list[str], a: float, b: float, S: dict, edge: float) -> str:
+    def _why_vs_usual(self, name: str, base: list[str], a: float, b: float, S: dict, edge: float) -> tuple[str, list]:
+        """The inputs that differ most from usual, in words, and their keys (for ratings)."""
         try:
             from label_app import FEATURES, phrase     # the labeling screen's wording
         except Exception:
-            return ""
+            return "", []
         run = self._feats(name, a, b)
         scored = []
         for f, floor in (S.get("live_inputs") or {}).items():
@@ -431,9 +437,28 @@ class Session:
                 continue
             x = abs(d) / max(sp, 1e-9)
             if x > edge and f in FEATURES:
-                scored.append((x, phrase(f, d, FEATURES[f][1])))
-        scored.sort(reverse=True)
-        return ", ".join(t for _, t in scored[:int(S.get("live_max_reasons", 2))])
+                scored.append((x, phrase(f, d, FEATURES[f][1]), f))
+        scored = sorted(scored, reverse=True)[:int(S.get("live_max_reasons", 2))]
+        return ", ".join(t for _, t, _ in scored), [f for _, _, f in scored]
+
+    def log_insights(self, name: str, recap: dict) -> None:
+        """Keep each corner note the window showed, so you can rate it useful or useless at
+        the Finish panel (insights.json). Ratings tell us which inputs and thresholds to keep."""
+        shown = [r for r in recap.get("rows", []) if r["out"]][:int(variance_settings().get("live_max_corners", 3))]
+        for r in shown:
+            if not r.get("inputs"):          # experiment or data-gap notes aren't variance insights
+                continue
+            self.insights[f"{name}|{r['corner']}"] = {
+                "lap": name, "corner": r["corner"], "d_s": r["d"], "x": r["x"], "why": r["why"],
+                "inputs": r["inputs"], "rating": None}
+        if shown:
+            self._save_json("insights.json", self.insights)
+
+    def rate_insights(self, ratings: dict) -> None:
+        for k, v in ratings.items():
+            if k in self.insights:
+                self.insights[k]["rating"] = v
+        self._save_json("insights.json", self.insights)
 
     def corners(self, laps: dict | None = None) -> list[dict]:
         """Corners T1, T2... in track order: from the track file, else found automatically on
@@ -508,7 +533,8 @@ class Session:
         smoke_value, smoke_ok, smoke_problem = self.smoke_test()
         minutes = (time.time() - self.started) / 60 if self.started else 0.0
         common_items = {
-            "warmup": (f"{min(len(warm), T['warmup_laps'])}/{T['warmup_laps']} (not counted)", len(warm) >= T["warmup_laps"]),
+            "warmup": (f"{min(len(warm), T['warmup_laps'])}/{T['warmup_laps']} (not counted)", len(warm) >= T["warmup_laps"],
+                       {"count": [min(len(warm), T["warmup_laps"]), T["warmup_laps"]]}),
             "smoke_test": (smoke_value, smoke_ok),
             "drive_minutes": (f"{minutes:.0f} min", True),   # shown for reference, no target
         }
@@ -516,7 +542,7 @@ class Session:
             tag = ("reset lap, not counted" if self.ctx.get(name, {}).get("reset")
                    else "warm-up lap" if name in warm else "experiment lap")
             warm_done = len(warm) >= T["warmup_laps"]
-            phase = "DATA COLLECTION" if warm_done else f"WARM-UP {len(warm)}/{T['warmup_laps']}"
+            phase = "WARM UP"     # no counted laps yet: nothing to compare against
             # The moment warm-up ends, say so: the next lap already counts.
             nxt = smoke_problem or ("Warm-up done. From now on every lap counts: drive normally."
                                     if warm_done else "Warm up. These laps don't count.")
@@ -560,10 +586,12 @@ class Session:
             **common_items,
             "offtracks": (f"{len(where)}" + (": " + ", ".join(where[-3:]) if where else ""), True),
             "clean_laps": (f"{len(clean)}/{T['clean_laps']}, under {laptime_text(best * (1 + T['clean_within']))}",
-                           len(clean) >= T["clean_laps"]),
+                           len(clean) >= T["clean_laps"],
+                           {"count": [len(clean), T["clean_laps"]], "note": f"under {laptime_text(best * (1 + T['clean_within']))}"}),
             "slow_laps_per_section": (
                 ", ".join(f"{s} {n}/{T['slow_laps_per_section']}" for s, n in sections) or "after 3 clean laps",
-                bool(sections) and not weak),
+                bool(sections) and not weak,
+                {"counts": [[sec, n, T["slow_laps_per_section"]] for sec, n in sections]}),
             "track_temp": (f"moved {drift:.1f} C (max {T['track_temp_drift_c']:.0f})", drift <= T["track_temp_drift_c"]),
         }
         items = self._items(auto)
@@ -609,7 +637,11 @@ class Session:
         experiment = now.get("instruction", "")
 
         recap = self.recap(name, clean)
-        phase = "ENOUGH DATA" if nxt.startswith("Enough data") else "DATA COLLECTION"
+        self.log_insights(name, recap)
+        # What the window's big status word says: warming up until "usual" exists, a blue
+        # EXPERIMENTING while a staged lap is driven, otherwise green.
+        phase = ("EXPERIMENTING" if self.pending_experiment
+                 else "WARM UP" if recap.get("need") else "GREEN GREEN GREEN")
         self.state = {"phase": phase, "lap": lap_line, "items": items, "next": nxt,
                       "experiment": experiment, "where": now.get("where", ""), "cue": "",
                       "experiment_next": soon.get("instruction", ""), "where_next": soon.get("where", ""),
