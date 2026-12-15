@@ -58,7 +58,8 @@
            border:1px solid var(--line); border-radius:8px; pointer-events:none; }
   #title { font-size:16px; font-weight:600; margin-bottom:4px; }
   #map { width:100%; flex:1; min-height:0; display:block; }
-  #map { cursor:grab; } #map path { vector-effect:non-scaling-stroke; }
+  #map { cursor:grab; user-select:none; -webkit-user-select:none; } #map path { vector-effect:non-scaling-stroke; }
+  #map text, #track text, #plot text { user-select:none; -webkit-user-select:none; pointer-events:none; }
   #phases { display:flex; gap:4px; margin:6px 0 8px; }
   #phases div { flex:1; border-radius:6px; padding:4px 6px; font-size:12px; cursor:pointer; background:#f1f3f7; line-height:1.25; }
   #phases div:hover { outline:1px solid #c7ccd6; }
@@ -795,7 +796,7 @@ function mapZoomSetup(svg) {
     S.mapBox = [x - (x - b[0]) * k, y - (y - b[1]) * k, w, b[3] * k]; set();
   };
   let drag = null;
-  svg.onmousedown = ev => { drag = pt(ev); svg.style.cursor = "grabbing"; };
+  svg.onmousedown = ev => { ev.preventDefault(); drag = pt(ev); svg.style.cursor = "grabbing"; };   // no text selection while dragging
   window.addEventListener("mouseup", () => { drag = null; svg.style.cursor = "grab"; });
   svg.onmousemove = ev => {
     const [x, y] = pt(ev);
