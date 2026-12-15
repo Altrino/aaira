@@ -6,7 +6,7 @@ corner being labeled is shaded; the rest of its complex is shown for context.
 
 prep_pilot.py calls plot_item() for every item in the pilot sheet. You can also
 run it by hand:
-    python plot_compare.py laps\\spa_1\\spa_1_lap05.csv laps\\spa_1\\spa_1_lap09.csv 1200 1650 --out t1.png
+    python app/plot_compare.py laps\\spa_1\\spa_1_lap05.csv laps\\spa_1\\spa_1_lap09.csv 1200 1650 --out t1.png
 """
 
 from __future__ import annotations

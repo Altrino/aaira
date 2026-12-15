@@ -1,6 +1,12 @@
 @echo off
 REM Double-click to get the latest version. Your laps, sheets and .venv are never touched.
-cd /d "%~dp0"
+REM Runs from a temporary copy, because the update may replace this very file.
+if not "%~1"=="--from-temp" (
+  copy /y "%~f0" "%TEMP%\aaira_update.bat" >nul
+  "%TEMP%\aaira_update.bat" --from-temp "%~dp0"
+  exit /b
+)
+cd /d "%~2"
 where git >nul 2>&1
 if errorlevel 1 (
   echo Git is not installed. Install Git for Windows from git-scm.com, then run this again.
@@ -9,7 +15,7 @@ if errorlevel 1 (
 )
 for /f %%h in ('git rev-parse HEAD') do set OLD=%%h
 echo Getting the latest version...
-REM --autostash keeps any edits you made (for example to checklist.json).
+REM --autostash keeps any edits you made (for example to app\checklist.json).
 git pull --rebase --autostash
 if errorlevel 1 (
   echo.
@@ -26,7 +32,7 @@ if "%OLD%"=="%NEW%" (
 echo.
 echo What changed:
 git log --oneline %OLD%..%NEW%
-git diff --quiet %OLD% %NEW% -- setup.bat requirements.txt requirements-ibt.txt
+git diff --quiet %OLD% %NEW% -- setup.bat app/requirements.txt app/requirements-ibt.txt requirements.txt requirements-ibt.txt
 if errorlevel 1 (
   echo.
   echo Packages changed: running setup...

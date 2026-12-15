@@ -1,7 +1,7 @@
 """Live logger: run next to iRacing and save each finished lap in the kit's standard format.
 
-    python live_logger.py --out laps\\spa_session1            (every sample, 60 Hz)
-    python live_logger.py --out laps\\spa_session1 --dynamic  (full detail in corners, 10 Hz on straights)
+    python app/live_logger.py --out laps\\spa_session1            (every sample, 60 Hz)
+    python app/live_logger.py --out laps\\spa_session1 --dynamic  (full detail in corners, 10 Hz on straights)
 
 Leave it running. Each completed lap is written as <session>_lapNN.csv, and lap_context.json
 (fuel, tires, temps) is updated, so prep_pilot.py can use the folder straight away.

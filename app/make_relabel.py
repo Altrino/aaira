@@ -1,6 +1,6 @@
 """Make a blind relabel sheet: a shuffled subset of items you already labeled, labels removed.
 
-    python make_relabel.py pilot/pilot_30_best_lap.xlsx --n 30 --out pilot/relabel_30.xlsx
+    python app/make_relabel.py pilot/pilot_30_best_lap.xlsx --n 30 --out pilot/relabel_30.xlsx
 
 Do this a few days after the first pass, without looking at your first labels.
 Then compare with agreement.py.
