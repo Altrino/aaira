@@ -223,6 +223,20 @@ class Session:
         cx = next(x for x in self.corners["complexes"] if x["name"] == cx_name)
         return cx, next(c for c in cx["corners"] if c["name"] == c_name)
 
+    def outline(self, lap: pd.DataFrame) -> dict | None:
+        """The whole track from one lap's GPS (every 8 m), and where each corner is,
+        for the small whole-track map. Cached per session."""
+        if getattr(self, "_outline", None) is None:
+            if lap[["lat", "lon"]].isna().all().any():
+                return None
+            pts = lap.iloc[::8]
+            corners = [{"name": c["name"], "start_m": c["start_m"], "end_m": c["end_m"]}
+                       for cx in self.corners["complexes"] for c in cx["corners"]]
+            self._outline = {"dist": [int(x) for x in pts["dist"]],
+                             "lat": [round(float(x), 7) for x in pts["lat"]],
+                             "lon": [round(float(x), 7) for x in pts["lon"]], "corners": corners}
+        return self._outline
+
     def spread(self, corner: str) -> dict:
         return (self.corners.get("spread") or {}).get(corner, {})
 
@@ -450,6 +464,7 @@ class State:
             "corner": {"start_m": c["start_m"], "end_m": c["end_m"]},
             "complex_span": {"start_m": cx["start_m"], "end_m": cx["end_m"]},
             "traces": traces(run, ref, a, b),
+            "track": se.outline(ref),
             "features": feature_table(segment(run, c["start_m"], c["end_m"]), segment(ref, c["start_m"], c["end_m"]),
                                       row, spread),
             "note": note,

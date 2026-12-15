@@ -36,7 +36,7 @@
   /* item */
   #item { display:grid; grid-template-columns:minmax(0,1fr) 390px; gap:14px; padding:14px 18px; }
   #title { font-size:17px; font-weight:600; margin-bottom:6px; }
-  #top { display:grid; grid-template-columns:270px minmax(0,1fr); gap:14px; margin-bottom:14px; }
+  #top { display:grid; grid-template-columns:240px 270px minmax(0,1fr); gap:14px; margin-bottom:14px; }
   #map { width:100%; height:240px; cursor:grab; } #map path { vector-effect:non-scaling-stroke; }
   table { border-collapse:collapse; width:100%; font-size:13px; }
   th { text-align:left; font-weight:600; color:var(--mute); font-size:12px; padding:3px 6px; border-bottom:1px solid var(--line); }
@@ -90,6 +90,7 @@
     </div>
     <div style="height:14px"></div>
     <div id="top">
+      <div class="card"><div class="mute" style="font-size:12px" id="trackTitle">Whole track</div><svg id="track" style="width:100%;height:240px"></svg></div>
       <div class="card"><div class="mute" style="font-size:12px">Track map of this corner (scroll to zoom, drag to move, double-click to reset)</div><svg id="map"></svg></div>
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:baseline">
@@ -471,6 +472,7 @@ function drawPlots() {
   svg.innerHTML = out;
   svg.onmousemove = hover; svg.onmouseleave = unhover;
   drawMap(c.start_m - 40, c.end_m + 40);
+  drawTrack();
 }
 function nearest(xpix) {
   const g = S.geo, T = S.data.traces;
@@ -542,6 +544,35 @@ function drawMap(x0, x1) {
   svg.innerHTML = out;
   S.mapBox = [0, 0, W, H]; S.mapHome = [0, 0, W, H];
   mapZoomSetup(svg);
+}
+function drawTrack() {
+  const svg = document.getElementById("track"), o = S.data.track, c = S.data.corner;
+  if (!o) { svg.innerHTML = `<text x="10" y="30" font-size="12" fill="#6b7280">No GPS for this lap.</text>`; return; }
+  const W = svg.clientWidth || 220, H = svg.clientHeight || 240, pad = 16;
+  const lat0 = o.lat[0], k = Math.cos(lat0 * Math.PI / 180);
+  const P = o.lat.map((la, j) => [(o.lon[j] - o.lon[0]) * 111320 * k, (la - lat0) * 110540]);
+  const xs = P.map(p => p[0]), ys = P.map(p => p[1]);
+  const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
+  const sc = Math.min((W - 2 * pad) / (maxx - minx || 1), (H - 2 * pad) / (maxy - miny || 1));
+  const ox = (W - (maxx - minx) * sc) / 2, oy = (H - (maxy - miny) * sc) / 2;
+  const M = p => [ox + (p[0] - minx) * sc, H - (oy + (p[1] - miny) * sc)];
+  const path = js => js.map((j, n) => (n ? "L" : "M") + M(P[j]).map(v => v.toFixed(1)).join(",")).join("");
+  const all = P.map((_, j) => j);
+  const inC = all.filter(j => o.dist[j] >= c.start_m && o.dist[j] <= c.end_m);
+  let out = `<path d="${path(all)}Z" fill="none" stroke="#c9ced8" stroke-width="5" stroke-linejoin="round"/>`;
+  if (inC.length) out += `<path d="${path(inC)}" fill="none" stroke="var(--run)" stroke-width="5" stroke-linecap="round"/>`;
+  const s0 = M(P[0]);
+  out += `<rect x="${s0[0] - 1}" y="${s0[1] - 6}" width="3" height="12" fill="#1d2330"><title>Start/finish</title></rect>`;
+  for (const cr of o.corners) {          // turn numbers at each corner's middle
+    const mid = (cr.start_m + cr.end_m) / 2;
+    let j = 0; for (let q = 0; q < o.dist.length; q++) if (Math.abs(o.dist[q] - mid) < Math.abs(o.dist[j] - mid)) j = q;
+    const [x, y] = M(P[j]), cur = cr.start_m === c.start_m && cr.end_m === c.end_m;
+    out += `<text x="${x}" y="${y - 7}" text-anchor="middle" font-size="${cur ? 12 : 10}" font-weight="${cur ? 700 : 500}"
+      fill="${cur ? "var(--run)" : "#4b5563"}" paint-order="stroke" stroke="#fff" stroke-width="3">${cr.name}</text>`;
+  }
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = out;
+  document.getElementById("trackTitle").textContent = `Whole track: ${S.data.info.corner} in red`;
 }
 function mapZoomSetup(svg) {
   const set = () => {
