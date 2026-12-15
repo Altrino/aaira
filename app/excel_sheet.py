@@ -45,7 +45,7 @@ DIRECTIONS_BY_CAUSE = {
 
 # Columns Albert fills in, placed right after the identifying columns.
 LABEL_COLS = ["cause_1", "direction", "cause_2", "needed_video", "evidence", "notes", "invalid_reason",
-              "evidence_items"]   # evidence_items: JSON of the rows you picked, each strong/weak (for scoring the LLM later)
+              "evidence_items"]   # evidence_items: JSON of the evidence rows you picked (to compare with the LLM later)
 # invalid_reason: the item can't be labeled (bad data, wrong corner split...). Such rows keep
 # cause_1 empty, so agreement and pass/fail leave them out; the reasons show what to fix.
 INVALID_REASONS = ["bad data", "wrong corner split", "reset or teleport", "not a real corner", "wrong reference", "other"]
