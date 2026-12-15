@@ -29,7 +29,7 @@ import pandas as pd
 APP = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP))
 
-from excel_sheet import CONFIDENCE, DIRECTIONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
+from excel_sheet import CONFIDENCE, DIRECTIONS, INVALID_REASONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
 from lap_tools import corner_features, load_lap, resample_by_distance, segment  # noqa: E402
 
 PORT = 8765
@@ -138,8 +138,12 @@ class Sheet:
             out[c] = "" if v is None or (isinstance(v, float) and math.isnan(v)) else str(v)
         return out
 
+    def is_done(self, row: pd.Series) -> bool:
+        lab = self.labels_of(row)
+        return bool(lab.get("cause_1") or lab.get("invalid_reason"))
+
     def done(self) -> int:
-        return int(self.df["cause_1"].fillna("").astype(str).str.strip().ne("").sum()) if "cause_1" in self.df else 0
+        return sum(self.is_done(r) for _, r in self.df.iterrows())
 
     def save(self, item_id: str, lab: dict) -> dict:
         with self.lock:
@@ -180,6 +184,10 @@ class Sheet:
         wb = load_workbook(self.path)
         ws = wb["label"]
         head = [c.value for c in ws[1]]
+        for c in LABEL_COLS:
+            if c not in head:
+                ws.cell(row=1, column=len(head) + 1, value=c)
+                head.append(c)
         rows = {ws.cell(row=i, column=head.index("item_id") + 1).value: i for i in range(2, ws.max_row + 1)}
         for item_id, lab in self.saved.items():
             if lab.get("in_sheet") or item_id not in rows:
@@ -407,18 +415,20 @@ class State:
             "i": i, "n": len(sh.df), "done": sh.done(), "blind": is_blind(sh.path),
             "info": info, "labels": labels, "pending": sh.pending,
             # what you were asked to stage: shown only after the item is labeled, so it can't bias you
-            "staged": staged if labels.get("cause_1") else ("hidden" if staged else ""),
+            "staged": staged if labels.get("cause_1") or labels.get("invalid_reason") else ("hidden" if staged else ""),
             "corner": {"start_m": c["start_m"], "end_m": c["end_m"]},
             "complex_span": {"start_m": cx["start_m"], "end_m": cx["end_m"]},
             "traces": traces(run, ref, a, b),
             "features": feature_table(segment(run, c["start_m"], c["end_m"]), segment(ref, c["start_m"], c["end_m"]),
                                       row, spread),
             "note": note,
-            "status": [bool(sh.labels_of(r).get("cause_1")) for _, r in sh.df.iterrows()],
+            "status": [sh.is_done(r) for _, r in sh.df.iterrows()],
         }
 
     def save(self, rel: str, item_id: str, labels: dict) -> dict:
-        if labels.get("cause_1") not in LABELS:
+        if labels.get("invalid_reason"):
+            labels = {"invalid_reason": labels["invalid_reason"], "notes": labels.get("notes", "")}
+        elif labels.get("cause_1") not in LABELS:
             raise ValueError("Pick a cause first.")
         return self.sheet(rel).save(item_id, labels)
 
@@ -500,7 +510,8 @@ def make_handler(state: State):
             try:
                 if u.path == "/":
                     cfg = {"labels": LABELS, "directions": DIRECTIONS, "confidence": CONFIDENCE,
-                           "no_direction": sorted(NO_DIRECTION), "rubric": RUBRIC_VERSION}
+                           "no_direction": sorted(NO_DIRECTION), "rubric": RUBRIC_VERSION,
+                           "invalid_reasons": INVALID_REASONS}
                     self._send(200, page.replace("/*CONFIG*/{}", json.dumps(cfg)).encode(), "text/html; charset=utf-8")
                 elif u.path == "/api/home":
                     self._json(state.home())

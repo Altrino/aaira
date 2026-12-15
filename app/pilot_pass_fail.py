@@ -28,6 +28,12 @@ def main() -> None:
     first, second = read_sheet(Path(sys.argv[1])), read_sheet(Path(sys.argv[2]))
     cfg = Path(__file__).parent / "checklist.json"
     t = {**DEFAULTS, **(json.loads(cfg.read_text()).get("pilot", {}) if cfg.exists() else {})}
+    if "invalid_reason" in first:
+        bad = first["invalid_reason"].fillna("").astype(str).str.split(":").str[0].str.strip()
+        bad = bad[bad != ""]
+        if len(bad):
+            why = ", ".join(f"{r} {k}" for r, k in bad.value_counts().items())
+            print(f"Left out {len(bad)} invalid items ({why}).")
     first = first[first["cause_1"].notna()]
     n = len(first)
     scale = n / 30 if n else 1        # targets are written for 30 rows

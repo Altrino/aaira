@@ -37,7 +37,7 @@
   #item { display:grid; grid-template-columns:minmax(0,1fr) 390px; gap:14px; padding:14px 18px; }
   #title { font-size:17px; font-weight:600; margin-bottom:6px; }
   #top { display:grid; grid-template-columns:270px minmax(0,1fr); gap:14px; margin-bottom:14px; }
-  #map { width:100%; height:240px; }
+  #map { width:100%; height:240px; cursor:grab; } #map path { vector-effect:non-scaling-stroke; }
   table { border-collapse:collapse; width:100%; font-size:13px; }
   th { text-align:left; font-weight:600; color:var(--mute); font-size:12px; padding:3px 6px; border-bottom:1px solid var(--line); }
   td { padding:3px 6px; border-bottom:1px solid #f1f2f4; font-variant-numeric:tabular-nums; }
@@ -90,7 +90,7 @@
     </div>
     <div style="height:14px"></div>
     <div id="top">
-      <div class="card"><div class="mute" style="font-size:12px">Track map of this corner (from GPS)</div><svg id="map"></svg></div>
+      <div class="card"><div class="mute" style="font-size:12px">Track map of this corner (scroll to zoom, drag to move, double-click to reset)</div><svg id="map"></svg></div>
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:baseline">
           <div class="mute" style="font-size:12px">Inputs vs reference. <span style="background:var(--hi);padding:0 4px">Yellow</span> = differs more than usual. Click a row to add it as evidence.</div>
@@ -125,6 +125,12 @@
         <button id="unsure" onclick="toggle('unsure')">Unsure<kbd>U</kbd></button>
         <button id="video" onclick="toggle('video')">Needed video<kbd>V</kbd></button>
         <button id="replayBtn" onclick="replay()">Watch replay<kbd>P</kbd></button>
+        <button id="invalidBtn" onclick="toggleInvalid()">Invalid item<kbd>I</kbd></button>
+      </div>
+      <div id="invalidBox" class="hidden" style="margin-top:10px;padding:10px;border:1px solid #f3c4bf;border-radius:8px;background:#fff7f6">
+        <div style="font-size:13px;margin-bottom:6px"><b>Can't label this item.</b> Why?</div>
+        <div class="seg" id="invReasons"></div>
+        <input type="text" id="invText" placeholder="Details (optional)" style="margin-top:6px">
       </div>
       <h4>Second cause (optional)</h4>
       <select id="cause2"></select>
@@ -251,8 +257,11 @@ function render() {
   document.getElementById("chips").innerHTML = chips.join("");
   // form state from saved labels
   const L = d.labels;
+  const inv = (L.invalid_reason || "").split(": ");
   S.form = {cause_1:L.cause_1, direction:L.direction, cause_2:L.cause_2,
-            unsure:L.confidence === "unsure", video:L.needed_video === "yes"};
+            unsure:L.confidence === "unsure", video:L.needed_video === "yes",
+            invalid:!!L.invalid_reason, invReason:L.invalid_reason ? inv[0] : ""};
+  document.getElementById("invText").value = inv.slice(1).join(": ");
   document.getElementById("evidence").value = L.evidence;
   document.getElementById("notes").value = L.notes;
   document.getElementById("cause2").value = L.cause_2 || "";
@@ -295,6 +304,17 @@ function drawForm() {
     ds.append(b);
   });
   document.getElementById("unsure").className = S.form.unsure ? "on" : "";
+  document.getElementById("invalidBtn").className = S.form.invalid ? "on" : "";
+  document.getElementById("invalidBox").classList.toggle("hidden", !S.form.invalid);
+  const ir = document.getElementById("invReasons"); ir.innerHTML = "";
+  CFG.invalid_reasons.forEach(r => {
+    const b = document.createElement("button"); b.textContent = r;
+    b.className = S.form.invReason === r ? "on" : "";
+    b.onclick = () => { S.form.invReason = r; drawForm(); };
+    ir.append(b);
+  });
+  document.getElementById("causes").style.opacity = S.form.invalid ? .35 : 1;
+  document.getElementById("dirs").style.opacity = S.form.invalid ? .35 : 1;
   document.getElementById("video").className = S.form.video ? "on" : "";
 }
 function showSig() {
@@ -302,7 +322,7 @@ function showSig() {
   document.getElementById("sig").innerHTML = k ? `<b>${pretty(k)}:</b> ${esc(CFG.labels[k])}` : "Hover a cause to see what it looks like in the traces.";
 }
 function setCause(k) {
-  S.form.cause_1 = k;
+  S.form.cause_1 = k; S.form.invalid = false;
   if (CFG.no_direction.includes(k)) S.form.direction = "n/a";
   else if (S.form.direction === "n/a") S.form.direction = "";
   drawForm();
@@ -310,7 +330,17 @@ function setCause(k) {
 function toggle(w) { S.form[w] = !S.form[w]; drawForm(); }
 function setMsg(t, cls) { const m = document.getElementById("msg"); m.textContent = t; m.className = cls || ""; }
 
+function toggleInvalid() { S.form.invalid = !S.form.invalid; drawForm(); }
 async function save() {
+  if (S.form.invalid) {
+    if (!S.form.invReason) { setMsg("Pick why this item is invalid.", "chip warn"); return false; }
+    const t = document.getElementById("invText").value.trim();
+    try {
+      await api("/api/save", {sheet:S.sheet, item_id:S.data.info.item_id,
+        labels:{invalid_reason: S.form.invReason + (t ? ": " + t : ""), notes:document.getElementById("notes").value.trim()}});
+      return true;
+    } catch (e) { setMsg(e.message, "chip warn"); return false; }
+  }
   if (!S.form.cause_1) { setMsg("Pick a cause first.", "chip warn"); return false; }
   if (!S.form.direction) { setMsg("Pick a direction (or n/a).", "chip warn"); return false; }
   const labels = {cause_1:S.form.cause_1, direction:S.form.direction, cause_2:document.getElementById("cause2").value,
@@ -380,7 +410,7 @@ function drawFeatures() {
 // ------------------------------------------------------------ charts
 function setView(v) { S.view = v; drawPlots(); }
 const PANELS = [
-  {k:"speed", name:"Speed (km/h)", h:150}, {k:"throttle", name:"Throttle", h:64, lo:0, hi:1},
+  {k:"speed", name:"Speed (km/h)", h:250}, {k:"throttle", name:"Throttle", h:64, lo:0, hi:1},
   {k:"brake", name:"Brake", h:64, lo:0, hi:1}, {k:"steer", name:"Steering (deg)", h:100},
   {k:"gear", name:"Gear", h:54}, {k:"gap", name:"Time gap (s)", h:110},
 ];
@@ -505,12 +535,38 @@ function drawMap(x0, x1) {
   // scale bar: 10 m
   out += `<line x1="${pad}" x2="${pad + 10 * sc}" y1="${H - 8}" y2="${H - 8}" stroke="#6b7280"/><text x="${pad}" y="${H - 12}" font-size="10" fill="#6b7280">10 m</text>`;
   svg.innerHTML = out;
+  S.mapBox = [0, 0, W, H]; S.mapHome = [0, 0, W, H];
+  mapZoomSetup(svg);
+}
+function mapZoomSetup(svg) {
+  const set = () => {
+    svg.setAttribute("viewBox", S.mapBox.join(" "));
+    const k = S.mapBox[2] / S.mapHome[2];          // keep labels and dots the same size on screen
+    svg.querySelectorAll("text").forEach(t => t.setAttribute("font-size", 10 * k));
+    svg.querySelectorAll("circle").forEach(c => c.setAttribute("r", (c.dataset.r || 3) * k));
+  };
+  S.mapSet = set;
+  const pt = ev => { const r = svg.getBoundingClientRect(), b = S.mapBox;
+    return [b[0] + (ev.clientX - r.left) / r.width * b[2], b[1] + (ev.clientY - r.top) / r.height * b[3]]; };
+  svg.onwheel = ev => {
+    ev.preventDefault();
+    const [x, y] = pt(ev), f = ev.deltaY < 0 ? 0.8 : 1.25, b = S.mapBox;
+    const w = Math.min(Math.max(b[2] * f, S.mapHome[2] / 40), S.mapHome[2] * 4), k = w / b[2];
+    S.mapBox = [x - (x - b[0]) * k, y - (y - b[1]) * k, w, b[3] * k]; set();
+  };
+  let drag = null;
+  svg.onmousedown = ev => { drag = pt(ev); svg.style.cursor = "grabbing"; };
+  window.addEventListener("mouseup", () => { drag = null; svg.style.cursor = "grab"; });
+  svg.onmousemove = ev => { if (!drag) return; const [x, y] = pt(ev);
+    S.mapBox[0] -= x - drag[0]; S.mapBox[1] -= y - drag[1]; set(); };
+  svg.ondblclick = () => { S.mapBox = S.mapHome.slice(); set(); };
 }
 function mapDot(j) {
   const g = document.getElementById("mapdot"); if (!g) return;
   if (j === null || !S.mapXY) { g.innerHTML = ""; return; }
   const a = S.mapXY("run", j), b = S.mapXY("ref", j);
-  g.innerHTML = `<circle cx="${b[0]}" cy="${b[1]}" r="4" fill="var(--ref)"/><circle cx="${a[0]}" cy="${a[1]}" r="4" fill="var(--run)"/>`;
+  const k = S.mapBox ? S.mapBox[2] / S.mapHome[2] : 1;
+  g.innerHTML = `<circle data-r="4" cx="${b[0]}" cy="${b[1]}" r="${4 * k}" fill="var(--ref)"/><circle data-r="4" cx="${a[0]}" cy="${a[1]}" r="${4 * k}" fill="var(--run)"/>`;
 }
 
 // ------------------------------------------------------------ keys
@@ -527,6 +583,7 @@ document.addEventListener("keydown", e => {
   if (dk) { S.form.direction = dk[0]; return drawForm(); }
   if (k === "u") return toggle("unsure");
   if (k === "v") return toggle("video");
+  if (k === "i") return toggleInvalid();
   if (k === "p") return replay();
   if (e.key === "ArrowRight") return move(1);
   if (e.key === "ArrowLeft") return move(-1);
