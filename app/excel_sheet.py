@@ -30,12 +30,21 @@ LABELS = {
     "no_meaningful_loss": "Corner time vs your typical run is under the gate (over_gate is FALSE)",
     "insufficient_evidence": "No input differs by more than 2x its normal spread (see the spread tab)",
 }
-DIRECTIONS = ["early", "late", "more", "less", "n/a"]
-CONFIDENCE = ["sure", "unsure"]
+DIRECTIONS = ["early", "late", "more", "less", "wider", "tighter", "higher", "lower", "n/a"]
+# Which directions fit each cause (Albert's labels, Dec 14: line needs wider/tighter, and a
+# direction that doesn't fit its cause, like "late" brake pressure, should not be possible).
+DIRECTIONS_BY_CAUSE = {
+    "brake_point": ["early", "late"], "brake_pressure": ["more", "less"], "brake_release": ["early", "late"],
+    "rotation": ["more", "less"], "line": ["wider", "tighter"], "apex_position": ["early", "late"],
+    "coasting": ["more", "less"], "throttle_pickup": ["early", "late"],
+    "throttle_commit": ["early", "late", "more", "less"], "lift": ["more", "less"], "gear": ["higher", "lower"],
+    "car_control": ["n/a"], "complex_setup": ["n/a"], "no_meaningful_loss": ["n/a"], "insufficient_evidence": ["n/a"],
+}
+# The sure/unsure column was dropped (Dec 14): all 60 first labels said "sure", so it carried no information.
 # d_line_* columns: meters, + = closer to the inside than the reference.
 
 # Columns Albert fills in, placed right after the identifying columns.
-LABEL_COLS = ["cause_1", "direction", "cause_2", "confidence", "needed_video", "evidence", "notes", "invalid_reason"]
+LABEL_COLS = ["cause_1", "direction", "cause_2", "needed_video", "evidence", "notes", "invalid_reason"]
 # invalid_reason: the item can't be labeled (bad data, wrong corner split...). Such rows keep
 # cause_1 empty, so agreement and pass/fail leave them out; the reasons show what to fix.
 INVALID_REASONS = ["bad data", "wrong corner split", "reset or teleport", "not a real corner", "wrong reference", "other"]
@@ -83,14 +92,12 @@ def write_sheet(items: pd.DataFrame, path: Path, spread: pd.DataFrame | None = N
 
     # Lists live on a second sheet; dropdowns point at them.
     ref = wb.create_sheet("rubric")
-    ref.append(["label", "input signature", "", "direction", "confidence", "needed_video"])
+    ref.append(["label", "input signature", "", "direction", "", "needed_video"])
     for i, (k, v) in enumerate(LABELS.items(), start=2):
         ref.cell(row=i, column=1, value=k)
         ref.cell(row=i, column=2, value=v)
     for i, d in enumerate(DIRECTIONS, start=2):
         ref.cell(row=i, column=4, value=d)
-    for i, c in enumerate(CONFIDENCE, start=2):
-        ref.cell(row=i, column=5, value=c)
     for i, c in enumerate(YES_NO, start=2):
         ref.cell(row=i, column=6, value=c)
     ref.column_dimensions["A"].width = 22
@@ -99,12 +106,11 @@ def write_sheet(items: pd.DataFrame, path: Path, spread: pd.DataFrame | None = N
     ref.append([f"Rubric {RUBRIC_VERSION}. d_* columns are run minus reference. Positions (_m) are meters from the corner start."])
 
     last = len(items) + 1
-    n_lab, n_dir, n_conf = len(LABELS) + 1, len(DIRECTIONS) + 1, len(CONFIDENCE) + 1
+    n_lab, n_dir = len(LABELS) + 1, len(DIRECTIONS) + 1
     lists = {
         "cause_1": f"=rubric!$A$2:$A${n_lab}",
         "cause_2": f"=rubric!$A$2:$A${n_lab}",
         "direction": f"=rubric!$D$2:$D${n_dir}",
-        "confidence": f"=rubric!$E$2:$E${n_conf}",
         "needed_video": f"=rubric!$F$2:$F${len(YES_NO) + 1}",
     }
     cols = list(items.columns)

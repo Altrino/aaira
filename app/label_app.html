@@ -122,7 +122,6 @@
       <div class="seg" id="dirs"></div>
       <h4>Also</h4>
       <div class="seg">
-        <button id="unsure" onclick="toggle('unsure')">Unsure<kbd>U</kbd></button>
         <button id="video" onclick="toggle('video')">Needed video<kbd>V</kbd></button>
         <button id="replayBtn" onclick="replay()">Watch replay<kbd>P</kbd></button>
         <button id="invalidBtn" onclick="toggleInvalid()">Invalid item<kbd>I</kbd></button>
@@ -153,7 +152,8 @@
 <script>
 const CFG = /*CONFIG*/{};
 const KEYS = "1234567890qwert";
-const DIRKEYS = {early:"z", late:"x", more:"c", less:"b", "n/a":"n"};
+const DIRKEYS = ["z", "x", "c", "b"];   // keys for the directions shown, in order (N = n/a)
+const dirsFor = k => (k && CFG.dir_by_cause[k]) || CFG.directions.filter(d => d !== "n/a");
 const pretty = s => s.replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
 let S = {sheet:null, i:0, data:null, view:"corner", showAll:false, form:null};
 
@@ -183,7 +183,8 @@ async function goHome() {
       const row = document.createElement("div"); row.className = "row";
       if (s.error) { row.innerHTML = `<span class="chip warn">${s.error}</span> ${s.sheet}`; card.append(row); continue; }
       const pct = s.n ? Math.round(100 * s.done / s.n) : 0;
-      const kind = s.blind ? `<span class="chip gold">Blind relabel</span>` : `<span class="chip">First pass</span>`;
+      const kind = (s.blind ? `<span class="chip gold">Blind relabel</span>` : `<span class="chip">First pass</span>`) +
+        (s.old ? `<span class="chip" style="background:#eee;color:#666" title="Built with older corner splits or reference. Your labels here are kept.">Old setup</span>` : "");
       let act = "";
       if (!s.ready && s.mixed) act = `<span class="mute" title="${s.missing.join(', ')}">Corner files missing for ${s.missing.length} session(s)</span> <button onclick="rebuild('${s.sheet}', this)">Rebuild them</button>`;
       else if (!s.ready) act = `<span class="mute">Needs a quick rebuild first</span> <button onclick="rebuild('${s.sheet}', this)">Rebuild</button>`;
@@ -192,7 +193,7 @@ async function goHome() {
         act += ` <button onclick="relabel('${s.sheet}', this)" title="Best done a few days later, without looking at your first labels">Make blind relabel</button>
                 <span class="mute" style="font-size:12px">${s.relabel_from ? "best from " + s.relabel_from : ""}</span>`;
       if (!s.blind && s.has_blind) act += ` <button onclick="check('${s.sheet}', this)">Check agreement</button>`;
-      row.innerHTML = `${kind}<span style="flex:1">${refName(s.name)}${s.mixed ? ` <span class="mute">· ${s.n_sessions} sessions</span>` : ""}</span>
+      row.innerHTML = `${kind}<span style="flex:1">${refName(s.ref_kind)}${s.mixed ? ` <span class="mute">· ${s.n_sessions} sessions</span>` : ""}</span>
         <div class="bar"><i style="width:${pct}%"></i></div><span class="mute" style="width:56px">${s.done}/${s.n}</span>
         ${s.pending ? '<span class="chip warn" title="The sheet is open in another program; labels are kept in the backup file meanwhile">Sheet locked</span>' : ""}${act}`;
       card.append(row);
@@ -207,7 +208,8 @@ function sessName(s) {
   if (!m) return s;
   return `${pretty(m[1].replace(/-/g, " "))} · ${m[2].replace(/-/g, " ")} · ${m[3]} ${m[4]}:${m[5]}`;
 }
-function refName(n) { return n.includes("stitched") ? "vs your best run of each section" : n.includes("external") ? "vs another driver's lap" : "vs your best lap"; }
+function refName(k) { return {corner_best:"vs your fastest run per corner", stitched:"vs your best run of each section",
+  external:"vs another driver's lap", best_lap:"vs your best lap"}[k] || "vs " + k; }
 async function homeAction(path, sheet, btn) {
   btn.disabled = true; const out = btn.closest(".card").querySelector("pre");
   out.classList.remove("hidden"); out.textContent = "Working...";
@@ -259,7 +261,7 @@ function render() {
   const L = d.labels;
   const inv = (L.invalid_reason || "").split(": ");
   S.form = {cause_1:L.cause_1, direction:L.direction, cause_2:L.cause_2,
-            unsure:L.confidence === "unsure", video:L.needed_video === "yes",
+            video:L.needed_video === "yes",
             invalid:!!L.invalid_reason, invReason:L.invalid_reason ? inv[0] : ""};
   document.getElementById("invText").value = inv.slice(1).join(": ");
   document.getElementById("evidence").value = L.evidence;
@@ -278,7 +280,8 @@ function render() {
 }
 function refLabel(f) {
   const r = (f.reference || "").split(":")[0];
-  return r === "external" ? "the external lap" : r === "stitched" ? `your best run here (lap ${f.ref_lap_no})` : `your best lap (lap ${f.ref_lap_no})`;
+  return r === "external" ? "the external lap" : r === "stitched" ? `your best run here (lap ${f.ref_lap_no})`
+       : r === "corner_best" ? `your fastest run here (lap ${f.ref_lap_no})` : `your best lap (lap ${f.ref_lap_no})`;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
@@ -296,14 +299,14 @@ function drawForm() {
   });
   showSig();
   const ds = document.getElementById("dirs"); ds.innerHTML = "";
-  CFG.directions.forEach(k => {
+  if (!S.form.cause_1) ds.innerHTML = `<span class="mute" style="font-size:12.5px">Pick a cause first.</span>`;
+  dirsFor(S.form.cause_1).filter(() => S.form.cause_1).forEach((k, j) => {
     const b = document.createElement("button");
-    b.innerHTML = `${k}<kbd>${DIRKEYS[k].toUpperCase()}</kbd>`;
+    b.innerHTML = `${k}<kbd>${(k === "n/a" ? "n" : DIRKEYS[j]).toUpperCase()}</kbd>`;
     b.className = S.form.direction === k ? "on" : "";
     b.onclick = () => { S.form.direction = k; drawForm(); };
     ds.append(b);
   });
-  document.getElementById("unsure").className = S.form.unsure ? "on" : "";
   document.getElementById("invalidBtn").className = S.form.invalid ? "on" : "";
   document.getElementById("invalidBox").classList.toggle("hidden", !S.form.invalid);
   const ir = document.getElementById("invReasons"); ir.innerHTML = "";
@@ -323,8 +326,9 @@ function showSig() {
 }
 function setCause(k) {
   S.form.cause_1 = k; S.form.invalid = false;
-  if (CFG.no_direction.includes(k)) S.form.direction = "n/a";
-  else if (S.form.direction === "n/a") S.form.direction = "";
+  const ok = dirsFor(k);
+  if (ok.length === 1) S.form.direction = ok[0];          // e.g. n/a
+  else if (!ok.includes(S.form.direction)) S.form.direction = "";
   drawForm();
 }
 function toggle(w) { S.form[w] = !S.form[w]; drawForm(); }
@@ -342,9 +346,9 @@ async function save() {
     } catch (e) { setMsg(e.message, "chip warn"); return false; }
   }
   if (!S.form.cause_1) { setMsg("Pick a cause first.", "chip warn"); return false; }
-  if (!S.form.direction) { setMsg("Pick a direction (or n/a).", "chip warn"); return false; }
+  if (!dirsFor(S.form.cause_1).includes(S.form.direction)) { setMsg("Pick a direction.", "chip warn"); return false; }
   const labels = {cause_1:S.form.cause_1, direction:S.form.direction, cause_2:document.getElementById("cause2").value,
-                  confidence:S.form.unsure ? "unsure" : "sure", needed_video:S.form.video ? "yes" : "no",
+                  needed_video:S.form.video ? "yes" : "no",
                   evidence:document.getElementById("evidence").value.trim(), notes:document.getElementById("notes").value.trim()};
   try {
     const r = await api("/api/save", {sheet:S.sheet, item_id:S.data.info.item_id, labels});
@@ -411,7 +415,7 @@ function drawFeatures() {
 function setView(v) { S.view = v; drawPlots(); }
 const PANELS = [
   {k:"speed", name:"Speed (km/h)", h:250}, {k:"throttle", name:"Throttle", h:64, lo:0, hi:1},
-  {k:"brake", name:"Brake", h:64, lo:0, hi:1}, {k:"steer", name:"Steering (deg)", h:100},
+  {k:"brake", name:"Brake", h:64, lo:0, hi:1}, {k:"steer", name:"Steering (deg)", h:100}, {k:"yaw_rate", name:"Yaw rate: how fast the car turns (deg/s)", h:100},
   {k:"gear", name:"Gear", h:54}, {k:"gap", name:"Time gap (s)", h:110},
 ];
 function drawPlots() {
@@ -491,6 +495,7 @@ function hover(ev) {
     <tr><td>Throttle</td><td class="n">${f(v("run","throttle"),2)}</td><td class="n">${f(v("ref","throttle"),2)}</td></tr>
     <tr><td>Brake</td><td class="n">${f(v("run","brake"),2)}</td><td class="n">${f(v("ref","brake"),2)}</td></tr>
     <tr><td>Steering</td><td class="n">${f(v("run","steer"),0)}</td><td class="n">${f(v("ref","steer"),0)}</td></tr>
+    <tr><td>Yaw rate</td><td class="n">${f(v("run","yaw_rate"),1)}</td><td class="n">${f(v("ref","yaw_rate"),1)}</td></tr>
     <tr><td>Gear</td><td class="n">${f(v("run","gear"),0)}</td><td class="n">${f(v("ref","gear"),0)}</td></tr>
     <tr><td>Gap</td><td class="n" colspan="2">${T.gap[j] > 0 ? "+" : ""}${T.gap[j].toFixed(3)} s</td></tr></table>`;
   tip.style.display = "block";
@@ -579,9 +584,9 @@ document.addEventListener("keydown", e => {
   const k = e.key.toLowerCase(), causes = Object.keys(CFG.labels);
   const ci = KEYS.indexOf(k);
   if (ci >= 0 && ci < causes.length) return setCause(causes[ci]);
-  const dk = Object.entries(DIRKEYS).find(([, v]) => v === k);
-  if (dk) { S.form.direction = dk[0]; return drawForm(); }
-  if (k === "u") return toggle("unsure");
+  const opts = S.form.cause_1 ? dirsFor(S.form.cause_1) : [];
+  const di = k === "n" ? opts.indexOf("n/a") : DIRKEYS.indexOf(k);
+  if (di >= 0 && di < opts.length && (k === "n" || opts[di] !== "n/a")) { S.form.direction = opts[di]; return drawForm(); }
   if (k === "v") return toggle("video");
   if (k === "i") return toggleInvalid();
   if (k === "p") return replay();

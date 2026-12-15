@@ -67,9 +67,9 @@ python app\make_label_sheets.py laps\<session>
 ## 5. Label (about 1 min per item)
 
 Double-click `label.bat`. Your browser opens the labeling screen (only your PC can see it). Pick a sheet, then for each item:
-- **Look:** your traces (red) vs the reference (blue), the corner shaded, an orange line where the loss starts, and a GPS map of both lines. Hover for values. "Corner" and "Section" switch the zoom.
+- **Look:** your traces (red) vs the reference (blue), including yaw rate (how fast the car turns, for rotation), the corner shaded, an orange line where the loss starts, and a GPS map of both lines. Hover for values. "Corner" and "Section" switch the zoom.
 - **Read the table:** inputs that differ more than usual are yellow. Click a row to add it as evidence.
-- **Pick:** the cause (keys 1-9, 0, Q-T), direction (Z X C B N), optional second cause, Unsure (U), Needed video (V).
+- **Pick:** the cause (keys 1-9, 0, Q-T), then a direction that fits it (Z X C B, or N for n/a; line is wider or tighter), optional second cause, Needed video (V). Invalid item (I) if it can't be labeled, with a reason.
 - **Stuck?** Watch replay (P) jumps iRacing's replay there, and ticks Needed video.
 - **Enter** saves and goes to the next unlabeled item. Arrow keys move without saving.
 
