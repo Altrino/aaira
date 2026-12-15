@@ -7,7 +7,8 @@
   :root { --run:#d6453d; --ref:#3b6fd8; --ink:#1d2330; --mute:#6b7280; --line:#e5e7eb; --bg:#f6f7f9;
           --hi:#fff4d6; --ok:#1f9d55; --accent:#2f5bd3; }
   * { box-sizing:border-box; }
-  body { margin:0; font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  html, body { height:100%; }
+  body { margin:0; display:flex; flex-direction:column; font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
   header { display:flex; align-items:center; gap:16px; padding:10px 18px; background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
   header b { font-size:15px; }
   header .grow { flex:1; }
@@ -34,30 +35,52 @@
   .bar i { display:block; height:100%; background:var(--ok); }
   pre.out { white-space:pre-wrap; background:#f3f4f6; padding:10px; border-radius:8px; font-size:12px; }
   /* item */
-  #item { display:grid; grid-template-columns:minmax(0,1fr) 390px; gap:14px; padding:14px 18px; }
-  #title { font-size:17px; font-weight:600; margin-bottom:6px; }
-  #top { display:grid; grid-template-columns:270px minmax(0,1fr); gap:14px; margin-bottom:14px; }
-  #map { width:100%; height:240px; cursor:grab; } #map path { vector-effect:non-scaling-stroke; }
+  /* one screen: info column | charts | form, nothing scrolls the page */
+  #item { flex:1; min-height:640px; display:grid; grid-template-columns:min(540px, 33vw) minmax(0,1fr) 360px;
+          grid-template-rows:auto minmax(0,1fr); gap:10px; padding:10px 14px; }
+  #item > .card { padding:10px 12px; }
+  #head { grid-column:1 / 3; }
+  #info { display:flex; flex-direction:column; gap:10px; min-height:0; }
+  #mapcard { flex:1.35; min-height:0; display:flex; flex-direction:column; position:relative; padding:8px 10px; }
+  #mapcard .top { display:flex; align-items:center; gap:8px; font-size:12px; }
+  #mapcard .top button { padding:2px 8px; font-size:12px; }
+  #mapkey { font-size:11.5px; color:var(--mute); }
+  #evid { flex:1; min-height:0; overflow:auto; }
+  #track { position:absolute; right:10px; top:34px; width:132px; height:112px; background:rgba(255,255,255,.85);
+           border:1px solid var(--line); border-radius:8px; pointer-events:none; }
+  #title { font-size:16px; font-weight:600; margin-bottom:4px; }
+  #map { width:100%; flex:1; min-height:0; display:block; }
+  #map { cursor:grab; } #map path { vector-effect:non-scaling-stroke; }
+  #phases { display:flex; gap:4px; margin:6px 0 8px; }
+  #phases div { flex:1; border-radius:6px; padding:4px 6px; font-size:12px; cursor:pointer; background:#f1f3f7; line-height:1.25; }
+  #phases div:hover { outline:1px solid #c7ccd6; }
+  #phases div.big { background:#fde8e6; }
+  #phases b { display:block; font-size:13px; }
+  #feat td:first-child { width:55%; }
   table { border-collapse:collapse; width:100%; font-size:13px; }
   th { text-align:left; font-weight:600; color:var(--mute); font-size:12px; padding:3px 6px; border-bottom:1px solid var(--line); }
   td { padding:3px 6px; border-bottom:1px solid #f1f2f4; font-variant-numeric:tabular-nums; }
   td.n { text-align:right; }
   tr.clear td { background:var(--hi); }
+  tr.dim td { color:var(--mute); }
   tr.f { cursor:pointer; }
   tr.f:hover td { background:#eef3ff; }
-  #charts svg { display:block; width:100%; }
-  #legend { display:flex; gap:14px; align-items:center; font-size:12px; margin-bottom:4px; }
+  #charts { display:flex; flex-direction:column; min-height:0; }
+  #charts svg { display:block; width:100%; flex:1; min-height:0; }
+  #form { grid-row:1 / 3; grid-column:3; overflow:auto; }
+  #legend { display:flex; gap:12px; align-items:center; font-size:12px; margin-bottom:4px; white-space:nowrap; }
+  #legend .seg { flex-wrap:nowrap; gap:4px; } #legend button { padding:3px 8px; }
   .sw { display:inline-block; width:18px; height:3px; vertical-align:middle; margin-right:5px; }
   #tip { position:fixed; pointer-events:none; background:#fff; border:1px solid var(--line); border-radius:8px; padding:6px 8px; font-size:12px; box-shadow:0 4px 14px rgba(0,0,0,.08); display:none; z-index:9; }
   /* form */
-  #form h4 { margin:14px 0 6px; font-size:13px; color:var(--mute); font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
+  #form h4 { margin:10px 0 5px; font-size:13px; color:var(--mute); font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
   #form h4:first-child { margin-top:0; }
-  #causes { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
-  #causes button { text-align:left; display:flex; justify-content:space-between; padding:6px 8px; }
-  #sig { min-height:36px; margin-top:6px; font-size:12.5px; color:var(--mute); }
+  #causes { display:grid; grid-template-columns:1fr 1fr; gap:5px; }
+  #causes button { text-align:left; display:flex; justify-content:space-between; padding:4px 8px; }
+  #sig { min-height:34px; margin-top:5px; font-size:12.5px; color:var(--mute); }
   .seg { display:flex; gap:6px; flex-wrap:wrap; }
   select, input[type=text], textarea { font:inherit; width:100%; border:1px solid var(--line); border-radius:7px; padding:6px 8px; background:#fff; }
-  textarea { height:56px; resize:vertical; }
+  textarea { height:44px; resize:vertical; }
   #strip { display:flex; flex-wrap:wrap; gap:3px; margin:10px 0 0; }
   #strip span { width:16px; height:16px; border-radius:3px; background:#e5e7eb; cursor:pointer; }
   #strip span.d { background:var(--ok); }
@@ -81,40 +104,45 @@
 <div id="home"></div>
 
 <div id="item" class="hidden">
-  <div>
-    <div class="card">
-      <div id="title"></div>
-      <div id="chips"></div>
-      <div id="reveal" class="reveal hidden"></div>
-      <div id="msg"></div>
+  <div class="card" id="head">
+    <div id="title"></div>
+    <div id="chips"></div>
+    <div id="reveal" class="reveal hidden"></div>
+    <div id="msg"></div>
+  </div>
+  <div id="info">
+    <div class="card" id="mapcard">
+      <div class="top"><span class="mute" title="Scroll to zoom, drag to move, double-click to reset">Your line vs the reference (scroll to zoom)</span>
+        <span style="flex:1"></span><button id="exBtn" onclick="toggleExaggerate()" title="Draw the gap between the lines 5 times bigger">Gap ×5<kbd>L</kbd></button></div>
+      <svg id="map"></svg>
+      <svg id="track"></svg>
+      <div id="mapkey"><b style="color:#374151">B</b> brakes on · <b style="color:#374151">●</b> slowest point · <b style="color:#374151">T</b> throttle on · grey ticks every 10 m join the same point of the lap</div>
     </div>
-    <div style="height:14px"></div>
-    <div id="top">
-      <div class="card"><div class="mute" style="font-size:12px">Track map of this corner (scroll to zoom, drag to move, double-click to reset)</div><svg id="map"></svg></div>
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:baseline">
-          <div class="mute" style="font-size:12px">Inputs vs reference. <span style="background:var(--hi);padding:0 4px">Yellow</span> = differs more than usual. Click a row to add it as evidence.</div>
-          <a id="allToggle" onclick="toggleAll()" style="font-size:12px">show all</a>
-        </div>
-        <table id="feat"></table>
-        <div class="mute" style="font-size:11.5px;margin-top:4px">Positions are meters from the corner start. Line: + = more to the inside.</div>
+    <div class="card" id="evid">
+      <div class="mute" style="font-size:12px">Where the time went</div>
+      <div id="phases"></div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <div class="mute" style="font-size:12px"><span style="background:var(--hi);padding:0 4px">Yellow</span> = more than usual. Click to add as evidence.</div>
+        <a id="allToggle" onclick="toggleAll()" style="font-size:12px">show all</a>
       </div>
-    </div>
-    <div class="card" id="charts">
-      <div id="legend">
-        <span><span class="sw" style="background:var(--run)"></span>This run</span>
-        <span><span class="sw" style="background:var(--ref)"></span><span id="refname">Reference</span></span>
-        <span><span class="sw" style="background:#e9ecf2;height:10px"></span>Corner</span>
-        <span><span class="sw" style="border-top:2px dashed #e08a00;height:0"></span>Loss starts</span>
-        <span class="grow" style="flex:1"></span>
-        <span class="seg"><button id="vCorner" onclick="setView('corner')">Corner</button><button id="vSection" onclick="setView('section')">Section</button></span>
-      </div>
-      <svg id="plot"></svg>
+      <table id="feat"></table>
+      <div class="mute" style="font-size:11.5px;margin-top:4px">Positions are meters from the corner start.</div>
     </div>
   </div>
+  <div class="card" id="charts">
+    <div id="legend">
+      <span><span class="sw" style="background:var(--run)"></span>This run</span>
+      <span><span class="sw" style="background:var(--ref)"></span><span id="refname">Reference</span></span>
+      <span><span class="sw" style="background:#e9ecf2;height:10px"></span>Corner</span>
+      <span><span class="sw" style="border-top:2px dashed #e08a00;height:0"></span>Loss starts</span>
+      <span class="grow" style="flex:1"></span>
+      <span class="seg"><button id="pSteer" onclick="togglePanel('steer')">Steering<kbd>S</kbd></button><button id="pGear" onclick="togglePanel('gear')">Gear<kbd>G</kbd></button></span>
+      <span class="seg"><button id="vCorner" onclick="setView('corner')">Corner</button><button id="vSection" onclick="setView('section')">Section</button></span>
+    </div>
+    <svg id="plot"></svg>
+  </div>
 
-  <div>
-    <div class="card" id="form">
+  <div class="card" id="form">
       <h4>Cause <span style="text-transform:none;font-weight:400">· first input that differs before the loss grows</span></h4>
       <div id="causes"></div>
       <div id="sig"></div>
@@ -144,7 +172,6 @@
       </div>
       <div id="note" class="note hidden"></div>
       <div id="strip"></div>
-    </div>
   </div>
 </div>
 <div id="tip"></div>
@@ -389,35 +416,49 @@ function drawStrip() {
 function toggleAll() { S.showAll = !S.showAll; drawFeatures(); }
 function fmt(v, unit) {
   if (v === null || v === undefined) return "";
-  const a = Math.abs(v), dp = unit === "" ? 2 : a >= 100 ? 0 : 1;
+  const dp = ["m", "km/h", "%"].includes(unit) ? 0 : unit === "" || unit === "g" ? 2 : 1;
   return v.toFixed(dp);
 }
+function addEvidence(tok) {
+  const ev = document.getElementById("evidence");
+  ev.value = ev.value ? (ev.value.includes(tok) ? ev.value : ev.value + ", " + tok) : tok;
+}
 function drawFeatures() {
-  let rows = S.data.features.slice();
-  const clear = rows.filter(r => r.clear).sort((a, b) => b.score - a.score);
-  const rest = rows.filter(r => !r.clear);
-  rows = S.showAll ? clear.concat(rest) : (clear.length ? clear : rest.slice(0, 6));
+  // where the time went: entry / exit / full throttle, biggest loss in red
+  const ph = S.data.phases || [], worst = Math.max(...ph.map(p => p.s), 0);
+  const pe = document.getElementById("phases");
+  pe.innerHTML = ph.map((p, j) => `<div data-j="${j}" class="${p.s === worst && worst > 0.02 ? "big" : ""}"
+      title="${p.from_m} to ${p.to_m} m from the corner start">${pretty(p.name)}<b>${p.s > 0 ? "+" : ""}${p.s.toFixed(2)} s</b></div>`).join("");
+  pe.querySelectorAll("div").forEach(el => el.onclick = () => {
+    const p = ph[+el.dataset.j];
+    addEvidence(`${p.s >= 0 ? "lost" : "gained"} ${Math.abs(p.s).toFixed(2)} s ${p.name === "full throttle" ? "after full throttle" : "on " + p.name}`);
+  });
+  // inputs: the ones that differ more than usual, topped up with the next biggest
+  let rows = S.data.features.slice().sort((a, b) => (b.clear - a.clear) || (b.score - a.score));
+  const nClear = rows.filter(r => r.clear).length;
+  if (!S.showAll) rows = rows.slice(0, Math.max(nClear, 6));
   document.getElementById("allToggle").textContent = S.showAll ? "show fewer" : `show all ${S.data.features.length}`;
   const t = document.getElementById("feat");
-  t.innerHTML = `<tr><th>Input</th><th class="n">You</th><th class="n">Ref</th><th class="n">Difference</th><th class="n">Normal ±</th></tr>` +
-    rows.map(r => `<tr class="f ${r.clear ? "clear" : ""}" data-k="${r.key}" data-d="${r.diff}">
-      <td>${r.label}</td><td class="n">${fmt(r.run, r.unit)}</td><td class="n">${fmt(r.ref, r.unit)}</td>
-      <td class="n"><b>${r.diff > 0 ? "+" : ""}${fmt(r.diff, r.unit)}</b> ${r.unit}</td><td class="n mute">${r.normal == null ? "" : fmt(r.normal, r.unit)}</td></tr>`).join("") +
-    (!clear.length && !S.showAll ? `<tr><td colspan="5" class="mute">Nothing differs more than usual here.</td></tr>` : "");
-  t.querySelectorAll("tr.f").forEach(tr => tr.onclick = () => {
-    const ev = document.getElementById("evidence");
-    const d = +tr.dataset.d, tok = `d_${tr.dataset.k} ${d > 0 ? "+" : ""}${Math.round(d * 100) / 100}`;
-    ev.value = ev.value ? (ev.value.includes(tok) ? ev.value : ev.value + ", " + tok) : tok;
-  });
+  t.innerHTML = `<tr><th>What differs</th><th class="n">You</th><th class="n">Ref</th><th class="n" title="Normal lap-to-lap spread here">Normal ±</th></tr>` +
+    rows.map(r => `<tr class="f ${r.clear ? "clear" : "dim"}" data-says="${esc(r.says)}" title="${esc(r.label)}">
+      <td>${esc(r.says)}</td><td class="n">${fmt(r.run, r.unit)}</td><td class="n">${fmt(r.ref, r.unit)}</td>
+      <td class="n mute">${r.normal == null ? "" : fmt(r.normal, r.unit)}</td></tr>`).join("") +
+    (!nClear && !S.showAll ? `<tr><td colspan="4" class="mute">Nothing differs more than usual here.</td></tr>` : "");
+  t.querySelectorAll("tr.f").forEach(tr => tr.onclick = () => addEvidence(tr.dataset.says));
 }
 
 // ------------------------------------------------------------ charts
 function setView(v) { S.view = v; drawPlots(); }
+// panel heights are shares of the chart area, so the page always fits one screen
 const PANELS = [
-  {k:"speed", name:"Speed (km/h)", h:250}, {k:"throttle", name:"Throttle", h:64, lo:0, hi:1},
-  {k:"brake", name:"Brake", h:64, lo:0, hi:1}, {k:"steer", name:"Steering (deg)", h:100}, {k:"yaw_rate", name:"Yaw rate: how fast the car turns (deg/s)", h:100},
-  {k:"gear", name:"Gear", h:54}, {k:"gap", name:"Time gap (s)", h:110},
+  {k:"speed", name:"Speed (km/h)", w:3}, {k:"throttle", name:"Throttle", w:0.9, lo:0, hi:1},
+  {k:"brake", name:"Brake", w:0.9, lo:0, hi:1}, {k:"steer", name:"Steering (deg)", w:1.2, opt:true},
+  {k:"yaw_rate", name:"Yaw rate: how fast the car turns (deg/s)", w:1.2},
+  {k:"gear", name:"Gear", w:0.6, opt:true}, {k:"line", name:"Line vs ref (m): above 0 = more to the inside", w:1.1},
+  {k:"gap", name:"Time gap (s)", w:1.3},
 ];
+S.panels = {steer:false, gear:false};      // hidden until you ask for them
+function togglePanel(k) { S.panels[k] = !S.panels[k]; drawPlots(); }
 function drawPlots() {
   document.getElementById("vCorner").className = S.view === "corner" ? "on" : "";
   document.getElementById("vSection").className = S.view === "section" ? "on" : "";
@@ -426,19 +467,24 @@ function drawPlots() {
   if (S.view === "corner") { x0 = Math.max(T.dist[0], c.start_m - 80); x1 = Math.min(T.dist[T.dist.length - 1], c.end_m + 80); }
   else { x0 = T.dist[0]; x1 = T.dist[T.dist.length - 1]; }
   const idx = T.dist.map((x, j) => j).filter(j => T.dist[j] >= x0 && T.dist[j] <= x1);
+  document.getElementById("pSteer").className = S.panels.steer ? "on" : "";
+  document.getElementById("pGear").className = S.panels.gear ? "on" : "";
   const svg = document.getElementById("plot");
-  const W = svg.clientWidth || 800, L = 44, R = 12, gapY = 8;
-  const H = PANELS.reduce((s, p) => s + p.h + gapY, 0) + 22;
-  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+  const W = svg.clientWidth || 800, H = Math.max(svg.clientHeight || 600, 300), L = 44, R = 12, gapY = 6;
+  const shown = PANELS.filter(p => (!p.opt || S.panels[p.k]) && (p.k !== "line" || T.line));
+  const unit = (H - 22 - 4 - gapY * shown.length) / shown.reduce((s, p) => s + p.w, 0);
+  shown.forEach(p => p.h = Math.max(24, Math.floor(p.w * unit)));
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   const X = x => L + (x - x0) / (x1 - x0) * (W - L - R);
   let out = "", y = 4;
   const growsAt = d.info.gap_grows_at_m != null ? c.start_m + d.info.gap_grows_at_m : null;
   S.geo = {X, x0, x1, L, R, W, idx, panels:[]};
-  for (const p of PANELS) {
-    const series = p.k === "gap" ? [["run", idx.map(j => T.gap[j])]] :
+  for (const p of shown) {
+    if (p.k === "line" && !T.line) continue;
+    const series = (p.k === "gap" || p.k === "line") ? [["run", idx.map(j => T[p.k][j])]] :
       [["ref", T.ref[p.k] ? idx.map(j => T.ref[p.k][j]) : null], ["run", T.run[p.k] ? idx.map(j => T.run[p.k][j]) : null]];
     let vals = series.flatMap(s => s[1] || []).filter(v => v !== null);
-    if (p.k === "gap") vals.push(0);
+    if (p.k === "gap" || p.k === "line") vals.push(0);
     let lo = p.lo ?? Math.min(...vals), hi = p.hi ?? Math.max(...vals);
     if (p.lo === undefined) { const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad; }
     if (p.k === "gear") { lo = Math.floor(Math.min(...vals)) - 0.5; hi = Math.ceil(Math.max(...vals)) + 0.5; }
@@ -449,7 +495,7 @@ function drawPlots() {
     out += `<text x="${L + 6}" y="${y + 13}" font-size="11" font-weight="600" fill="#6b7280" paint-order="stroke" stroke="#fff" stroke-width="3">${p.name}</text>`;
     const ticks = p.k === "gear" ? [] : p.lo !== undefined ? [] : [lo + (hi - lo) * 0.12, hi - (hi - lo) * 0.25];
     for (const t of ticks) out += `<text x="${L - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="10" fill="#9aa1ad">${Math.abs(hi - lo) < 3 ? t.toFixed(2) : Math.round(t)}</text>`;
-    if (p.k === "gap") out += `<line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--ref)" stroke-width="1"/>`;
+    if (p.k === "gap" || p.k === "line") out += `<line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--ref)" stroke-width="1"/>`;
     if (growsAt !== null && growsAt >= x0 && growsAt <= x1)
       out += `<line x1="${X(growsAt)}" x2="${X(growsAt)}" y1="${y}" y2="${y + p.h}" stroke="#e08a00" stroke-width="1.5" stroke-dasharray="5 4"/>`;
     for (const [who, v] of series) {
@@ -471,6 +517,7 @@ function drawPlots() {
   svg.innerHTML = out;
   svg.onmousemove = hover; svg.onmouseleave = unhover;
   drawMap(c.start_m - 40, c.end_m + 40);
+  drawTrack();
 }
 function nearest(xpix) {
   const g = S.geo, T = S.data.traces;
@@ -497,6 +544,7 @@ function hover(ev) {
     <tr><td>Steering</td><td class="n">${f(v("run","steer"),0)}</td><td class="n">${f(v("ref","steer"),0)}</td></tr>
     <tr><td>Yaw rate</td><td class="n">${f(v("run","yaw_rate"),1)}</td><td class="n">${f(v("ref","yaw_rate"),1)}</td></tr>
     <tr><td>Gear</td><td class="n">${f(v("run","gear"),0)}</td><td class="n">${f(v("ref","gear"),0)}</td></tr>
+    ${T.line && T.line[j] !== null ? `<tr><td>Line</td><td class="n" colspan="2">${Math.abs(T.line[j]).toFixed(1)} m ${T.line[j] >= 0 ? "inside" : "wider"}</td></tr>` : ""}
     <tr><td>Gap</td><td class="n" colspan="2">${T.gap[j] > 0 ? "+" : ""}${T.gap[j].toFixed(3)} s</td></tr></table>`;
   tip.style.display = "block";
   tip.style.left = Math.min(ev.clientX + 14, innerWidth - 220) + "px"; tip.style.top = (ev.clientY + 14) + "px";
@@ -509,22 +557,41 @@ function unhover() {
 }
 
 // ------------------------------------------------------------ map
+function toggleExaggerate() { S.exag = !S.exag; drawMap(S.data.corner.start_m - 40, S.data.corner.end_m + 40); }
 function drawMap(x0, x1) {
-  const T = S.data.traces, svg = document.getElementById("map");
+  const T = S.data.traces, svg = document.getElementById("map"), c = S.data.corner;
+  document.getElementById("exBtn").className = S.exag ? "on" : "";
   if (!T.ref.lat || !T.run.lat) { svg.innerHTML = `<text x="10" y="30" font-size="12" fill="#6b7280">No GPS for this lap.</text>`; S.mapXY = null; return; }
   const idx = T.dist.map((x, j) => j).filter(j => T.dist[j] >= x0 && T.dist[j] <= x1 && T.ref.lat[j] !== null && T.run.lat[j] !== null);
-  const lat0 = T.ref.lat[idx[0]], k = Math.cos(lat0 * Math.PI / 180);
-  const P = (who, j) => [(T[who].lon[j] - T.ref.lon[idx[0]]) * 111320 * k, (T[who].lat[j] - lat0) * 110540];
-  const pts = idx.flatMap(j => [P("ref", j), P("run", j)]);
-  const W = svg.clientWidth || 260, H = svg.clientHeight || 240, pad = 14;
-  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const lat0 = T.ref.lat[idx[0]], k = Math.cos(lat0 * Math.PI / 180), EX = S.exag ? 5 : 1;
+  const raw = (who, j) => [(T[who].lon[j] - T.ref.lon[idx[0]]) * 111320 * k, (T[who].lat[j] - lat0) * 110540];
+  const inC = j => T.dist[j] >= c.start_m && T.dist[j] <= c.end_m;
+  // fit the turning part: corner start to 60 m past the later full throttle (the rest is straight)
+  const ft = (S.data.features.find(f => f.key === "full_throttle_m") || {});
+  const fitEnd = Math.min(c.end_m, c.start_m + Math.max(ft.ref ?? 1e9, ft.run ?? 0) + 60);
+  const fitJ = idx.filter(j => T.dist[j] >= c.start_m - 10 && T.dist[j] <= fitEnd);
+  const W = svg.clientWidth || 400, H = svg.clientHeight || 300, pad = 18;
+  // turn the map so the corner runs along the card's long side, entry on the left
+  // (the small whole-track map keeps north up)
+  const q = fitJ.map(j => raw("ref", j)), cx = q.reduce((a, p) => a + p[0], 0) / q.length, cy = q.reduce((a, p) => a + p[1], 0) / q.length;
+  let sxx = 0, syy = 0, sxy = 0; for (const [x, y] of q) { sxx += (x - cx) ** 2; syy += (y - cy) ** 2; sxy += (x - cx) * (y - cy); }
+  let ang = 0.5 * Math.atan2(2 * sxy, sxx - syy) - (W >= H ? 0 : Math.PI / 2);
+  const rot = (p, a) => [(p[0] - cx) * Math.cos(-a) - (p[1] - cy) * Math.sin(-a), (p[0] - cx) * Math.sin(-a) + (p[1] - cy) * Math.cos(-a)];
+  const e0 = rot(q[0], ang), e1 = rot(q[q.length - 1], ang);
+  if ((W >= H ? e1[0] < e0[0] : e1[1] > e0[1])) ang += Math.PI;
+  const P = (who, j) => {          // with Gap x5, your line is drawn 5x further from the reference
+    let p = raw(who, j);
+    if (who === "run" && EX > 1) { const b = raw("ref", j); p = [b[0] + EX * (p[0] - b[0]), b[1] + EX * (p[1] - b[1])]; }
+    return rot(p, ang);
+  };
+  const fit = fitJ.flatMap(j => [P("ref", j), P("run", j)]);
+  const xs = fit.map(p => p[0]), ys = fit.map(p => p[1]);
   const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
   const sc = Math.min((W - 2 * pad) / (maxx - minx || 1), (H - 2 * pad) / (maxy - miny || 1));
   const ox = (W - (maxx - minx) * sc) / 2, oy = (H - (maxy - miny) * sc) / 2;
   const M = p => [ox + (p[0] - minx) * sc, H - (oy + (p[1] - miny) * sc)];
   S.mapXY = (who, j) => M(P(who, j));
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  const c = S.data.corner;
   const line = (who, sel, w, op) => {
     const js = idx.filter(sel);
     if (!js.length) return "";
@@ -532,22 +599,65 @@ function drawMap(x0, x1) {
     for (const j of js) { const [x, y] = M(P(who, j)); path += (prev !== null && j - prev === 1 ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1); prev = j; }
     return `<path d="${path}" fill="none" stroke="var(--${who})" stroke-width="${w}" opacity="${op}" stroke-linecap="round"/>`;
   };
-  const inC = j => T.dist[j] >= c.start_m && T.dist[j] <= c.end_m;
-  let out = line("ref", j => true, 1.4, .4) + line("run", j => true, 1.4, .4) + line("ref", inC, 2.4, 1) + line("run", inC, 2.4, 1);
+  let out = line("ref", j => true, 1.4, .35) + line("run", j => true, 1.4, .35);
+  // ticks every 10 m between the same point of the lap on both lines: long tick = big line gap
+  for (const j of idx.filter(j => inC(j) && T.dist[j] % 10 === 0)) {
+    const a = M(P("run", j)), b = M(P("ref", j));
+    out += `<path d="M${a[0].toFixed(1)},${a[1].toFixed(1)}L${b[0].toFixed(1)},${b[1].toFixed(1)}" stroke="#9aa1ad" stroke-width="1"/>`;
+  }
+  out += line("ref", inC, 2.6, 1) + line("run", inC, 2.6, 1);
+  // where each of you braked, was slowest, and got back on the throttle
+  const feat = Object.fromEntries(S.data.features.map(f => [f.key, f]));
+  const at = m => { let b = idx[0]; for (const j of idx) if (Math.abs(T.dist[j] - m) < Math.abs(T.dist[b] - m)) b = j; return b; };
+  for (const who of ["ref", "run"]) for (const [key, mark] of [["brake_on_m", "B"], ["apex_m", "●"], ["throttle_on_m", "T"]]) {
+    const v = feat[key] && feat[key][who];
+    if (v === null || v === undefined) continue;
+    const [x, y] = M(P(who, at(c.start_m + v)));
+    out += mark === "●" ? `<circle data-r="4.5" cx="${x}" cy="${y}" r="4.5" fill="var(--${who})" stroke="#fff" stroke-width="1.5"/>`
+      : `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--${who})" paint-order="stroke" stroke="#fff" stroke-width="3">${mark}</text>`;
+  }
   const s0 = M(P("ref", idx[0]));
-  out += `<circle cx="${s0[0]}" cy="${s0[1]}" r="3" fill="#1d2330"/><text x="${s0[0] + 5}" y="${s0[1] - 4}" font-size="10" fill="#6b7280">in</text>`;
+  out += `<text x="${s0[0] + 5}" y="${s0[1] - 4}" font-size="10" fill="#6b7280">in</text>`;
   out += `<g id="mapdot"></g>`;
-  // scale bar: 10 m
-  out += `<line x1="${pad}" x2="${pad + 10 * sc}" y1="${H - 8}" y2="${H - 8}" stroke="#6b7280"/><text x="${pad}" y="${H - 12}" font-size="10" fill="#6b7280">10 m</text>`;
+  // scale bar: 10 m (of track; the gap is 4x when exaggerated)
+  out += `<line x1="${pad}" x2="${pad + 10 * sc}" y1="${H - 8}" y2="${H - 8}" stroke="#6b7280"/><text x="${pad}" y="${H - 12}" font-size="10" fill="#6b7280">10 m${EX > 1 ? " (gap drawn ×5)" : ""}</text>`;
   svg.innerHTML = out;
   S.mapBox = [0, 0, W, H]; S.mapHome = [0, 0, W, H];
   mapZoomSetup(svg);
+}
+function drawTrack() {
+  const svg = document.getElementById("track"), o = S.data.track, c = S.data.corner;
+  if (!o) { svg.innerHTML = `<text x="10" y="30" font-size="12" fill="#6b7280">No GPS for this lap.</text>`; return; }
+  const W = svg.clientWidth || 220, H = svg.clientHeight || 240, pad = 12;
+  const lat0 = o.lat[0], k = Math.cos(lat0 * Math.PI / 180);
+  const P = o.lat.map((la, j) => [(o.lon[j] - o.lon[0]) * 111320 * k, (la - lat0) * 110540]);
+  const xs = P.map(p => p[0]), ys = P.map(p => p[1]);
+  const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
+  const sc = Math.min((W - 2 * pad) / (maxx - minx || 1), (H - 2 * pad) / (maxy - miny || 1));
+  const ox = (W - (maxx - minx) * sc) / 2, oy = (H - (maxy - miny) * sc) / 2;
+  const M = p => [ox + (p[0] - minx) * sc, H - (oy + (p[1] - miny) * sc)];
+  const path = js => js.map((j, n) => (n ? "L" : "M") + M(P[j]).map(v => v.toFixed(1)).join(",")).join("");
+  const all = P.map((_, j) => j);
+  const inC = all.filter(j => o.dist[j] >= c.start_m && o.dist[j] <= c.end_m);
+  let out = `<path d="${path(all)}Z" fill="none" stroke="#c9ced8" stroke-width="3" stroke-linejoin="round"/>`;
+  if (inC.length) out += `<path d="${path(inC)}" fill="none" stroke="var(--run)" stroke-width="3" stroke-linecap="round"/>`;
+  const s0 = M(P[0]);
+  out += `<rect x="${s0[0] - 1}" y="${s0[1] - 4}" width="3" height="8" fill="#1d2330"><title>Start/finish</title></rect>`;
+  for (const cr of o.corners) {          // turn numbers at each corner's middle
+    const mid = (cr.start_m + cr.end_m) / 2;
+    let j = 0; for (let q = 0; q < o.dist.length; q++) if (Math.abs(o.dist[q] - mid) < Math.abs(o.dist[j] - mid)) j = q;
+    const [x, y] = M(P[j]), cur = cr.start_m === c.start_m && cr.end_m === c.end_m;
+    out += `<text x="${x}" y="${y - 5}" text-anchor="middle" font-size="${cur ? 10 : 8}" font-weight="${cur ? 700 : 500}"
+      fill="${cur ? "var(--run)" : "#4b5563"}" paint-order="stroke" stroke="#fff" stroke-width="3">${cr.name}</text>`;
+  }
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = `<title>Whole track: ${S.data.info.corner} in red</title>` + out;
 }
 function mapZoomSetup(svg) {
   const set = () => {
     svg.setAttribute("viewBox", S.mapBox.join(" "));
     const k = S.mapBox[2] / S.mapHome[2];          // keep labels and dots the same size on screen
-    svg.querySelectorAll("text").forEach(t => t.setAttribute("font-size", 10 * k));
+    svg.querySelectorAll("text").forEach(t => { t.dataset.fs ||= t.getAttribute("font-size"); t.setAttribute("font-size", t.dataset.fs * k); });
     svg.querySelectorAll("circle").forEach(c => c.setAttribute("r", (c.dataset.r || 3) * k));
   };
   S.mapSet = set;
@@ -590,6 +700,9 @@ document.addEventListener("keydown", e => {
   if (k === "v") return toggle("video");
   if (k === "i") return toggleInvalid();
   if (k === "p") return replay();
+  if (k === "s") return togglePanel("steer");
+  if (k === "g") return togglePanel("gear");
+  if (k === "l") return toggleExaggerate();
   if (e.key === "ArrowRight") return move(1);
   if (e.key === "ArrowLeft") return move(-1);
 });

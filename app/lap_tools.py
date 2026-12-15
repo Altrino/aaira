@@ -42,6 +42,7 @@ ALL_COLS = STD_COLS + OPTIONAL_COLS
 # Pedal thresholds used to decide "on" vs "off". Small values ignore sensor noise.
 PEDAL_ON = 0.05
 FULL_THROTTLE = 0.95
+BRAKE_ZONE_GAP_M = 25.0   # brake off this long = the braking zone has ended
 
 
 # ---------------------------------------------------------------- loading
@@ -207,7 +208,13 @@ def corner_features(seg: pd.DataFrame) -> dict:
     # --- braking
     on = np.flatnonzero(brake > PEDAL_ON)
     if on.size:
-        i_on, i_off, i_peak = on[0], on[-1], int(np.argmax(brake))
+        # only this corner's braking zone: corners run brake to brake, so a lap that
+        # brakes a little earlier for the next corner touches the brake near the end too
+        breaks = np.flatnonzero(np.diff(d[on]) > BRAKE_ZONE_GAP_M)
+        if breaks.size:
+            on = on[:breaks[0] + 1]
+        i_on, i_off = on[0], on[-1]
+        i_peak = int(on[np.argmax(brake[on])])
         f["brake_on_m"] = d[i_on]                      # where braking starts
         f["peak_brake"] = float(brake.max())           # how hard
         f["brake_build_m"] = d[i_peak] - d[i_on]       # meters from first touch to peak

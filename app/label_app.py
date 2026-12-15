@@ -30,10 +30,13 @@ APP = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP))
 
 from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
-from lap_tools import corner_features, load_lap, resample_by_distance, segment  # noqa: E402
+from lap_tools import FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment  # noqa: E402
 
 PORT = 8765
 MARGIN_M = 60          # traces show a little before and after the complex
+LINE_BEND_PTS = 20      # bend direction from heading change over this many trace points (2 m each)
+LINE_BEND_MIN = 0.05    # heading change (sine) below this = straight: keep the last bend's inside
+PHASE_MIN_M = 10       # a corner phase shorter than this is merged into the next
 STEP_M = 2             # trace resolution sent to the page (meters)
 RELABEL_WAIT_DAYS = 3
 CURRENT_REFERENCE = "corner_best"   # make_label_sheets.py's default; sheets built another way are "old setup"  # blind relabel works best a few days after the first pass
@@ -51,7 +54,56 @@ FEATURES = {
     "gear_apex": ("Gear at apex", ""), "upshift_m": ("First upshift", "m"), "exit_kmh": ("Exit speed", "km/h"),
     "line_entry_m": ("Line at entry", "m"), "line_apex_m": ("Line at apex", "m"),
     "line_exit_m": ("Line at exit", "m"), "line_max_m": ("Biggest line gap", "m"),
+    # extra evidence, from what Albert wrote in his first labels (speed at the brake point,
+    # lifting early, scrubbing speed, throttle use and how fast it reaches 100%)
+    "throttle_off_m": ("Off throttle", "m"), "speed_at_ref_brake_kmh": ("Speed at ref's brake point", "km/h"),
+    "speed_lost_kmh": ("Speed scrubbed", "km/h"), "throttle_after_apex": ("Throttle used after apex", "%"),
+    "pickup_to_full_m": ("Pickup to full throttle", "m"),
 }
+
+# How a difference reads in words: (when you are higher, when you are lower). {a} = size.
+PHRASES = {
+    "brake_on_m": ("braked {a} m later", "braked {a} m earlier"),
+    "peak_brake": ("{a}% more peak brake", "{a}% less peak brake"),
+    "brake_build_m": ("took {a} m longer to reach peak brake", "reached peak brake {a} m sooner"),
+    "brake_release_m": ("held the brake release {a} m longer", "released the brake {a} m quicker"),
+    "brake_off_m": ("off the brake {a} m later", "off the brake {a} m earlier"),
+    "entry_kmh": ("{a} km/h faster in", "{a} km/h slower in"),
+    "min_kmh": ("min speed {a} km/h higher", "min speed {a} km/h lower"),
+    "apex_m": ("slowest point {a} m later", "slowest point {a} m earlier"),
+    "steer_peak_deg": ("{a} deg more steering", "{a} deg less steering"),
+    "yaw_peak_dps": ("car turned {a} deg/s faster", "car turned {a} deg/s slower"),
+    "peak_lat_g": ("{a} g more grip used", "{a} g less grip used"),
+    "coast_m": ("{a} m more coasting", "{a} m less coasting"),
+    "lift_m": ("lifted {a} m longer", "lifted {a} m shorter"),
+    "throttle_on_m": ("throttle pickup {a} m later", "throttle pickup {a} m earlier"),
+    "full_throttle_m": ("full throttle {a} m later", "full throttle {a} m earlier"),
+    "exit_kmh": ("{a} km/h faster out", "{a} km/h slower out"),
+    "line_entry_m": ("{a} m tighter at entry", "{a} m wider at entry"),
+    "line_apex_m": ("{a} m tighter at apex", "{a} m wider at apex"),
+    "line_exit_m": ("{a} m tighter at exit", "{a} m wider at exit"),
+    "throttle_off_m": ("lifted {a} m later", "lifted {a} m earlier"),
+    "speed_at_ref_brake_kmh": ("{a} km/h faster at the ref's brake point", "{a} km/h slower at the ref's brake point"),
+    "speed_lost_kmh": ("scrubbed {a} km/h more", "scrubbed {a} km/h less"),
+    "throttle_after_apex": ("{a}% more throttle after apex", "{a}% less throttle after apex"),
+    "pickup_to_full_m": ("took {a} m longer to reach full throttle", "reached full throttle {a} m sooner"),
+    "gear_apex": ("{a} gear higher at apex", "{a} gear lower at apex"),
+    "upshift_m": ("upshifted {a} m later", "upshifted {a} m earlier"),
+    "min_throttle": ("{a}% more minimum throttle", "{a}% less minimum throttle"),
+    "throttle_lift": ("dipped the throttle {a}% after pickup", "{a}% less throttle dip after pickup"),
+    "steer_corrections": ("{a} more steering corrections", "{a} fewer steering corrections"),
+}
+
+
+def phrase(key: str, d: float, unit: str) -> str:
+    """One difference in plain words, e.g. 'braked 18 m later'."""
+    if key in ("peak_brake", "min_throttle", "throttle_lift"):
+        d = d * 100
+    a = abs(d)
+    a_txt = (f"{a:.0f}" if a >= 10 or key in ("peak_brake", "min_throttle", "throttle_lift", "gear_apex", "steer_corrections")
+             or unit in ("m", "km/h", "%") and a >= 1 else f"{a:.1f}")
+    pos, neg = PHRASES.get(key, (f"{FEATURES[key][0].lower()} +{{a}} {unit}", f"{FEATURES[key][0].lower()} -{{a}} {unit}"))
+    return (pos if d > 0 else neg).format(a=a_txt).strip()
 
 
 # ---------------------------------------------------------------- finding sheets
@@ -223,8 +275,46 @@ class Session:
         cx = next(x for x in self.corners["complexes"] if x["name"] == cx_name)
         return cx, next(c for c in cx["corners"] if c["name"] == c_name)
 
+    def outline(self, lap: pd.DataFrame) -> dict | None:
+        """The whole track from one lap's GPS (every 8 m), and where each corner is,
+        for the small whole-track map. Cached per session."""
+        if getattr(self, "_outline", None) is None:
+            if lap[["lat", "lon"]].isna().all().any():
+                return None
+            pts = lap.iloc[::8]
+            corners = [{"name": c["name"], "start_m": c["start_m"], "end_m": c["end_m"]}
+                       for cx in self.corners["complexes"] for c in cx["corners"]]
+            self._outline = {"dist": [int(x) for x in pts["dist"]],
+                             "lat": [round(float(x), 7) for x in pts["lat"]],
+                             "lon": [round(float(x), 7) for x in pts["lon"]], "corners": corners}
+        return self._outline
+
     def spread(self, corner: str) -> dict:
         return (self.corners.get("spread") or {}).get(corner, {})
+
+    def input_spread(self, c: dict, ref_id: str) -> dict:
+        """Normal lap-to-lap spread of every input in one corner (2 x robust spread, like
+        make_label_sheets), over every lap in the session, so new evidence gets a spread
+        too without rebuilding the sheets. Cached per corner."""
+        key = (c["name"], c["start_m"], ref_id)
+        cache = self.__dict__.setdefault("_xspread", {})
+        if key not in cache:
+            ff = corner_features(segment(self.lap(ref_id), c["start_m"], c["end_m"]))
+            rows = []
+            for p in sorted(self.folder.glob("*_lap*.csv")):
+                try:
+                    seg = segment(self.lap(p.stem), c["start_m"], c["end_m"])
+                    rows.append({**corner_features(seg), **extra_features(seg, ff)})
+                except Exception:
+                    continue
+            df = pd.DataFrame(rows)
+            out = {}
+            for k in FEATURES:
+                v = df[k].dropna() if k in df else pd.Series(dtype=float)
+                if len(v) >= 3:
+                    out[k] = round(2 * 1.4826 * float(np.median(np.abs(v - v.median()))), 2)
+            cache[key] = out
+        return cache[key]
 
     def _notes(self) -> dict:
         """Your 'felt / tried' notes from the finish panel, by section."""
@@ -273,6 +363,7 @@ def traces(run: pd.DataFrame, ref: pd.DataFrame, a: float, b: float) -> dict:
                 nd = 7 if col in ("lat", "lon") else 3
                 tr[col] = [None if math.isnan(x) else round(float(x), nd) for x in y]
         out[name] = tr
+    out["line"] = line_offset(out["run"], out["ref"])
     t_run = np.interp(grid, run["dist"].values, run["t"].values)
     t_ref = np.interp(grid, ref["dist"].values, ref["t"].values)
     gap = (t_run - t_ref)
@@ -280,8 +371,93 @@ def traces(run: pd.DataFrame, ref: pd.DataFrame, a: float, b: float) -> dict:
     return out
 
 
+def extra_features(seg: pd.DataFrame, ref_f: dict) -> dict:
+    """Evidence beyond corner_features. Positions are meters from the corner start;
+    two of them are read at the reference's own brake point and apex, so laps compare."""
+    d = seg["dist"].values - seg["dist"].values[0]
+    v, thr, brake = seg["speed"].values, seg["throttle"].values, seg["brake"].values
+    f: dict[str, float] = {}
+    if len(seg) < 3:
+        return f
+    on = np.flatnonzero(brake > PEDAL_ON)
+    stop = on[0] if on.size else int(np.argmin(v))
+    pre = thr[:stop + 1]
+    if pre.size and pre[0] >= FULL_THROTTLE:       # lifting before the brakes (or before the slowest point)
+        off = np.flatnonzero(pre < FULL_THROTTLE)
+        f["throttle_off_m"] = float(d[off[0]]) if off.size else np.nan
+    rb = ref_f.get("brake_on_m")
+    if rb is not None and rb == rb:
+        f["speed_at_ref_brake_kmh"] = float(np.interp(rb, d, v))
+    f["speed_lost_kmh"] = float(v[0] - v.min())
+    ra = ref_f.get("apex_m")
+    if ra is not None and ra == ra and (d >= ra).any():
+        f["throttle_after_apex"] = float(thr[d >= ra].mean() * 100)
+    cf = corner_features(seg)
+    if cf.get("full_throttle_m") == cf.get("full_throttle_m") and cf.get("throttle_on_m") == cf.get("throttle_on_m"):
+        f["pickup_to_full_m"] = float(cf["full_throttle_m"] - cf["throttle_on_m"])
+    return f
+
+
+def time_phases(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, ff: dict) -> list[dict]:
+    """Where in the corner the time went, split at the reference's slowest point and its
+    full throttle: entry (to the slowest point), exit (to full throttle), then the run
+    to the next braking zone."""
+    d_run = run_seg["dist"].values - run_seg["dist"].values[0]
+    d_ref = ref_seg["dist"].values - ref_seg["dist"].values[0]
+    if len(d_run) < 3 or len(d_ref) < 3:
+        return []
+    end = float(min(d_run[-1], d_ref[-1]))
+    t_run = lambda x: float(np.interp(x, d_run, run_seg["t"].values) - run_seg["t"].values[0])
+    t_ref = lambda x: float(np.interp(x, d_ref, ref_seg["t"].values) - ref_seg["t"].values[0])
+    gap = lambda x: t_run(x) - t_ref(x)
+    cuts = [0.0]
+    for x in (ff.get("apex_m"), ff.get("full_throttle_m")):
+        if x is not None and x == x and cuts[-1] + PHASE_MIN_M <= x <= end - PHASE_MIN_M:
+            cuts.append(float(x))
+    cuts.append(end)
+    names = {2: ["whole corner"], 3: ["entry", "exit"], 4: ["entry", "exit", "full throttle"]}[len(cuts)]
+    if len(cuts) == 3 and ff.get("apex_m") != cuts[1]:
+        names = ["entry and exit", "full throttle"]
+    return [{"name": n, "from_m": round(a), "to_m": round(b), "s": round(gap(b) - gap(a), 3)}
+            for n, a, b in zip(names, cuts, cuts[1:])]
+
+
+def line_offset(run: dict, ref: dict) -> list | None:
+    """Sideways gap between your line and the reference at each point of the traces,
+    in meters. + = toward the inside of the bend the reference is in at that point
+    (bend direction from its heading change over about 40 m, held through straights)."""
+    if not all(k in d for d in (run, ref) for k in ("lat", "lon")):
+        return None
+    la = lambda tr, k: np.array([np.nan if v is None else v for v in tr[k]], dtype=float)
+    lat0 = np.nanmean(la(ref, "lat"))
+    xy = lambda tr: np.column_stack([(la(tr, "lon") - np.nanmean(la(ref, "lon"))) * 111_320 * np.cos(np.radians(lat0)),
+                                     (la(tr, "lat") - lat0) * 110_540])
+    a, b = xy(run), xy(ref)
+    if len(b) < 25 or np.isnan(b).all():
+        return None
+    h = np.gradient(b, axis=0)
+    h /= np.maximum(np.linalg.norm(h, axis=1, keepdims=True), 1e-9)
+    gap = a - b
+    side = h[:, 0] * gap[:, 1] - h[:, 1] * gap[:, 0]                 # + = left of the reference
+    w = LINE_BEND_PTS
+    cross = h[:-w, 0] * h[w:, 1] - h[:-w, 1] * h[w:, 0]               # + = bending left
+    bend = np.concatenate([np.full(w // 2, np.nan), cross, np.full(w - w // 2, np.nan)])
+    sign, cur = np.zeros(len(b)), 1.0
+    for i, c in enumerate(bend):
+        if c == c and abs(c) > LINE_BEND_MIN:
+            cur = 1.0 if c > 0 else -1.0
+        sign[i] = cur
+    first = next((i for i, c in enumerate(bend) if c == c and abs(c) > LINE_BEND_MIN), None)
+    if first is not None:
+        sign[:first] = sign[first]
+    inside = side * sign
+    return [None if x != x else round(float(x), 2) for x in inside]
+
+
 def feature_table(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, row: pd.Series, spread: dict) -> list[dict]:
     rf, ff = corner_features(run_seg), corner_features(ref_seg)
+    rf.update(extra_features(run_seg, ff))
+    ff.update(extra_features(ref_seg, ff))
     rows = []
     for k, (label, unit) in FEATURES.items():
         if k.startswith("line_"):
@@ -295,6 +471,7 @@ def feature_table(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, row: pd.Series, 
         normal = _clean(spread.get(k)) if spread else None
         clear = normal is not None and abs(d) > max(normal, 1e-9)
         rows.append({"key": k, "label": label, "unit": unit, "run": run_v, "ref": ref_v, "diff": d,
+                     "says": phrase(k, d, unit) if d else "same",
                      "normal": normal, "clear": bool(clear),
                      "score": abs(d) / normal if normal else 0.0})
     return rows
@@ -442,6 +619,7 @@ class State:
                      or corner_nums & set(k.replace("(", " ").replace(")", " ").replace("-", " ").split())), "")
         spread = se.spread(row["corner"]) or (sh.spread.get(row["corner"], {}) if sh.df["lap"].map(
             lambda x: str(x).rsplit("_lap", 1)[0]).nunique() == 1 else {})
+        run_c, ref_c = segment(run, c["start_m"], c["end_m"]), segment(ref, c["start_m"], c["end_m"])
         return {
             "i": i, "n": len(sh.df), "done": sh.done(), "blind": is_blind(sh.path),
             "info": info, "labels": labels, "pending": sh.pending,
@@ -450,8 +628,9 @@ class State:
             "corner": {"start_m": c["start_m"], "end_m": c["end_m"]},
             "complex_span": {"start_m": cx["start_m"], "end_m": cx["end_m"]},
             "traces": traces(run, ref, a, b),
-            "features": feature_table(segment(run, c["start_m"], c["end_m"]), segment(ref, c["start_m"], c["end_m"]),
-                                      row, spread),
+            "track": se.outline(ref),
+            "features": feature_table(run_c, ref_c, row, {**spread, **se.input_spread(c, ref_id)}),
+            "phases": time_phases(run_c, ref_c, corner_features(ref_c)),
             "note": note,
             "status": [sh.is_done(r) for _, r in sh.df.iterrows()],
         }
