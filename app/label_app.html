@@ -328,12 +328,11 @@ async function saveNext() {
   if (wasStaged) { await load(S.i); setMsg("Saved. Press Enter for the next item.", "chip good"); S.revealShown = true; return; }
   if (S.revealShown) S.revealShown = false;
   const st = S.data.status.slice(); st[S.i] = true;
-  if (st.every(x => x)) { await load(S.i); setMsg("All items labeled. Nice work. Back to All sheets for the next step.", "chip good"); return; }
   let j = S.i + 1; while (j < st.length && st[j]) j++;
-  if (j >= st.length) j = st.findIndex(x => !x);
+  if (j >= st.length) return goHome();      // last item: back to all sheets
   await load(j);
 }
-async function move(k) { const j = S.i + k; if (j >= 0 && j < S.data.n) await load(j); }
+async function move(k) { const j = S.i + k; if (j >= S.data.n) return goHome(); if (j >= 0) await load(j); }
 async function replay() {
   if (!S.data.info.replay) return;
   setMsg("Jumping the replay (if iRacing has to open it, this takes up to a minute)...");
