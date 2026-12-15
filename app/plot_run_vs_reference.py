@@ -4,9 +4,9 @@ Stacked panels against distance: speed, throttle, brake, steering, gear, and the
 running time gap to the reference. Your run in red, the reference in blue. The
 corner being labeled is shaded; the rest of its complex is shown for context.
 
-prep_pilot.py calls plot_item() for every item in the pilot sheet. You can also
+make_label_sheets.py calls plot_item() for every item in the pilot sheet. You can also
 run it by hand:
-    python app/plot_compare.py laps\\spa_1\\spa_1_lap05.csv laps\\spa_1\\spa_1_lap09.csv 1200 1650 --out t1.png
+    python app/plot_run_vs_reference.py laps\\spa_1\\spa_1_lap05.csv laps\\spa_1\\spa_1_lap09.csv 1200 1650 --out t1.png
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from common import load_lap, resample_by_distance
+from lap_tools import load_lap, resample_by_distance
 
 RUN, REF = "#d6453d", "#3b6fd8"
 PANELS = [("speed", "Speed (km/h)"), ("throttle", "Throttle"), ("brake", "Brake"),

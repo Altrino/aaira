@@ -27,7 +27,7 @@ Then follow [docs/PILOT_STEPS.md](docs/PILOT_STEPS.md) for driving, sheets and l
 | *(top)* | The three buttons: `setup.bat`, `start_logger.bat`, `update.bat` |
 | `app` | The program, its settings (`checklist.json`) and track files |
 | `docs` | Steps, screenshots, example sheet |
-| `laps` | Your recorded sessions (on your PC only) |
+| `laps` | Your recorded sessions, one folder each, named track_car_date_time (on your PC only) |
 | `pilot` | Your labeling sheets (on your PC only) |
 | `raw` | .ibt files, exports, backup zips (on your PC only) |
 
@@ -36,4 +36,4 @@ Then follow [docs/PILOT_STEPS.md](docs/PILOT_STEPS.md) for driving, sheets and l
 - **What never gets uploaded:** what's in `laps`, `pilot`, `raw`, `sheets`, `.ibt` and replay files, Excel sheets, and `.venv` (see `.gitignore`).
 - **Your own edits** (for example to `app\checklist.json`) are kept when you update. If an update can't merge them, it stops and changes nothing.
 - **Undo a bad update:** in PowerShell in the folder, `git log --oneline` lists versions; `git checkout <id>` goes back to one, `git checkout main` returns to the latest.
-- **Commands:** PowerShell blocks venv activation, so always run Python as `.venv\Scripts\python`, e.g. `.venv\Scripts\python app\prep_pilot.py laps\spa_1`.
+- **Commands:** PowerShell blocks venv activation, so always run Python as `.venv\Scripts\python`, e.g. `.venv\Scripts\python app\make_label_sheets.py laps\<session>`.

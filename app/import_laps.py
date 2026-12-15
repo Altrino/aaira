@@ -3,13 +3,13 @@
 Two sources:
 
   iRacing .ibt file (read with libibt if installed, otherwise pyirsdk):
-      python app/normalize_laps.py ibt  path/to/session.ibt  laps/my_session
+      python app/import_laps.py ibt  path/to/session.ibt  laps/my_session
 
   A CSV per lap (for example a Garage 61 export), with a column map:
-      python app/normalize_laps.py csv  path/to/exports/  laps/g61_session  --map g61_map.json
+      python app/import_laps.py csv  path/to/exports/  laps/g61_session  --map garage61_columns.json
 
 The column map says which source column feeds each standard column and how to
-scale it to the standard unit (see common.py). Example g61_map.json:
+scale it to the standard unit (see lap_tools.py). Example garage61_columns.json:
 
   {"t": {"col": "Time", "scale": 1},
    "dist": {"col": "LapDist", "scale": 1},
@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from common import ALL_COLS, OPTIONAL_COLS, STD_COLS
+from lap_tools import ALL_COLS, OPTIONAL_COLS, STD_COLS
 
 G = 9.80665
 

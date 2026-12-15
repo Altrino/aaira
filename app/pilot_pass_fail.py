@@ -1,6 +1,6 @@
 """Pilot pass/fail: are the labels trustworthy enough to build on?
 
-    python app/pilot_check.py pilot\\pilot_30_best_lap.xlsx pilot\\relabel_30.xlsx
+    python app/pilot_pass_fail.py pilot\\pilot_30_best_lap.xlsx pilot\\relabel_30.xlsx
 
 Checks (targets in checklist.json under "pilot"):
   1. Real cause: rows NOT labeled insufficient_evidence.
@@ -16,8 +16,8 @@ import json
 import sys
 from pathlib import Path
 
-from agreement import wilson
-from sheet import read_sheet
+from label_agreement import wilson
+from excel_sheet import read_sheet
 
 DEFAULTS = {"real_cause_min": 24, "self_agree_min": 24, "needed_video_max": 6, "trusted_agree_min": 27}
 

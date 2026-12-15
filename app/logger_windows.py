@@ -55,7 +55,7 @@ def start_screen(checklist: dict, defaults: dict | None = None) -> dict | None:
     root.title("Data logger: before you drive")
     root.configure(bg=BG, padx=14, pady=12)
     root.attributes("-topmost", True)
-    out = tk.StringVar(value=defaults.get("out") or str(Path.cwd() / "laps" / time.strftime("session_%Y-%m-%d_%H%M")))
+    out = tk.StringVar(value=defaults.get("out") or str(Path.cwd() / "laps"))
     track = tk.StringVar(value=defaults.get("track", ""))
     flags = {k: tk.IntVar(value=0) for k in ["voice", "experiments", "dynamic"]}
     result: dict = {}
@@ -70,7 +70,7 @@ def start_screen(checklist: dict, defaults: dict | None = None) -> dict | None:
 
     _label(root, "Session", ACCENT, bold=True)
     row("Save laps to", out, lambda: out.set(filedialog.askdirectory() or out.get()))
-    _label(root, "Where this program saves your lap files (not the iRacing replay). Pre-filled; change it only if you want.", DIM, font=SMALL)
+    _label(root, "Each session gets its own folder in here, named track_car_date_time automatically.", DIM, font=SMALL)
 
     _label(root, "\nBefore you drive (all required)", ACCENT, bold=True)
     checks = [tk.IntVar(value=0) for _ in checklist.get("prestart", [])]
@@ -94,8 +94,8 @@ def start_screen(checklist: dict, defaults: dict | None = None) -> dict | None:
 
     def go():
         if not out.get().strip():
-            out.set(str(Path.cwd() / "laps" / "session1"))
-        result.update(out=out.get().strip(), track=track.get().strip(),
+            out.set(str(Path.cwd() / "laps"))
+        result.update(out=out.get().strip(), auto_name=True, track=track.get().strip(),
                       **{k: bool(v.get()) for k, v in flags.items()})
         root.destroy()
 
@@ -113,6 +113,7 @@ class Overlay:
         self._spoken, self._last = "", None
         self.opened = time.time()
         self.root = tk.Tk()
+        self.title = title
         self.root.title(title)
         self.root.attributes("-topmost", True)
         self.root.configure(bg=BG)
@@ -128,6 +129,7 @@ class Overlay:
         key = json.dumps(state, sort_keys=True, default=str)
         if key != self._last:              # redraw only when something changed
             self._last = key
+            self.root.title(f"{self.title}: {self.session.out.name}")
             for w in self.frame.winfo_children():
                 w.destroy()
             if state.get("phase"):         # big, so the switch from warm-up is obvious
@@ -235,16 +237,16 @@ class FinishPanel:
         self.files["ibt"] = ibt[-1].name
         self.ibt_lbl.config(text="✓ Telemetry file: " + ibt[-1].name, fg=OK)
         try:
-            from ibt_merge import merge
+            from add_gps_from_ibt import merge
             msg = merge(self.session.out, ibt[-1])
         except PermissionError as e:       # iRacing still has the file open
             if tries < 24:                 # retry every 5 s for about 2 minutes
                 self.gps_lbl.config(text="   Waiting for iRacing to release the .ibt (exit the car to the menu)...")
                 self.root.after(5000, lambda: self.find_ibt(tries + 1))
                 return
-            msg = f"GPS not added ({e}). Close iRacing, then run app\\ibt_merge.py."
+            msg = f"GPS not added ({e}). Close iRacing, then run app\\add_gps_from_ibt.py."
         except Exception as e:
-            msg = f"GPS not added ({e}). Run ibt_merge.py later."
+            msg = f"GPS not added ({e}). Run add_gps_from_ibt.py later."
         self.files["gps"] = msg
         self.gps_lbl.config(text="   " + msg)
 

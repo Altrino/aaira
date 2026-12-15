@@ -1,5 +1,5 @@
 {
-  "_about": "Checklist used by daq_logger.py. Edit targets or steps here; no code change needed. 'prestart' must all be ticked before recording. 'auto' items are measured from your laps. 'after' steps are checked in the Finish panel. offtrack_policy: 'allow_short' (offs up to offtrack_short_s seconds are a line choice, tagged) or 'strict' (any off is a mistake).",
+  "_about": "Checklist used by record_laps.py. Edit targets or steps here; no code change needed. 'prestart' must all be ticked before recording. 'auto' items are measured from your laps. 'after' steps are checked in the Finish panel. offtrack_policy: 'incidents' (default: an off with no incident points is legal track use and the lap stays clean; only incident points make it a mistake), 'allow_short' (offs up to offtrack_short_s seconds allowed) or 'strict' (any off is a mistake).",
   "targets": {
     "clean_within": 0.015,
     "warmup_laps": 3,
@@ -9,7 +9,7 @@
     "min_gate_s": 0.02,
     "track_temp_drift_c": 3.0,
     "experiment_every": 4,
-    "offtrack_policy": "allow_short",
+    "offtrack_policy": "incidents",
     "offtrack_short_s": 0.3
   },
   "prestart": [
@@ -48,7 +48,7 @@
     {
       "id": "offtracks",
       "type": "auto",
-      "label": "Off-tracks (short ones allowed, see checklist.json)"
+      "label": "Off-tracks (clean unless they cost incident points)"
     },
     {
       "id": "drive_minutes",

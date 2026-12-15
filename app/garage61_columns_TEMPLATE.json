@@ -1,5 +1,5 @@
 {
-  "_note": "Fill in after looking at one Garage 61 CSV export: put the export's column name in each \"col\" and a scale that converts to the standard unit (see common.py). Delete the \"t\" entry if there is no time column.",
+  "_note": "Fill in after looking at one Garage 61 CSV export: put the export's column name in each \"col\" and a scale that converts to the standard unit (see lap_tools.py). Delete the \"t\" entry if there is no time column.",
   "t":        {"col": "REPLACE_time_column",      "scale": 1},
   "dist":     {"col": "REPLACE_lap_distance_m",   "scale": 1},
   "speed":    {"col": "REPLACE_speed",            "scale": 3.6},

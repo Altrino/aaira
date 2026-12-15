@@ -1,10 +1,10 @@
 """Data acquisition logger: records iRacing laps live and tells you, between laps,
 what data the project still needs.
 
-    python app/daq_logger.py          (or double-click the .exe): start screen with all options
-    python app/daq_logger.py --out laps\\spa_s1 --track tracks\\spa.json --voice
-    python app/daq_logger.py --out laps\\daytona_s1                      (no track file yet)
-    python app/daq_logger.py --out laps\\spa_s2 --track tracks\\spa.json --experiments
+    python app/record_laps.py          (or double-click the .exe): start screen with all options
+    python app/record_laps.py --out laps\\spa_s1 --track tracks\\spa.json --voice
+    python app/record_laps.py --out laps\\daytona_s1                      (no track file yet)
+    python app/record_laps.py --out laps\\spa_s2 --track tracks\\spa.json --experiments
 
 What it does
   - Saves every finished lap in the kit's format (+ lap_context.json for fuel, tires, temps).
@@ -19,14 +19,14 @@ What it does
   - --dynamic: full detail in corners, 10 Hz on straights.
 
 Without --track, the lap is split into 10 equal sectors instead of complexes.
-Make a track file afterwards with show_track.py.
+Make a track file afterwards with suggest_corners.py.
 
 Also writes replay_index.json, so each corner can be found in the saved iRacing replay
-(see replay_jump.py). Save the replay when you finish driving.
+(see jump_to_replay.py). Save the replay when you finish driving.
 
 Build a Windows .exe (on the Windows PC):
     pip install pyirsdk pandas numpy pyinstaller
-    pyinstaller --onefile daq_logger.py          -> dist\\daq_logger.exe
+    pyinstaller --onefile record_laps.py          -> dist\\record_laps.exe
     Put checklist.json next to the .exe.
 """
 
@@ -37,6 +37,7 @@ import csv
 import json
 import math
 import random
+import re
 import sys
 import time
 import traceback
@@ -45,12 +46,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from common import corner_features, lap_offtrack_kind, offtrack_events, load_track, resample_by_distance, segment, segment_time
+from lap_tools import corner_features, lap_offtrack_kind, offtrack_events, load_track, resample_by_distance, segment, segment_time
 
 G = 9.80665
 RAD2DEG = 180 / math.pi
 
-CHANNELS = {   # iRacing variable -> (our column, scale), same as normalize_laps.py
+CHANNELS = {   # iRacing variable -> (our column, scale), same as import_laps.py
     "SessionTime": ("t_abs", 1.0), "LapDist": ("dist", 1.0), "Speed": ("speed", 3.6),
     "Brake": ("brake", 1.0), "Throttle": ("throttle", 1.0), "Gear": ("gear", 1.0),
     "SteeringWheelAngle": ("steer", RAD2DEG), "LatAccel": ("lat_g", 1 / G),
@@ -68,14 +69,14 @@ COLS = ["t", "dist", "speed", "brake", "throttle", "gear", "steer", "lat_g", "lo
 DEFAULT_CHECKLIST = {
     "targets": {"clean_within": 0.015, "clean_laps": 8, "slow_laps_per_section": 10,
                 "min_gate_s": 0.02, "track_temp_drift_c": 3.0, "experiment_every": 4,
-                "offtrack_policy": "allow_short", "offtrack_short_s": 0.3,
+                "offtrack_policy": "incidents", "offtrack_short_s": 0.3,
                 "warmup_laps": 3, "smoke_test_laps": 3},
     "items": [{"id": "warmup", "type": "auto", "label": "Warm-up laps"},
               {"id": "smoke_test", "type": "auto", "label": "Smoke test"},
               {"id": "clean_laps", "type": "auto", "label": "Clean laps"},
               {"id": "slow_laps_per_section", "type": "auto", "label": "Laps losing time, per section"},
               {"id": "track_temp", "type": "auto", "label": "Track temp steady"},
-              {"id": "offtracks", "type": "auto", "label": "Off-tracks (short ones allowed, see checklist.json)"},
+              {"id": "offtracks", "type": "auto", "label": "Off-tracks (clean unless they cost incident points)"},
               {"id": "drive_minutes", "type": "auto", "label": "Driving time"}],
     "experiments": [["brake_point", "brake 10 m EARLIER into {c}"]],
 }
@@ -123,6 +124,11 @@ def ir_sector_starts(ir) -> list[float]:
         return []
 
 
+def slug(text: str) -> str:
+    """'Corvette Z06 GT3.R' -> 'corvette-z06-gt3-r': safe and readable in a file name."""
+    return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-") or "unknown"
+
+
 def track_length_m(ir) -> float | None:
     try:
         return float(ir["WeekendInfo"]["TrackLength"].split()[0]) * 1000
@@ -148,12 +154,19 @@ def complete(rows: list[dict], length: float | None) -> bool:
 class Session:
     """Saves laps and keeps what the between-lap report needs."""
 
-    def __init__(self, out: Path, track: dict | None, checklist: dict | None = None):
+    def __init__(self, out: Path, track: dict | None, checklist: dict | None = None, auto_name: bool = False):
+        """auto_name: `out` is the parent folder (laps); the session folder inside it is named
+        track_car_date_time once iRacing says which track and car (see name_from_iracing)."""
+        self.stamp = time.strftime("%Y-%m-%d_%H%M")
+        self.auto_name = auto_name
+        if auto_name:
+            out = out / f"session_{self.stamp}"   # fallback name until iRacing connects
         self.out, self.track = out, track
         self.cl = checklist or DEFAULT_CHECKLIST
         self.T = self.cl["targets"]
         self.state: dict = {"phase": f"WARM-UP 0/{self.T['warmup_laps']}", "lap": "Waiting for the first full lap...", "items": [], "next": "", "experiment": ""}
-        out.mkdir(parents=True, exist_ok=True)
+        if not auto_name:
+            out.mkdir(parents=True, exist_ok=True)
         self.ctx = self._load_json("lap_context.json")
         self.experiments = self._load_json("experiments.json")
         self.replay = self._load_json("replay_index.json")
@@ -171,9 +184,27 @@ class Session:
         return json.loads(p.read_text()) if p.exists() else {}
 
     def _save_json(self, name, data):
+        self.out.mkdir(parents=True, exist_ok=True)
         (self.out / name).write_text(json.dumps(data, indent=2))
 
+    def name_from_iracing(self, ir) -> None:
+        """Descriptive session folder: e.g. laps/fuji-gp_corvette-z06-gt3-r_2026-12-14_1703.
+        Only before the first lap is saved, so a session never splits across folders."""
+        if not self.auto_name or self.saved:
+            return
+        try:
+            track = ir["WeekendInfo"]["TrackName"]
+            me = ir["DriverInfo"]["DriverCarIdx"]
+            car = next(d for d in ir["DriverInfo"]["Drivers"] if d["CarIdx"] == me)["CarScreenNameShort"]
+        except Exception:
+            return                         # keep the fallback name
+        name = f"{slug(track)}_{slug(car)}_{self.stamp}"
+        self.out = self.out.parent / name
+        self.n = len(list(self.out.glob(f"{name}_lap*.csv")))
+        print(f"Session folder: {self.out}")
+
     def save_lap(self, rows, ctx_start, ctx_end, session_num: int = 0) -> str:
+        self.out.mkdir(parents=True, exist_ok=True)
         self.n += 1
         name = f"{self.out.name}_lap{self.n:02d}"
         df = pd.DataFrame(rows)
@@ -194,7 +225,7 @@ class Session:
             ctx["fuel_used"] = round(ctx_start["FuelLevel"] - ctx_end["FuelLevel"], 3)
         self.ctx[name] = ctx
         self._save_json("lap_context.json", self.ctx)
-        # Where this lap sits in the iRacing replay: replay_jump.py adds the in-lap time.
+        # Where this lap sits in the iRacing replay: jump_to_replay.py adds the in-lap time.
         self.replay[name] = {"session_num": int(session_num), "lap_start_s": round(float(df["t_abs"].iloc[0]), 3)}
         self._save_json("replay_index.json", self.replay)
         if self.pending_experiment:
@@ -336,7 +367,7 @@ class Session:
             return [f"== {phase} ==", self.state["lap"], f"NEXT: {nxt}"]
         best_id = min(times, key=times.get)
         best = times[best_id]
-        policy = (T.get("offtrack_policy", "allow_short"), float(T.get("offtrack_short_s", 0.3)))
+        policy = (T.get("offtrack_policy", "incidents"), float(T.get("offtrack_short_s", 0.3)))
         offlaps = {k for k in normal if lap_offtrack_kind(self.ctx.get(k, {}), policy) == "mistake"}
         clean = [k for k, t in times.items() if t <= best * (1 + T["clean_within"]) and k not in offlaps]
         this_t = lap_t(name)
@@ -424,6 +455,7 @@ def run(ir, session: Session, dynamic: bool, experiments: bool, straight_every: 
                 continue
             info_done = False
         if not info_done:                  # track length and iRacing's sectors, once per connection
+            session.name_from_iracing(ir)
             length = track_length_m(ir)
             sectors = ir_sector_starts(ir)
             if sectors:
@@ -470,6 +502,8 @@ def run(ir, session: Session, dynamic: bool, experiments: bool, straight_every: 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, help="folder for this session's laps (none: show the start screen)")
+    ap.add_argument("--auto-name", action="store_true",
+                    help="--out is the parent folder; the session folder is named track_car_date_time")
     ap.add_argument("--track", type=Path, help="track file with complexes (optional)")
     ap.add_argument("--checklist", type=Path, help="checklist file (default: checklist.json next to this program)")
     ap.add_argument("--dynamic", action="store_true", help="full detail in corners, 10 Hz on straights")
@@ -480,17 +514,18 @@ def main() -> None:
 
     checklist = load_checklist(args.checklist)
     if args.out is None:          # double-clicked .exe: start panel with options and pre-start checks
-        from overlay import start_screen
+        from logger_windows import start_screen
         choice = start_screen(checklist)
         if not choice:
             return
         args.out = Path(choice["out"])
+        args.auto_name = choice.get("auto_name", False)
         args.track = Path(choice["track"]) if choice["track"] else None
         args.voice, args.experiments, args.dynamic = choice["voice"], choice["experiments"], choice["dynamic"]
 
     import irsdk  # pip install pyirsdk (Windows: reads iRacing's shared memory)
 
-    session = Session(args.out, load_track(args.track) if args.track else None, checklist)
+    session = Session(args.out, load_track(args.track) if args.track else None, checklist, auto_name=args.auto_name)
     session.state["items"] = [{"id": i["id"], "label": i["label"], "value": "", "done": False if i["type"] == "auto" else None,
                                "manual": i["type"] == "manual"} for i in session.cl["items"]]
     ir = irsdk.IRSDK()
@@ -510,9 +545,9 @@ def main() -> None:
             print("Stopped. Unfinished lap discarded.")
         return
     import threading
-    from overlay import Overlay
+    from logger_windows import Overlay
     threading.Thread(target=logger, daemon=True).start()   # records in the background
-    Overlay(session, f"Data checklist: {args.out.name}", voice=args.voice).run()  # closing the window stops everything
+    Overlay(session, "Data checklist", voice=args.voice).run()  # closing the window stops everything
     print("Stopped. Unfinished lap discarded.")
 
 

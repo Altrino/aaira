@@ -3,8 +3,8 @@
 The live feed has no GPS; the .ibt does. Both use the same session clock, so each lap
 is matched by time (replay_index.json gives each lap's start).
 
-    .venv\\Scripts\\python app/ibt_merge.py laps\\session_2026-12-14_1540
-    .venv\\Scripts\\python app/ibt_merge.py laps\\session_... --ibt "path\\to\\file.ibt"
+    .venv\\Scripts\\python app/add_gps_from_ibt.py laps\\session_2026-12-14_1540
+    .venv\\Scripts\\python app/add_gps_from_ibt.py laps\\session_... --ibt "path\\to\\file.ibt"
 
 Without --ibt it picks the newest .ibt in Documents\\iRacing\\telemetry that covers the session.
 """
