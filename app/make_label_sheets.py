@@ -28,7 +28,12 @@ What it does, in order:
       <session>_label_30_<ref>.csv    30 items to label now, about a third per size
     (in pilot\\<session> unless --out is given)
       <session>_noise_report.csv      typical time, spread, gate per corner
-      <session>_corners_<ref>.json    corner positions, references, spreads (for label_app.py)
+      <session>_corners_<ref>.json    corner positions, references, spreads, grip limit (for label_app.py)
+      <session>_grip_by_corner.csv    how much of the car's grip a typical clean run uses, per corner
+
+ Grip use: the car's limit is the most grip your clean laps showed at each speed and direction
+ (braking, cornering, accelerating). Every corner run gets grip used on entry and exit and in its
+ weakest 20 m, as % of that limit. It is your own best grip, not the car's true limit.
 """
 
 from __future__ import annotations
@@ -40,7 +45,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from lap_tools import (staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_policy, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
+from lap_tools import (grip_limit, staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_policy, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
                     load_laps, load_track, resample_by_distance, segment, segment_time)
 from plot_run_vs_reference import plot_item
 from excel_sheet import write_sheet
@@ -137,7 +142,7 @@ def ref_for(refs: dict, cx: dict, c: dict):
 
 
 def build_items(laps: dict, track: dict, refs: dict, noise: pd.DataFrame, ref_kind: str, context: dict,
-                mistakes: set) -> pd.DataFrame:
+                mistakes: set, limit: dict | None = None) -> pd.DataFrame:
     stats = {r.corner: r for r in noise.itertuples()}
     rows = []
     for lap_id, lap in laps.items():
@@ -149,7 +154,7 @@ def build_items(laps: dict, track: dict, refs: dict, noise: pd.DataFrame, ref_ki
                 if ref_id == lap_id:
                     continue  # the reference run itself has nothing to explain
                 run_seg, ref_seg = segment(lap, c["start_m"], c["end_m"]), segment(ref, c["start_m"], c["end_m"])
-                run_f, ref_f = corner_features(run_seg), corner_features(ref_seg)
+                run_f, ref_f = corner_features(run_seg, limit), corner_features(ref_seg, limit)
                 line_f = line_features(run_seg, ref_seg, ref_f["apex_m"])
                 row = {
                     "lap": lap_id,
@@ -177,7 +182,10 @@ def build_items(laps: dict, track: dict, refs: dict, noise: pd.DataFrame, ref_ki
                 for k, v in context.get(lap_id, {}).items():
                     if k.endswith("_start") or k == "fuel_used":
                         row[f"ctx_{k}"] = v
-                for k in ["min_kmh", "apex_m", "brake_on_m", "throttle_on_m"]:
+                for k in ["min_kmh", "apex_m", "brake_on_m", "throttle_on_m",
+                          "grip_entry_pct", "grip_exit_pct", "grip_low_m", "grip_low_pct"]:
+                    if k not in run_f:
+                        continue
                     row[f"run_{k}"] = _round(run_f[k])
                     row[f"ref_{k}"] = _round(ref_f[k])
                 rows.append(row)
@@ -237,22 +245,42 @@ def pick_pilot(items: pd.DataFrame, n: int = 30, seed: int = 7) -> pd.DataFrame:
 
 
 SPREAD_FEATURES = ["brake_on_m", "peak_brake", "brake_release_m", "min_kmh", "apex_m", "steer_peak_deg",
-                   "coast_m", "throttle_on_m", "full_throttle_m", "min_throttle", "lift_m", "gear_apex"]
+                   "coast_m", "throttle_on_m", "full_throttle_m", "min_throttle", "lift_m", "gear_apex",
+                   "grip_entry_pct", "grip_exit_pct"]
 
 
-def input_spread(laps: dict, track: dict) -> pd.DataFrame:
+def input_spread(laps: dict, track: dict, limit: dict | None = None) -> pd.DataFrame:
     """Normal lap-to-lap spread of each input, per corner, over clean laps.
     "Differs clearly" in the rubric = more than 2x this spread."""
     clean = clean_laps(laps)
     rows = []
     for cx in track["complexes"]:
         for c in cx["corners"]:
-            feats = pd.DataFrame([corner_features(segment(laps[k], c["start_m"], c["end_m"])) for k in clean])
+            feats = pd.DataFrame([corner_features(segment(laps[k], c["start_m"], c["end_m"]), limit) for k in clean])
             row = {"complex": cx["name"], "corner": c["name"]}
             for f in SPREAD_FEATURES:
                 v = feats[f].dropna() if f in feats else pd.Series(dtype=float)
                 row[f] = round(2 * 1.4826 * float(np.median(np.abs(v - v.median()))), 2) if len(v) >= 3 else None
             rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def grip_by_corner(laps: dict, track: dict, limit: dict) -> pd.DataFrame:
+    """Per corner: how much of the car's grip your typical clean run uses (median), on entry,
+    on exit and in its weakest 20 m. Low numbers are where to look for grip you leave unused,
+    even when your own best lap leaves it unused too. Compares with your own best grip, not the
+    car's true limit, and on exits onto straights the engine, not the tires, can be the limit."""
+    if not limit:
+        return pd.DataFrame()
+    clean = clean_laps(laps)
+    rows = []
+    for cx in track["complexes"]:
+        for c in cx["corners"]:
+            feats = pd.DataFrame([corner_features(segment(laps[k], c["start_m"], c["end_m"]), limit) for k in clean])
+            if feats.empty:
+                continue
+            rows.append({"corner": c["name"], "runs": len(feats),
+                         **{k: _round(feats[k].median()) for k in ["grip_entry_pct", "grip_exit_pct", "grip_low_pct", "grip_low_m"]}})
     return pd.DataFrame(rows)
 
 
@@ -427,7 +455,7 @@ def add_plots(pilot: pd.DataFrame, laps: dict, track: dict, refs: dict, out: Pat
     pilot["plot"] = paths
 
 
-def save_corners(track: dict, refs: dict, spread: pd.DataFrame, args, path: Path) -> None:
+def save_corners(track: dict, refs: dict, spread: pd.DataFrame, args, path: Path, limit: dict | None = None) -> None:
     """Where each corner is, which lap is its reference, and each input's normal spread,
     so the labeling app (label_app.py) shows exactly what the sheet measured."""
     sp = {r["corner"]: {k: v for k, v in r.items() if k in SPREAD_FEATURES and v == v and v is not None}
@@ -437,7 +465,7 @@ def save_corners(track: dict, refs: dict, spread: pd.DataFrame, args, path: Path
            "complexes": [{**cx, "ref_lap": refs[cx["name"]][0],
                           "corners": [{**c, "ref_lap": ref_for(refs, cx, c)[0]} for c in cx["corners"]]}
                          for cx in track["complexes"]],
-           "spread": sp}
+           "spread": sp, "grip_limit": limit or {}}
     path.write_text(json.dumps(out, indent=2, default=str))
 
 
@@ -497,7 +525,8 @@ def main() -> None:
 
     noise, mistakes = noise_by_corner(laps, track, base, incident)
     refs = pick_references(base, track, args.reference, ext)
-    items = build_items(laps, track, refs, noise, args.reference, ctx, mistakes)
+    limit = grip_limit(base)   # the most grip the car showed in your clean laps, by speed and direction
+    items = build_items(laps, track, refs, noise, args.reference, ctx, mistakes, limit)
     if items.empty:
         raise SystemExit(f"Only {len(laps)} counted lap(s) after warm-up: drive more laps, then run this again.")
     # Staged mistakes: what you were asked to do, and where: a corner (by its meters when the
@@ -522,7 +551,7 @@ def main() -> None:
     here = [staged_here(r) for r in items.itertuples()]
     items["experiment_cause"] = [exps[r.lap]["cause"] if h else "" for r, h in zip(items.itertuples(), here)]
     items["experiment_corner"] = [exps[r.lap]["corner"] if h else "" for r, h in zip(items.itertuples(), here)]
-    spread = input_spread(base, track)
+    spread = input_spread(base, track, limit)
 
     args.out.mkdir(parents=True, exist_ok=True)
     add_replay_times(items, laps, track, args.laps)
@@ -531,9 +560,16 @@ def main() -> None:
     noise.to_csv(args.out / f"{session}_noise_report.csv", index=False)
     write_sheet(items, args.out / f"{session}_all_runs_{args.reference}.csv", spread)
     write_sheet(pilot, spread=spread, path=args.out / f"{session}_label_{args.n}_{args.reference}.csv")
-    save_corners(track, refs, spread, args, args.out / f"{session}_corners_{args.reference}.json")
+    save_corners(track, refs, spread, args, args.out / f"{session}_corners_{args.reference}.json", limit)
+
+    grip = grip_by_corner(base, track, limit)
+    if not grip.empty:
+        grip.to_csv(args.out / f"{session}_grip_by_corner.csv", index=False)
 
     print(noise.to_string(index=False))
+    if not grip.empty:
+        print("\nGrip used (typical clean run, % of the most this car showed at that speed and direction):")
+        print(grip.to_string(index=False))
     print(f"\n{len(laps)} laps, {len(items)} corner runs, {int(items['over_gate'].sum())} over the gate, "
           f"{int((items['obvious_mistake'] == 'yes').sum())} obvious mistakes (left out of the baseline).")
     print(f"Sheets written to {args.out}/")

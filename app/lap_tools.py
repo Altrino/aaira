@@ -44,6 +44,16 @@ PEDAL_ON = 0.05
 FULL_THROTTLE = 0.95
 BRAKE_ZONE_GAP_M = 25.0   # brake off this long = the braking zone has ended
 
+# Grip use: how much of the car's grip a run used, compared with the most this car has
+# shown at the same speed and in the same direction (braking, cornering, accelerating).
+GRIP_SPEED_BAND_KMH = 30.0   # the limit is kept per speed band (aero adds grip with speed)
+GRIP_DIR_BINS = 12           # directions from full braking (-90 deg) through cornering (0) to accelerating (+90)
+GRIP_PCT = 98                # the limit = 98th percentile, so a kerb strike or a spike doesn't set it
+GRIP_MIN_SAMPLES = 30        # fewer samples in a speed/direction cell: borrow the next speed band
+GRIP_SMOOTH_M = 7            # meters of smoothing on the g channels (kerbs and bumps make spikes)
+GRIP_TURNING_G = 0.5         # sideways g above this = still turning (end of the corner's grip part)
+GRIP_WINDOW_M = 20           # length of the stretch reported as "least grip used"
+
 
 # ---------------------------------------------------------------- loading
 
@@ -194,10 +204,11 @@ def lap_time(lap: pd.DataFrame) -> float:
 
 # ---------------------------------------------------------------- features
 
-def corner_features(seg: pd.DataFrame) -> dict:
+def corner_features(seg: pd.DataFrame, limit: dict | None = None) -> dict:
     """Describe how one corner was driven, using only the inputs and their results.
 
     Positions are meters from the corner's start_m, so they line up across laps.
+    With limit (from grip_limit), also how much of the car's grip was used.
     """
     d = seg["dist"].values - seg["dist"].values[0]
     v, brake, thr = seg["speed"].values, seg["brake"].values, seg["throttle"].values
@@ -278,6 +289,101 @@ def corner_features(seg: pd.DataFrame) -> dict:
     gears = seg["gear"].values
     up = np.flatnonzero((np.arange(n - 1) >= i_min) & (np.diff(gears) > 0))
     f["upshift_m"] = d[up[0] + 1] if up.size else np.nan
+    if limit:
+        f.update(grip_features(seg, limit, i_on if on.size else 0, i_min))
+    return f
+
+
+# ---------------------------------------------------------------- grip use
+
+def _smooth_g(seg: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """Sideways (always +) and forward g, median-filtered over a few meters to drop spikes."""
+    lat = pd.Series(np.abs(seg["lat_g"].values)).rolling(GRIP_SMOOTH_M, center=True, min_periods=1).median().values
+    lon = pd.Series(seg["long_g"].values).rolling(GRIP_SMOOTH_M, center=True, min_periods=1).median().values
+    return lat, lon
+
+
+def _cells(speed: np.ndarray, lat: np.ndarray, lon: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    sb = np.clip((speed // GRIP_SPEED_BAND_KMH).astype(int), 0, None)
+    ang = np.degrees(np.arctan2(lon, lat))                        # -90 braking, 0 cornering, +90 accelerating
+    db = np.clip(((ang + 90) / (180 / GRIP_DIR_BINS)).astype(int), 0, GRIP_DIR_BINS - 1)
+    return sb, db
+
+
+def grip_limit(laps: dict) -> dict:
+    """The most grip this car has shown in these laps, per speed band and direction.
+
+    Built from your own clean laps, so it is what you have already reached, not the car's
+    true limit: a corner you always under-drive also lowers the limit there. Laps are on
+    the 1 m grid (resample_by_distance)."""
+    sp, la, lo = [], [], []
+    for lap in laps.values():
+        if not {"lat_g", "long_g", "speed"} <= set(lap.columns):
+            continue
+        a, b = _smooth_g(lap)
+        sp.append(lap["speed"].values); la.append(a); lo.append(b)
+    if not sp:
+        return {}
+    speed, lat, lon = np.concatenate(sp), np.concatenate(la), np.concatenate(lo)
+    ok = ~(np.isnan(speed) | np.isnan(lat) | np.isnan(lon))
+    speed, lat, lon = speed[ok], lat[ok], lon[ok]
+    total = np.hypot(lat, lon)
+    sb, db = _cells(speed, lat, lon)
+    n_sb = int(sb.max()) + 1
+    table: list[list[float | None]] = []
+    for i in range(n_sb):
+        row = []
+        for j in range(GRIP_DIR_BINS):
+            v = total[(sb == i) & (db == j)]
+            row.append(round(float(np.percentile(v, GRIP_PCT)), 3) if v.size >= GRIP_MIN_SAMPLES else None)
+        table.append(row)
+    # cells with too few samples borrow the nearest speed band that has enough
+    for j in range(GRIP_DIR_BINS):
+        have = [i for i in range(n_sb) if table[i][j] is not None]
+        for i in range(n_sb):
+            if table[i][j] is None and have:
+                table[i][j] = table[min(have, key=lambda k: abs(k - i))][j]
+    return {"speed_band_kmh": GRIP_SPEED_BAND_KMH, "dir_bins": GRIP_DIR_BINS, "percentile": GRIP_PCT,
+            "laps": len(sp), "g": table}
+
+
+def grip_use(seg: pd.DataFrame, limit: dict) -> np.ndarray:
+    """Share of the car's grip used at each sample (1.0 = at the limit; can go a bit over)."""
+    lat, lon = _smooth_g(seg)
+    sb, db = _cells(seg["speed"].values, lat, lon)
+    g = np.array([[np.nan if x is None else x for x in r] for r in limit["g"]], dtype=float)
+    sb = np.clip(sb, 0, len(g) - 1)
+    lim = g[sb, db]
+    return np.hypot(lat, lon) / np.where(lim > 0.05, lim, np.nan)
+
+
+def grip_features(seg: pd.DataFrame, limit: dict, i_on: int, i_min: int) -> dict:
+    """Grip used in the corner's grip part: from the brakes (or the corner start) to where
+    the car stops turning. Entry = up to the slowest point, exit = after it.
+    grip_low_m: middle of the 20 m stretch with the least grip used; grip_low_pct: how much."""
+    f = {"grip_entry_pct": np.nan, "grip_exit_pct": np.nan, "grip_low_m": np.nan, "grip_low_pct": np.nan}
+    if len(seg) < GRIP_WINDOW_M or not limit or not limit.get("g"):
+        return f
+    use = grip_use(seg, limit)
+    d = seg["dist"].values - seg["dist"].values[0]
+    lat, _ = _smooth_g(seg)
+    turning = np.flatnonzero(lat > GRIP_TURNING_G)
+    end = int(turning[-1]) if turning.size else i_min
+    end = max(end, i_min)
+    if end - i_on < 3:
+        return f
+    entry, exit_ = use[i_on:i_min + 1], use[i_min:end + 1]
+    if entry.size and not np.isnan(entry).all():
+        f["grip_entry_pct"] = round(float(np.nanmean(entry)) * 100, 1)
+    if exit_.size and not np.isnan(exit_).all():
+        f["grip_exit_pct"] = round(float(np.nanmean(exit_)) * 100, 1)
+    part = use[i_on:end + 1]
+    if part.size >= GRIP_WINDOW_M:
+        w = pd.Series(part).rolling(GRIP_WINDOW_M, center=True).mean().values
+        if not np.isnan(w).all():
+            k = int(np.nanargmin(w))
+            f["grip_low_m"] = float(d[i_on + k])
+            f["grip_low_pct"] = round(float(w[k]) * 100, 1)
     return f
 
 
