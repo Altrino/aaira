@@ -1,6 +1,11 @@
 # Your own data stays on your PC (never uploaded)
-laps/
-pilot/
+# Data folders: only their README is shared
+laps/*
+!laps/README.md
+pilot/*
+!pilot/README.md
+raw/*
+!raw/README.md
 sheets/
 exports/
 replays/
