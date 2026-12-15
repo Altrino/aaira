@@ -1,0 +1,20 @@
+# Your own data stays on your PC (never uploaded)
+laps/
+pilot/
+sheets/
+exports/
+replays/
+local_backup/
+*.ibt
+*.rpy
+*.xlsx
+!EXAMPLE_synthetic_pilot_sheet.xlsx
+g61_map.json
+
+# Python environment and build leftovers
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec

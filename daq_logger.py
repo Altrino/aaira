@@ -1,0 +1,507 @@
+"""Data acquisition logger: records iRacing laps live and tells you, between laps,
+what data the project still needs.
+
+    python daq_logger.py          (or double-click the .exe): start screen with all options
+    python daq_logger.py --out laps\\spa_s1 --track tracks\\spa.json --voice
+    python daq_logger.py --out laps\\daytona_s1                      (no track file yet)
+    python daq_logger.py --out laps\\spa_s2 --track tracks\\spa.json --experiments
+
+What it does
+  - Saves every finished lap in the kit's format (+ lap_context.json for fuel, tires, temps).
+    Out-laps, pit laps and half laps are skipped.
+  - After each lap prints a short report: lap time, clean laps so far, noise per complex,
+    how many corner runs actually lost time, and whether conditions are drifting.
+  - Advice is about DATA (what to collect next), not driving coaching.
+  - --experiments: once the baseline is solid, suggests one deliberate change every 4th
+    lap (e.g. brake 10 m early at a named corner) and logs it to experiments.json.
+    Those laps are labeled by design and go in the dev set. Off by default so normal
+    laps stay normal.
+  - --dynamic: full detail in corners, 10 Hz on straights.
+
+Without --track, the lap is split into 10 equal sectors instead of complexes.
+Make a track file afterwards with show_track.py.
+
+Also writes replay_index.json, so each corner can be found in the saved iRacing replay
+(see replay_jump.py). Save the replay when you finish driving.
+
+Build a Windows .exe (on the Windows PC):
+    pip install pyirsdk pandas numpy pyinstaller
+    pyinstaller --onefile daq_logger.py          -> dist\\daq_logger.exe
+    Put checklist.json next to the .exe.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import random
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from common import corner_features, lap_offtrack_kind, offtrack_events, load_track, resample_by_distance, segment, segment_time
+
+G = 9.80665
+RAD2DEG = 180 / math.pi
+
+CHANNELS = {   # iRacing variable -> (our column, scale), same as normalize_laps.py
+    "SessionTime": ("t_abs", 1.0), "LapDist": ("dist", 1.0), "Speed": ("speed", 3.6),
+    "Brake": ("brake", 1.0), "Throttle": ("throttle", 1.0), "Gear": ("gear", 1.0),
+    "SteeringWheelAngle": ("steer", RAD2DEG), "LatAccel": ("lat_g", 1 / G),
+    "LongAccel": ("long_g", 1 / G), "YawRate": ("yaw_rate", RAD2DEG),
+    "RPM": ("rpm", 1.0), "Lat": ("lat", 1.0), "Lon": ("lon", 1.0),
+    "PlayerTrackSurface": ("surface", 1.0), "PlayerTrackSurfaceMaterial": ("surface_material", 1.0),
+    "PlayerCarMyIncidentCount": ("incidents", 1.0),
+}
+CONTEXT = ["FuelLevel", "TrackTempCrew", "AirTemp", "LFwearM", "RFwearM", "LRwearM", "RRwearM",
+           "LFtempCM", "RFtempCM", "LRtempCM", "RRtempCM"]
+COLS = ["t", "dist", "speed", "brake", "throttle", "gear", "steer", "lat_g", "long_g", "yaw_rate", "rpm", "lat", "lon",
+        "surface", "surface_material", "incidents"]
+
+# Data targets live in checklist.json, so they can change without touching code.
+DEFAULT_CHECKLIST = {
+    "targets": {"clean_within": 0.015, "clean_laps": 8, "slow_laps_per_section": 10,
+                "min_gate_s": 0.02, "track_temp_drift_c": 3.0, "experiment_every": 4,
+                "offtrack_policy": "allow_short", "offtrack_short_s": 0.3,
+                "warmup_laps": 3, "smoke_test_laps": 3},
+    "items": [{"id": "warmup", "type": "auto", "label": "Warm-up laps"},
+              {"id": "smoke_test", "type": "auto", "label": "Smoke test"},
+              {"id": "clean_laps", "type": "auto", "label": "Clean laps"},
+              {"id": "slow_laps_per_section", "type": "auto", "label": "Laps losing time, per section"},
+              {"id": "track_temp", "type": "auto", "label": "Track temp steady"},
+              {"id": "offtracks", "type": "auto", "label": "Off-tracks (short ones allowed, see checklist.json)"},
+              {"id": "drive_minutes", "type": "auto", "label": "Driving time"}],
+    "experiments": [["brake_point", "brake 10 m EARLIER into {c}"]],
+}
+
+
+def app_dir() -> Path:
+    """Folder of the script, or of the .exe when built with pyinstaller."""
+    return Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent
+
+
+def load_checklist(path: Path | None) -> dict:
+    p = path or app_dir() / "checklist.json"
+    if not p.exists():
+        print(f"No {p.name} found; using built-in targets.")
+        return DEFAULT_CHECKLIST
+    cl = json.loads(p.read_text())
+    cl["targets"] = {**DEFAULT_CHECKLIST["targets"], **cl.get("targets", {})}
+    return cl
+
+
+# ---------------------------------------------------------------- recording
+
+def busy(row: dict) -> bool:
+    return row["brake"] > 0.05 or row["throttle"] < 0.95 or abs(row["steer"]) > 15
+
+
+def read_row(ir) -> dict:
+    row = {}
+    for var, (col, scale) in CHANNELS.items():
+        v = ir[var]
+        row[col] = np.nan if v is None else float(v) * scale
+    return row
+
+
+def read_context(ir) -> dict:
+    return {v: round(float(ir[v]), 3) for v in CONTEXT if ir[v] is not None}
+
+
+def ir_sector_starts(ir) -> list[float]:
+    """Sector start points (fraction of the lap) from iRacing's session info."""
+    try:
+        secs = ir["SplitTimeInfo"]["Sectors"]
+        return sorted(float(x["SectorStartPct"]) for x in secs)
+    except Exception:
+        return []
+
+
+def track_length_m(ir) -> float | None:
+    try:
+        return float(ir["WeekendInfo"]["TrackLength"].split()[0]) * 1000
+    except Exception:
+        return None
+
+
+def trim_start(rows: list[dict], length: float | None) -> list[dict]:
+    """Drop leftover samples from the previous lap (Lap can tick over before LapDist resets)."""
+    half = 0.5 * (length or max(r["dist"] for r in rows))
+    i = 0
+    while i < len(rows) and rows[i]["dist"] > half:
+        i += 1
+    return rows[i:]
+
+
+def complete(rows: list[dict], length: float | None) -> bool:
+    if len(rows) < 100 or not rows[0]["dist"] <= 50:
+        return False
+    return length is None or rows[-1]["dist"] > 0.97 * length
+
+
+class Session:
+    """Saves laps and keeps what the between-lap report needs."""
+
+    def __init__(self, out: Path, track: dict | None, checklist: dict | None = None):
+        self.out, self.track = out, track
+        self.cl = checklist or DEFAULT_CHECKLIST
+        self.T = self.cl["targets"]
+        self.state: dict = {"lap": "Waiting for the first full lap...", "items": [], "next": "", "experiment": ""}
+        out.mkdir(parents=True, exist_ok=True)
+        self.ctx = self._load_json("lap_context.json")
+        self.experiments = self._load_json("experiments.json")
+        self.replay = self._load_json("replay_index.json")
+        self.started: float | None = None   # time the first lap was saved
+        self.ir = None                      # live iRacing connection, for disk telemetry on/off
+        self.ir_sectors: list[float] = self._load_json("sectors.json").get("start_pct", [])
+        self.saved: list[str] = []          # laps saved in this run (for the smoke test)
+        self.laps: dict[str, pd.DataFrame] = {}
+        self.n = len(list(out.glob(f"{out.name}_lap*.csv")))
+        self.pending_experiment: dict | None = None
+        self.normal_at_last_exp = -self.T["experiment_every"]   # first suggestion right after the baseline
+
+    def _load_json(self, name):
+        p = self.out / name
+        return json.loads(p.read_text()) if p.exists() else {}
+
+    def _save_json(self, name, data):
+        (self.out / name).write_text(json.dumps(data, indent=2))
+
+    def save_lap(self, rows, ctx_start, ctx_end, session_num: int = 0) -> str:
+        self.n += 1
+        name = f"{self.out.name}_lap{self.n:02d}"
+        df = pd.DataFrame(rows)
+        df["t"] = df["t_abs"] - df["t_abs"].iloc[0]
+        df[COLS].to_csv(self.out / f"{name}.csv", index=False)
+        ctx = {f"{k}_start": v for k, v in ctx_start.items()}
+        ctx.update({f"{k}_end": v for k, v in ctx_end.items() if k != "official_lap_time"})
+        official = ctx_end.get("official_lap_time")
+        offs = offtrack_events(df)
+        if offs:
+            ctx["offtracks"] = offs        # where and on what surface the car left the track
+        inc = df["incidents"].dropna()
+        if len(inc):
+            ctx["incidents_added"] = int(inc.iloc[-1] - inc.iloc[0])
+        if self.n <= self.T["warmup_laps"]:
+            ctx["warmup"] = True           # first laps of a session: tyres and driver warming up
+        if "FuelLevel" in ctx_start and "FuelLevel" in ctx_end:
+            ctx["fuel_used"] = round(ctx_start["FuelLevel"] - ctx_end["FuelLevel"], 3)
+        self.ctx[name] = ctx
+        self._save_json("lap_context.json", self.ctx)
+        # Where this lap sits in the iRacing replay: replay_jump.py adds the in-lap time.
+        self.replay[name] = {"session_num": int(session_num), "lap_start_s": round(float(df["t_abs"].iloc[0]), 3)}
+        self._save_json("replay_index.json", self.replay)
+        if self.pending_experiment:
+            self.experiments[name] = self.pending_experiment
+            self._save_json("experiments.json", self.experiments)
+            self.pending_experiment = None
+        self.laps[name] = resample_by_distance(df[COLS])
+        # iRacing's LapLastLapTime can lag a lap behind when we read it at the line.
+        # Give it to whichever recent lap (this one or the one before) it matches.
+        if official:
+            for k in [name] + self.saved[-1:]:
+                measured = float(self.laps[k]["t"].iloc[-1] - self.laps[k]["t"].iloc[0])
+                if abs(official - measured) < 0.5:
+                    self.ctx[k]["official_lap_time"] = official
+                    self._save_json("lap_context.json", self.ctx)
+                    break
+        if self.started is None:          # count driving time from the start of the first lap
+            self.started = time.time() - float(df["t"].iloc[-1])
+        self.saved.append(name)
+        return name
+
+    # ------------------------------------------------------------ report
+
+    def sections(self, length: float) -> list[tuple[str, float, float, list]]:
+        if self.track:
+            return [(cx["name"], cx["start_m"], cx["end_m"], cx["corners"]) for cx in self.track["complexes"]]
+        if self.ir_sectors:                # iRacing's own sector split for this track
+            pcts = self.ir_sectors + [1.0]
+            return [(f"S{i + 1}", pcts[i] * length, pcts[i + 1] * length, []) for i in range(len(pcts) - 1)]
+        step = length / 10
+        return [(f"S{i + 1}", i * step, (i + 1) * step, []) for i in range(10)]
+
+    def _items(self, auto: dict) -> list[dict]:
+        items = []
+        for it in self.cl["items"]:
+            if it.get("type") == "auto" and it["id"] in auto:
+                value, done = auto[it["id"]]
+                items.append({"id": it["id"], "label": it["label"], "value": value, "done": done, "manual": False})
+            elif it.get("type") == "manual":
+                items.append({"id": it["id"], "label": it["label"], "value": "", "done": None, "manual": True})
+        return items
+
+    def smoke_test(self) -> tuple[str, bool, str]:
+        """After the first few laps: are the files there, readable, complete, with GPS?"""
+        need = self.T["smoke_test_laps"]
+        if len(self.saved) < need:
+            return f"{len(self.saved)}/{need} laps saved", False, ""
+        problems = []
+        for name in self.saved[:need]:
+            try:
+                d = pd.read_csv(self.out / f"{name}.csv")
+            except Exception:
+                problems.append(f"{name}.csv won't open")
+                continue
+            if len(d) < 200:
+                problems.append(f"{name} has only {len(d)} samples")
+            if d[["lat", "lon"]].notna().mean().min() < 0.5:
+                problems.append("no GPS in the live feed")
+        if not problems:
+            return "passed", True, ""
+        if set(problems) == {"no GPS in the live feed"}:   # not fatal: the .ibt file has it
+            return "passed, but no GPS live (the .ibt file covers it)", True, ""
+        problems = [p for p in problems if p != "no GPS in the live feed"]
+        hint = "Smoke test failed: " + "; ".join(sorted(set(problems))) + ". Keep driving; use the .ibt file afterwards."
+        return "; ".join(sorted(set(problems))), False, hint
+
+    # ------------------------------------------------------------ end of session
+
+    def summary(self, top: int = 3) -> list[dict]:
+        """Biggest time left on the table per section: median clean lap vs your best there,
+        with the inputs that differ most. Facts from the data, not coaching."""
+        warm = {k for k in self.laps if self.ctx.get(k, {}).get("warmup")}
+        normal = {k: v for k, v in self.laps.items() if k not in self.experiments and k not in warm}
+        if len(normal) < 3:
+            return []
+        length = float(next(iter(normal.values()))["dist"].iloc[-1])
+        out = []
+        for sec, a, b, _ in self.sections(length):
+            ts = {k: segment_time(v, a, b) for k, v in normal.items()}
+            best_k = min(ts, key=ts.get)
+            med = float(np.median(list(ts.values())))
+            med_k = min(ts, key=lambda k: abs(ts[k] - med))
+            out.append({"section": sec, "loss_s": round(med - ts[best_k], 3),
+                        "why": self._why(normal, a, b, med_k, best_k)})
+        return sorted(out, key=lambda r: -r["loss_s"])[:top]
+
+    @staticmethod
+    def _why(laps: dict, a: float, b: float, typical: str, best: str) -> str:
+        feats = {k: corner_features(segment(v, a, b)) for k, v in laps.items()}
+        # feature: (text, word if typical > best, word if lower, smallest difference worth saying)
+        words = {"brake_on_m": ("brake {:.0f} m {}", "later", "earlier", 3),
+                 "min_kmh": ("min speed {:.1f} km/h {}", "higher", "lower", 1),
+                 "throttle_on_m": ("throttle {:.0f} m {}", "later", "earlier", 5),
+                 "coast_m": ("{:.0f} m {} coasting", "more", "less", 3),
+                 "min_throttle": ("throttle dips {:.0%} {}", "less", "more", 0.05)}
+        scored = []
+        for f, (fmt, up, down, floor) in words.items():
+            vals = np.array([feats[k].get(f, np.nan) for k in laps], dtype=float)
+            vals = vals[~np.isnan(vals)]
+            d = feats[typical].get(f, np.nan) - feats[best].get(f, np.nan)
+            if len(vals) < 3 or d != d or abs(d) < floor:
+                continue
+            spread = 1.4826 * float(np.median(np.abs(vals - np.median(vals)))) or 1e-6
+            scored.append((abs(d) / spread, fmt.format(abs(d), up if d > 0 else down)))
+        scored = [x for x in sorted(scored, reverse=True) if x[0] >= 2][:2]
+        return ("Typical lap vs your best: " + ", ".join(t for _, t in scored)) if scored else "No single input stands out."
+
+    def save_notes(self, notes: dict) -> None:
+        old = self._load_json("session_notes.json")
+        old[time.strftime("%Y-%m-%d %H:%M")] = notes
+        self._save_json("session_notes.json", old)
+
+    def report(self, name: str, experiments_on: bool) -> list[str]:
+        """Update self.state (shown in the window) and return it as terminal lines."""
+        T = self.T
+        warm = {k for k in self.laps if self.ctx.get(k, {}).get("warmup")}
+        normal = {k: v for k, v in self.laps.items() if k not in self.experiments and k not in warm}
+
+        def lap_t(k):
+            return self.ctx.get(k, {}).get("official_lap_time") or float(self.laps[k]["t"].iloc[-1] - self.laps[k]["t"].iloc[0])
+
+        times = {k: lap_t(k) for k in normal}
+        smoke_value, smoke_ok, smoke_problem = self.smoke_test()
+        minutes = (time.time() - self.started) / 60 if self.started else 0.0
+        common_items = {
+            "warmup": (f"{min(len(warm), T['warmup_laps'])}/{T['warmup_laps']} (not counted)", len(warm) >= T["warmup_laps"]),
+            "smoke_test": (smoke_value, smoke_ok),
+            "drive_minutes": (f"{minutes:.0f} min", True),   # shown for reference, no target
+        }
+        if not times:
+            tag = "warm-up lap" if name in warm else "experiment lap"
+            nxt = smoke_problem or "Warm up. These laps don't count."
+            self.state = {"lap": f"{name} saved ({tag}).", "items": self._items(common_items), "next": nxt, "experiment": ""}
+            return [self.state["lap"], f"NEXT: {nxt}"]
+        best_id = min(times, key=times.get)
+        best = times[best_id]
+        policy = (T.get("offtrack_policy", "allow_short"), float(T.get("offtrack_short_s", 0.3)))
+        offlaps = {k for k in normal if lap_offtrack_kind(self.ctx.get(k, {}), policy) == "mistake"}
+        clean = [k for k, t in times.items() if t <= best * (1 + T["clean_within"]) and k not in offlaps]
+        this_t = lap_t(name)
+        tag = " (experiment)" if name in self.experiments else ""
+        lap_line = f"{name}{tag}: {this_t:.3f} s | best {best:.3f}"
+
+        # Measured checklist values.
+        length = float(self.laps[best_id]["dist"].iloc[-1])
+        sections, weak = [], []
+        if len(clean) >= 3:
+            for sec, a, b, _ in self.sections(length):
+                ts = np.array([segment_time(normal[k], a, b) for k in clean])
+                spread = 1.4826 * float(np.median(np.abs(ts - np.median(ts))))
+                gate = max(T["min_gate_s"], 2 * spread)
+                # Real loss = slower than your MEDIAN clean lap by more than the gate.
+                losses = sum(1 for k in normal if segment_time(normal[k], a, b) - float(np.median(ts)) > gate)
+                sections.append((sec, losses))
+                if losses < T["slow_laps_per_section"]:
+                    weak.append((losses, sec))
+        temps = [c.get("TrackTempCrew_start") for c in (self.ctx.get(k, {}) for k in normal)
+                 if c.get("TrackTempCrew_start") is not None]
+        drift = (max(temps) - min(temps)) if temps else 0.0
+
+        where = []
+        for k in self.laps:
+            for e in self.ctx.get(k, {}).get("offtracks", []):
+                sec = next((sn for sn, a, b, _ in self.sections(length) if a <= e["start_m"] <= b), "?")
+                where.append(f"{sec} ({e['surface']}, {e.get('duration_s', 0):.1f} s)")
+        auto = {
+            **common_items,
+            "offtracks": (f"{len(where)}" + (": " + ", ".join(where[-3:]) if where else ""), True),
+            "clean_laps": (f"{len(clean)}/{T['clean_laps']}", len(clean) >= T["clean_laps"]),
+            "slow_laps_per_section": (
+                ", ".join(f"{s} {n}/{T['slow_laps_per_section']}" for s, n in sections) or "after 3 clean laps",
+                bool(sections) and not weak),
+            "track_temp": (f"moved {drift:.1f} C (max {T['track_temp_drift_c']:.0f})", drift <= T["track_temp_drift_c"]),
+        }
+        items = self._items(auto)
+
+        # One next action, most important first.
+        if smoke_problem:
+            nxt = smoke_problem
+        elif len(clean) < T["clean_laps"]:
+            nxt = f"Drive {T['clean_laps'] - len(clean)} more clean laps."
+        elif drift > T["track_temp_drift_c"]:
+            nxt = "Track temp has moved a lot. Consider a new session."
+        elif weak:
+            nxt = f"Keep driving normally. Thin data at {min(weak)[1]}."
+        else:
+            nxt = "Enough data here. Click Finish session."
+
+        experiment = ""
+        since_exp = len(normal) - self.normal_at_last_exp
+        if experiments_on and len(clean) >= T["clean_laps"] and since_exp >= T["experiment_every"] - 1:
+            self.normal_at_last_exp = len(normal)
+            target = min(weak)[1] if weak else random.choice([s[0] for s in self.sections(length)])
+            corners = next((c for s, _, _, c in self.sections(length) if s == target), [])
+            corner = random.choice(corners)["name"] if corners else target
+            cause, text = random.choice(self.cl["experiments"])
+            self.pending_experiment = {"cause": cause, "corner": corner, "instruction": text.format(c=corner)}
+            experiment = f"Next lap only: {text.format(c=corner)}. Rest of the lap normal."
+
+        self.state = {"lap": lap_line, "items": items, "next": nxt, "experiment": experiment}
+        lines = [lap_line]
+        lines += [f"[{'x' if i['done'] else ' '}] {i['label']}: {i['value']}" for i in items if not i["manual"]]
+        lines.append(f"NEXT: {nxt}")
+        if experiment:
+            lines.append(f"EXPERIMENT: {experiment}")
+        return lines
+
+
+# ---------------------------------------------------------------- main loop
+
+def run(ir, session: Session, dynamic: bool, experiments: bool, straight_every: int = 6) -> None:
+    rows, lap_no, on_pit, ctx_start, tick, length, last_tick = [], None, False, {}, 0, None, None
+    info_done = False
+    print("Waiting for iRacing...")
+    while True:
+        if not (ir.is_initialized and ir.is_connected):
+            ir.startup()
+            if not (ir.is_initialized and ir.is_connected):
+                time.sleep(1)
+                continue
+            info_done = False
+        if not info_done:                  # track length and iRacing's sectors, once per connection
+            length = track_length_m(ir)
+            sectors = ir_sector_starts(ir)
+            if sectors:
+                session.ir_sectors = sectors
+                session._save_json("sectors.json", {"start_pct": sectors, "track_length_m": length})
+            print(f"Connected. Track length: {length} m. iRacing sectors: {len(sectors) or 'none (using 10 equal)'}")
+            try:                           # same as pressing Alt+L: .ibt file with GPS, saved by iRacing
+                ir.telem_command(1)
+                print("iRacing disk telemetry turned on (no need for Alt+L).")
+            except Exception as e:
+                print(f"Could not turn on disk telemetry ({e}). Press Alt+L in the car.")
+            session.ir = ir
+            info_done = True
+        ir.freeze_var_buffer_latest()      # waits for the next 60 Hz sample
+        tick_id = ir["SessionTick"]
+        if tick_id is not None and tick_id == last_tick:
+            continue                       # same sample read twice
+        last_tick = tick_id
+        lap = ir["Lap"]
+        if lap is None or ir["IsOnTrack"] is False:
+            continue
+        if lap != lap_no:                  # crossed the line: close the previous lap
+            rows = trim_start(rows, length) if rows else rows
+            if rows and not on_pit and lap_no is not None and complete(rows, length):
+                ctx_end = read_context(ir)
+                official = ir["LapLastLapTime"]
+                if official and official > 0:
+                    ctx_end["official_lap_time"] = round(float(official), 3)
+                name = session.save_lap(rows, ctx_start, ctx_end, ir["SessionNum"] or 0)
+                print("\n" + "\n".join(session.report(name, experiments)))
+            rows, on_pit, lap_no, ctx_start, tick = [], False, lap, read_context(ir), 0
+        on_pit = on_pit or bool(ir["OnPitRoad"])
+        row = read_row(ir)
+        tick += 1
+        if not dynamic or busy(row) or tick % straight_every == 0:
+            rows.append(row)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--out", type=Path, help="folder for this session's laps (none: show the start screen)")
+    ap.add_argument("--track", type=Path, help="track file with complexes (optional)")
+    ap.add_argument("--checklist", type=Path, help="checklist file (default: checklist.json next to this program)")
+    ap.add_argument("--dynamic", action="store_true", help="full detail in corners, 10 Hz on straights")
+    ap.add_argument("--experiments", action="store_true", help="every few laps, suggest one deliberate change")
+    ap.add_argument("--voice", action="store_true", help="speak the next step (Windows voice)")
+    ap.add_argument("--no-window", action="store_true", help="terminal only, no checklist window")
+    args = ap.parse_args()
+
+    checklist = load_checklist(args.checklist)
+    if args.out is None:          # double-clicked .exe: start panel with options and pre-start checks
+        from overlay import start_screen
+        choice = start_screen(checklist)
+        if not choice:
+            return
+        args.out = Path(choice["out"])
+        args.track = Path(choice["track"]) if choice["track"] else None
+        args.voice, args.experiments, args.dynamic = choice["voice"], choice["experiments"], choice["dynamic"]
+
+    import irsdk  # pip install pyirsdk (Windows: reads iRacing's shared memory)
+
+    session = Session(args.out, load_track(args.track) if args.track else None, checklist)
+    session.state["items"] = [{"id": i["id"], "label": i["label"], "value": "", "done": False if i["type"] == "auto" else None,
+                               "manual": i["type"] == "manual"} for i in session.cl["items"]]
+    ir = irsdk.IRSDK()
+
+    def logger():
+        try:
+            run(ir, session, args.dynamic, args.experiments)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            ir.shutdown()
+
+    if args.no_window:
+        try:
+            logger()
+        finally:
+            print("Stopped. Unfinished lap discarded.")
+        return
+    import threading
+    from overlay import Overlay
+    threading.Thread(target=logger, daemon=True).start()   # records in the background
+    Overlay(session, f"Data checklist: {args.out.name}", voice=args.voice).run()  # closing the window stops everything
+    print("Stopped. Unfinished lap discarded.")
+
+
+if __name__ == "__main__":
+    main()

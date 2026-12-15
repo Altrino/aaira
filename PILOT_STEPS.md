@@ -1,0 +1,112 @@
+# Labeling pilot: tonight's steps
+
+Goal: label 30 corner runs with rubric v1.1, to see whether the labels are decidable before building more. Tonight's data is dev data only; the test set comes from a later, fresh session.
+
+Pass/fail (proposed, confirm before labeling):
+1. At least 24 of 30 rows get a real cause (not insufficient_evidence).
+2. Blind relabel of all 30 matches cause_1 on at least 24.
+3. At most 6 of 30 rows need video.
+
+## 0. One-time setup (5 min)
+
+Double-click `setup.bat`. It makes a private Python environment (`.venv`) and installs each package. No activation needed; safe to run again. Works on Python 3.15.
+
+`libibt` (a faster .ibt reader) is optional. If your Python has no ready-made version, setup skips it and the kit reads .ibt files with pyirsdk instead.
+
+In all commands below, `python` means `.venv\Scripts\python` (run from this folder in PowerShell).
+
+## 1. Drive with the data logger
+
+Double-click `start_logger.bat` (or run `.venv\Scripts\python daq_logger.py`). Three screens (pictures: `screen_1_start.png`, `screen_2_checklist.png`, `screen_3_finish.png`):
+1. **Before you drive:** the lap folder is pre-filled (rename it, e.g. `laps\spa_1`, if you like). Tick every check, then Start. iRacing keeps its replays and .ibt files in its own folders. Leave experiments and smaller files off.
+2. **While driving:** the window stays on top. Follow its "Next" line. The first 3 laps are warm-up and don't count. After them, a smoke test checks that the files are saved.
+3. **Finish session:** shows your 3 biggest time losses, finds the .ibt and adds its GPS to your laps, waits for the replay (Replay > Save in iRacing; it ticks itself), and asks for a short note per section.
+
+The logger turns iRacing's disk telemetry on by itself, so no Alt+L.
+
+Then the same at Daytona, same car, new folder (`laps\daytona_1`).
+
+Details: targets and steps live in `checklist.json` (edit freely). To make an .exe: `.venv\Scripts\python -m pip install pyinstaller`, then `.venv\Scripts\pyinstaller --onefile daq_logger.py`, and put `checklist.json` next to it.
+
+## 2. No logger? Convert files after driving
+
+Skip this step if you used the logger.
+
+From the iRacing .ibt file (in Documents\iRacing\telemetry):
+```
+python normalize_laps.py ibt "path\to\session.ibt" laps\session1
+```
+From Garage 61 CSV exports instead: fill in `g61_map_TEMPLATE.json` with the export's column names (save as `g61_map.json`), put one CSV per lap in a folder, then:
+```
+python normalize_laps.py csv exports\session1 laps\session1 --map g61_map.json
+```
+Out-laps, in-laps and pit laps are dropped automatically.
+Kept per sample: time, distance, speed, brake, throttle, steering, gear, RPM, g-forces, rotation, GPS.
+Kept once per lap (`lap_context.json`): fuel, tire wear and temps, track and air temp.
+If the file has no GPS, line columns stay blank.
+
+## 3. Track file (optional, skip tonight)
+
+Not needed: sections come from iRacing's own sectors, and corners are found automatically from your fastest lap. Later, for finer complexes, `python show_track.py laps\spa_1` suggests corners to hand-edit into `tracks\<track>.json`.
+
+## 4. Build the sheets
+
+```
+python prep_pilot.py laps\spa_1 --reference best_lap --out pilot
+```
+- Prints the noise report: each complex's lap-to-lap spread and its gate (2x spread, at least 0.02 s). A run counts as a real loss only if it's slower than your median lap by more than the gate.
+- Warm-up and experiment laps are left out automatically. Laps with an off-track stay as items but are never used as a reference or for noise.
+- Writes `pilot\pilot_30_best_lap.xlsx` (label this one) and `pilot\all_items_best_lap.xlsx` (everything).
+- `--reference stitched` compares each complex to your fastest run of it from any lap. `--reference external --ref-lap <lap csv>` compares to someone else's lap (keep that lap outside your laps folder).
+- Start with best_lap tonight. Same rubric for all three later.
+
+## 5. Label (about 1 min per item, 30-45 min)
+
+Open `pilot_30_best_lap.xlsx`. For each row fill the yellow columns:
+- `cause_1` (dropdown): the first input that differs from the reference before the time loss grows. Follow the decision procedure in the project doc.
+- `direction` (dropdown): early, late, more, less.
+- `cause_2` (optional): a second contributing cause.
+- `confidence`: sure or unsure.
+- `needed_video` (dropdown): yes if you couldn't decide from the plot alone.
+- `evidence`: the column(s) you based it on, e.g. `d_brake_on_m -11`.
+
+Rules:
+- Start with the `plot` link: your traces vs the reference, corner shaded.
+- Stuck? Watch the replay: with iRacing open on that replay, run `python replay_jump.py` plus the `replay` cell (e.g. `python replay_jump.py 0 343.9`). Then set `needed_video` to yes, since the model can't see video.
+- An input "differs clearly" only if its `d_` value is bigger than the `spread` tab shows for that corner.
+- `gap_grows_at_m`: where the time loss starts building (meters from the corner start). Look for the cause at or before it.
+- Fast corner, no braking, throttle eased? Use `lift`.
+- `offtrack_here`: iRacing reported the car off track in this corner (and on what: grass, gravel...). The off-track is the result; label the input that caused it.
+- `d_*` columns are run minus reference. Positions (`_m`) are meters from the corner's start, so `d_brake_on_m = -11` means you braked 11 m earlier.
+- `d_line_*` columns: meters off the reference line (+ = more to the inside). `ctx_*` columns: fuel and temps for that lap.
+- If you can't tell, use `insufficient_evidence`. Don't guess.
+- Write a note when a row makes you want to change the rubric. Those notes are the point of the pilot.
+
+## 6. Later (not tonight)
+
+- In 3+ days, without looking at your labels: `python make_relabel.py pilot\pilot_30_best_lap.xlsx --out pilot\relabel_30.xlsx` (all 30, reshuffled), label it, then `python agreement.py pilot\pilot_30_best_lap.xlsx pilot\relabel_30.xlsx`. That agreement is the ceiling.
+- Then `python pilot_check.py pilot\pilot_30_best_lap.xlsx pilot\relabel_30.xlsx` prints PASS or FAIL for the three targets, and what to fix.
+- Give an expert the same 30 rows and run `agreement.py` on their file vs. yours.
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| common.py | Standard lap format, 1 m distance grid, and the per-corner input features |
+| normalize_laps.py | .ibt or Garage 61 CSV to standard lap files |
+| daq_logger.py | Records laps live: start checks, checklist window, finish panel |
+| overlay.py | The three screens and Windows voice |
+| checklist.json | Data targets and checklist steps (edit freely) |
+| live_logger.py | Older, simpler live recorder (no advice) |
+| show_track.py | Plot and suggested corner boundaries |
+| prep_pilot.py | References, noise gate, features, labeling sheets |
+| sheet.py | Excel sheet with dropdowns, rubric tab |
+| plot_compare.py | Trace comparison picture per item (like Garage 61) |
+| replay_jump.py | Jumps the iRacing replay to a corner run |
+| ibt_merge.py | Adds GPS from the .ibt to a session's laps (the finish panel runs it) |
+| rescan_session.py | Fixes sessions recorded before Dec 15 (lap times, missed off-tracks) |
+| pilot_check.py | Pilot pass/fail against the three targets |
+| make_relabel.py | Blind relabel subset |
+| agreement.py | Percent agreement, Wilson interval, Cohen's kappa, confusion table |
+
+Checked on your first Daytona session and its .ibt. Older sessions: run `.venv\Scripts\python rescan_session.py laps\<session>` then `.venv\Scripts\python ibt_merge.py laps\<session>`.

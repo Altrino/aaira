@@ -1,0 +1,29 @@
+@echo off
+REM Starts the data logger. Keep this file in the kit folder, next to daq_logger.py.
+cd /d "%~dp0"
+if not exist daq_logger.py (
+  echo This file must sit in the kit folder, next to daq_logger.py.
+  echo Now it is in: %CD%
+  pause
+  exit /b 1
+)
+if not exist .venv\Scripts\python.exe (
+  echo No .venv in %CD%
+  echo Double-click setup.bat in this folder first, then run this again.
+  pause
+  exit /b 1
+)
+.venv\Scripts\python -c "import numpy, pandas, irsdk" >nul 2>&1
+if errorlevel 1 (
+  echo Packages are missing. Run setup.bat again and paste any *** lines to Claude.
+  pause
+  exit /b 1
+)
+.venv\Scripts\python -c "import tkinter" >nul 2>&1
+if errorlevel 1 (
+  echo No tkinter in this Python: running in the terminal only. Laps go to laps\session_latest.
+  .venv\Scripts\python daq_logger.py --no-window --out laps\session_latest %*
+) else (
+  .venv\Scripts\python daq_logger.py %*
+)
+if errorlevel 1 pause

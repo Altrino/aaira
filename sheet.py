@@ -1,0 +1,124 @@
+"""The labeling sheet: an Excel file with dropdowns so labels stay inside the rubric."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.datavalidation import DataValidation
+
+RUBRIC_VERSION = "v1.1"
+
+# label -> input signature (same wording as the rubric in the project doc)
+LABELS = {
+    "brake_point": "Brake onset meters earlier or later",
+    "brake_pressure": "Peak brake lower, or reached over more meters",
+    "brake_release": "Trail release ends earlier/later or tapers differently before the apex",
+    "rotation": "More steering for the same yaw (understeer), or corrections and yaw spikes (oversteer)",
+    "line": "Car placed differently on track (entry, apex or exit), from GPS: d_line_* columns",
+    "apex_position": "Minimum-speed point meters earlier or later",
+    "coasting": "More meters with both pedals off between brake release and throttle",
+    "throttle_pickup": "First throttle meters later",
+    "throttle_commit": "Slower ramp to full, partial throttle, or a lift after pickup",
+    "lift": "Fast corner, no braking: throttle eased more or for longer (d_min_throttle, d_lift_m)",
+    "gear": "Different gear at minimum speed, or a shift at a different point",
+    "complex_setup": "Corner gains or matches, but the complex exit loses more",
+    "no_meaningful_loss": "Complex time vs your median lap is under the gate (over_gate is FALSE)",
+    "insufficient_evidence": "No input differs by more than 2x its normal spread (see the spread tab)",
+}
+DIRECTIONS = ["early", "late", "more", "less", "n/a"]
+CONFIDENCE = ["sure", "unsure"]
+# d_line_* columns: meters, + = closer to the inside than the reference.
+
+# Columns Albert fills in, placed right after the identifying columns.
+LABEL_COLS = ["cause_1", "direction", "cause_2", "confidence", "needed_video", "evidence", "notes"]
+ID_COLS = ["item_id", "lap", "complex", "corner", "reference",
+           "complex_delta_s", "complex_vs_median_s", "gate_s", "over_gate", "corner_delta_s",
+           "gap_grows_at_m", "offtrack_here", "plot", "replay"]
+YES_NO = ["no", "yes"]   # needed_video: "yes" = the call could not be made from the traces alone
+
+
+def write_sheet(items: pd.DataFrame, path: Path, spread: pd.DataFrame | None = None) -> None:
+    items = items.copy()
+    for c in LABEL_COLS:
+        if c not in items:
+            items[c] = ""
+    ids = [c for c in ID_COLS if c in items]
+    rest = [c for c in items.columns if c not in ids + LABEL_COLS]
+    items = items[ids + LABEL_COLS + rest]
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "label"
+    ws.append(list(items.columns))
+    for row in items.itertuples(index=False):
+        ws.append([None if (isinstance(v, float) and v != v) else v for v in row])
+
+    # Header styling; label columns highlighted so they stand out.
+    fill = PatternFill("solid", fgColor="FFF2CC")
+    for j, name in enumerate(items.columns, start=1):
+        cell = ws.cell(row=1, column=j)
+        cell.font = Font(bold=True)
+        if name in LABEL_COLS:
+            cell.fill = fill
+        if name == "plot":
+            for i in range(2, len(items) + 2):     # clickable link to the comparison image
+                c = ws.cell(row=i, column=j)
+                if c.value:
+                    c.hyperlink, c.style = str(c.value), "Hyperlink"
+        ws.column_dimensions[get_column_letter(j)].width = max(10, min(24, len(name) + 2))
+    ws.freeze_panes = ws.cell(row=2, column=ID_COLS.index("corner") + 2)
+
+    # Lists live on a second sheet; dropdowns point at them.
+    ref = wb.create_sheet("rubric")
+    ref.append(["label", "input signature", "", "direction", "confidence", "needed_video"])
+    for i, (k, v) in enumerate(LABELS.items(), start=2):
+        ref.cell(row=i, column=1, value=k)
+        ref.cell(row=i, column=2, value=v)
+    for i, d in enumerate(DIRECTIONS, start=2):
+        ref.cell(row=i, column=4, value=d)
+    for i, c in enumerate(CONFIDENCE, start=2):
+        ref.cell(row=i, column=5, value=c)
+    for i, c in enumerate(YES_NO, start=2):
+        ref.cell(row=i, column=6, value=c)
+    ref.column_dimensions["A"].width = 22
+    ref.column_dimensions["B"].width = 90
+    ref.append([])
+    ref.append([f"Rubric {RUBRIC_VERSION}. d_* columns are run minus reference. Positions (_m) are meters from the corner start."])
+
+    last = len(items) + 1
+    n_lab, n_dir, n_conf = len(LABELS) + 1, len(DIRECTIONS) + 1, len(CONFIDENCE) + 1
+    lists = {
+        "cause_1": f"=rubric!$A$2:$A${n_lab}",
+        "cause_2": f"=rubric!$A$2:$A${n_lab}",
+        "direction": f"=rubric!$D$2:$D${n_dir}",
+        "confidence": f"=rubric!$E$2:$E${n_conf}",
+        "needed_video": f"=rubric!$F$2:$F${len(YES_NO) + 1}",
+    }
+    cols = list(items.columns)
+    for name, formula in lists.items():
+        dv = DataValidation(type="list", formula1=formula, allow_blank=(name != "cause_1"))
+        dv.error = "Pick a value from the list (see the rubric sheet)."
+        ws.add_data_validation(dv)
+        letter = get_column_letter(cols.index(name) + 1)
+        dv.add(f"{letter}2:{letter}{last}")
+    if spread is not None and len(spread):
+        sp = wb.create_sheet("spread")
+        sp.append(["Normal variation of each input on your clean laps (2x spread). "
+                   "An input 'differs clearly' only if its d_ value is bigger than this."])
+        sp.append(list(spread.columns))
+        for r in spread.itertuples(index=False):
+            sp.append([None if (isinstance(v, float) and v != v) else v for v in r])
+        for j, name in enumerate(spread.columns, start=1):
+            sp.cell(row=2, column=j).font = Font(bold=True)
+            sp.column_dimensions[get_column_letter(j)].width = max(10, len(name) + 2)
+    wb.save(path)
+
+
+def read_sheet(path: Path) -> pd.DataFrame:
+    if Path(path).suffix == ".csv":
+        return pd.read_csv(path)
+    return pd.read_excel(path, sheet_name="label")

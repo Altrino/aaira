@@ -1,0 +1,275 @@
+"""The logger's screens: start panel, always-on-top checklist, and finish panel.
+
+1. Start panel: options, plus the pre-start checks from checklist.json. Recording can't
+   start until every check is ticked.
+2. Checklist window: stays on top of iRacing (borderless or windowed mode), shows progress
+   and one "Next" step. Optional Windows voice reads the step when it changes, which only
+   happens as a lap ends, so never mid-corner.
+3. Finish panel: opens on "Finish session" or when the window is closed. Shows the top 3
+   time losses, checks the iRacing files, and asks for a short note per section.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+import tkinter as tk
+from pathlib import Path
+
+BG, FG, DIM, OK, TODO, ACCENT = "#151515", "#eeeeee", "#9a9a9a", "#4cc26b", "#e0a33a", "#5aa0ff"
+FONT = ("Segoe UI", 11)
+SMALL = ("Segoe UI", 9)
+CHECK = dict(fg=FG, bg=BG, selectcolor=BG, activebackground=BG, activeforeground=FG, font=FONT,
+             anchor="w", justify="left", highlightthickness=0, bd=0, wraplength=0)
+
+
+def _label(parent, text, color=FG, bold=False, font=FONT, wrap=0):
+    f = (font[0], font[1], "bold") if bold else font
+    lbl = tk.Label(parent, text=text, fg=color, bg=BG, font=f, anchor="w", justify="left", wraplength=wrap)
+    lbl.pack(fill="x", anchor="w")
+    return lbl
+
+
+# ---------------------------------------------------------------- voice
+
+def speak(text: str) -> None:
+    """Say text with Windows' built-in voice, without blocking. Does nothing off Windows."""
+    import subprocess
+    if sys.platform != "win32" or not text:
+        return
+    safe = text.replace("'", "''")
+    cmd = ("Add-Type -AssemblyName System.Speech; "
+           f"(New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('{safe}')")
+    subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", cmd],
+                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+# ---------------------------------------------------------------- 1. start panel
+
+def start_screen(checklist: dict, defaults: dict | None = None) -> dict | None:
+    """Options and pre-start checks. Returns the choices, or None if closed."""
+    from tkinter import filedialog
+    defaults = defaults or {}
+    root = tk.Tk()
+    root.title("Data logger: before you drive")
+    root.configure(bg=BG, padx=14, pady=12)
+    root.attributes("-topmost", True)
+    out = tk.StringVar(value=defaults.get("out") or str(Path.cwd() / "laps" / time.strftime("session_%Y-%m-%d_%H%M")))
+    track = tk.StringVar(value=defaults.get("track", ""))
+    flags = {k: tk.IntVar(value=0) for k in ["voice", "experiments", "dynamic"]}
+    result: dict = {}
+
+    def row(label, var, pick=None, width=34):
+        f = tk.Frame(root, bg=BG)
+        f.pack(fill="x", pady=2)
+        tk.Label(f, text=label, fg=FG, bg=BG, font=FONT, width=15, anchor="w").pack(side="left")
+        tk.Entry(f, textvariable=var, width=width).pack(side="left", padx=4)
+        if pick:
+            tk.Button(f, text="…", command=pick).pack(side="left")
+
+    _label(root, "Session", ACCENT, bold=True)
+    row("Save laps to", out, lambda: out.set(filedialog.askdirectory() or out.get()))
+    _label(root, "Where this program saves your lap files (not the iRacing replay). Pre-filled; change it only if you want.", DIM, font=SMALL)
+
+    _label(root, "\nBefore you drive (all required)", ACCENT, bold=True)
+    checks = [tk.IntVar(value=0) for _ in checklist.get("prestart", [])]
+    for text, var in zip(checklist.get("prestart", []), checks):
+        tk.Checkbutton(root, text=text, variable=var, command=lambda: update(), **CHECK).pack(fill="x")
+
+    _label(root, "\nOptions", ACCENT, bold=True)
+    for key, text in [("voice", "Speak the next step out loud (only as a lap ends)"),
+                      ("experiments", "Experiments: a deliberate change every few laps (dev data only; off tonight)"),
+                      ("dynamic", "Smaller files: straights at 10 Hz (not recommended)")]:
+        tk.Checkbutton(root, text=text, variable=flags[key], **CHECK).pack(fill="x")
+
+    status = _label(root, "", TODO, font=SMALL)
+    start = tk.Button(root, text="Start recording", font=(FONT[0], 11, "bold"), state="disabled")
+    start.pack(pady=(10, 0))
+
+    def update():
+        left = sum(1 for v in checks if not v.get())
+        start.config(state="normal" if left == 0 else "disabled")
+        status.config(text=f"{left} check(s) left before you can start." if left else "")
+
+    def go():
+        if not out.get().strip():
+            out.set(str(Path.cwd() / "laps" / "session1"))
+        result.update(out=out.get().strip(), track=track.get().strip(),
+                      **{k: bool(v.get()) for k, v in flags.items()})
+        root.destroy()
+
+    start.config(command=go)
+    update()
+    root.mainloop()
+    return result or None
+
+
+# ---------------------------------------------------------------- 2. checklist window
+
+class Overlay:
+    def __init__(self, session, title: str, voice: bool = False):
+        self.session, self.voice = session, voice
+        self._spoken, self._last = "", None
+        self.opened = time.time()
+        self.root = tk.Tk()
+        self.root.title(title)
+        self.root.attributes("-topmost", True)
+        self.root.configure(bg=BG)
+        self.root.geometry("+20+20")   # width follows the content: no wrapped lines
+        self.root.protocol("WM_DELETE_WINDOW", self.finish)   # closing = finishing, never silent
+        tk.Button(self.root, text="Finish session", command=self.finish).pack(side="bottom", pady=6)
+        self.frame = tk.Frame(self.root, bg=BG, padx=10, pady=8)
+        self.frame.pack(fill="both", expand=True)
+        self.root.after(200, self.refresh)
+
+    def refresh(self):
+        state = self.session.state
+        key = json.dumps(state, sort_keys=True, default=str)
+        if key != self._last:              # redraw only when something changed
+            self._last = key
+            for w in self.frame.winfo_children():
+                w.destroy()
+            _label(self.frame, state.get("lap", ""), DIM)
+            for it in state.get("items", []):
+                if it["manual"]:
+                    continue
+                mark, color = ("✓", OK) if it["done"] else ("○", TODO)
+                _label(self.frame, f"{mark} {it['label']}: {it['value']}", color)
+            if state.get("next"):
+                _label(self.frame, "Next: " + state["next"], ACCENT, bold=True)
+            if state.get("experiment"):
+                _label(self.frame, "Experiment: " + state["experiment"], TODO, bold=True)
+            say = state.get("experiment") or state.get("next", "")
+            if self.voice and say and say != self._spoken:   # state changes only at lap end
+                self._spoken = say
+                speak(say)
+        self.root.after(500, self.refresh)
+
+    def finish(self):
+        self.root.withdraw()
+        FinishPanel(self.root, self.session, self.opened)
+
+    def run(self):
+        self.root.mainloop()
+
+
+# ---------------------------------------------------------------- 3. finish panel
+
+def _recent_files(folder: Path, pattern: str, since: float) -> list[Path]:
+    if not folder.exists():
+        return []
+    return sorted((p for p in folder.glob(pattern) if p.stat().st_mtime >= since - 60), key=lambda p: p.stat().st_mtime)
+
+
+class FinishPanel:
+    def __init__(self, root, session, since: float):
+        self.root, self.session = root, session
+        win = self.win = tk.Toplevel(root)
+        win.title("Finish session")
+        win.configure(bg=BG, padx=14, pady=12)
+        win.attributes("-topmost", True)
+        win.protocol("WM_DELETE_WINDOW", self.leave)
+
+        _label(win, "Biggest time left vs your own best (typical lap minus best, per section)", ACCENT, bold=True)
+        self.top = session.summary()
+        if not self.top:
+            _label(win, "Not enough normal laps for a summary.", DIM)
+        for i, r in enumerate(self.top, 1):
+            _label(win, f"{i}. {r['section']}: {r['loss_s']:.2f} s. {r['why']}")
+
+        _label(win, "\nFiles (found automatically)", ACCENT, bold=True)
+        self.since = since
+        self.files = {"ibt": None, "replay": None, "gps": None}
+        self.ibt_lbl = _label(win, "", TODO)
+        self.gps_lbl = _label(win, "", DIM, font=SMALL)
+        self.rpy_lbl = _label(win, "", TODO)
+        self._close_ibt()
+        self.root.after(1500, self.find_ibt)   # give iRacing a moment to finish writing the file
+
+        _label(win, "\nYour notes (2 minutes): what you felt or tried. Write '-' if nothing.", ACCENT, bold=True)
+        length = float(next(iter(session.laps.values()))["dist"].iloc[-1]) if session.laps else 0.0
+        names = [s[0] for s in session.sections(length)] if length else []
+        self.notes = {}
+        for name in names + ["Overall"]:
+            f = tk.Frame(win, bg=BG)
+            f.pack(fill="x", pady=1)
+            tk.Label(f, text=name, fg=FG, bg=BG, font=SMALL, width=14, anchor="w").pack(side="left")
+            var = tk.StringVar()
+            var.trace_add("write", lambda *_: self.update())
+            tk.Entry(f, textvariable=var, width=50).pack(side="left")
+            self.notes[name] = var
+
+        self.after_checks = []
+        if session.cl.get("after"):
+            _label(win, "\nBefore you leave", ACCENT, bold=True)
+            for text in session.cl["after"]:
+                v = tk.IntVar(value=0)
+                tk.Checkbutton(win, text=text, variable=v, command=self.update, **CHECK).pack(fill="x")
+                self.after_checks.append((text, v))
+
+        self.status = _label(win, "", TODO, font=SMALL)
+        self.save = tk.Button(win, text="Save and close", font=(FONT[0], 11, "bold"), command=self.done)
+        self.save.pack(pady=(8, 0))
+        self.update()
+        self.find_replay()
+
+    def _close_ibt(self):
+        """Stop disk telemetry so iRacing finishes the .ibt file."""
+        ir = getattr(self.session, "ir", None)
+        if ir is not None:
+            try:
+                ir.telem_command(0)
+            except Exception:
+                pass
+
+    def find_ibt(self):
+        ir = Path.home() / "Documents" / "iRacing"
+        ibt = _recent_files(ir / "telemetry", "*.ibt", self.since)
+        if not ibt:
+            self.ibt_lbl.config(text="○ No new .ibt in Documents\\iRacing\\telemetry. Laps are saved; only GPS (line) is missing.", fg=TODO)
+            return
+        self.files["ibt"] = ibt[-1].name
+        self.ibt_lbl.config(text="✓ Telemetry file: " + ibt[-1].name, fg=OK)
+        try:
+            from ibt_merge import merge
+            msg = merge(self.session.out, ibt[-1])
+        except Exception as e:
+            msg = f"GPS not added ({e}). Run ibt_merge.py later."
+        self.files["gps"] = msg
+        self.gps_lbl.config(text="   " + msg)
+
+    def find_replay(self):
+        """Checks every few seconds, so saving the replay after this opens still counts."""
+        ir = Path.home() / "Documents" / "iRacing"
+        rpy = _recent_files(ir / "replay", "*.rpy", self.since)
+        if rpy:
+            self.files["replay"] = rpy[-1].name
+            self.rpy_lbl.config(text="✓ Replay: " + rpy[-1].name, fg=OK)
+            for text, v in self.after_checks:
+                if "replay" in text.lower():
+                    v.set(1)
+            self.update()
+        else:
+            self.rpy_lbl.config(text="○ No new replay yet. In iRacing: Replay > Save. This line updates by itself.", fg=TODO)
+            self.root.after(3000, self.find_replay)
+
+    def update(self):
+        empty = [k for k, v in self.notes.items() if not v.get().strip()]
+        unticked = [t for t, v in self.after_checks if not v.get()]
+        ok = not empty and not unticked
+        self.save.config(state="normal" if ok else "disabled")
+        self.status.config(text="" if ok else f"{len(empty)} note(s) and {len(unticked)} check(s) left.")
+
+    def done(self):
+        self.session.save_notes({"notes": {k: v.get().strip() for k, v in self.notes.items()},
+                                 "top_losses": self.top, "files": self.files,
+                                 "after": {t: bool(v.get()) for t, v in self.after_checks}})
+        self.root.destroy()
+
+    def leave(self):
+        from tkinter import messagebox
+        if messagebox.askyesno("Leave without notes?", "Notes help labeling later. Leave without saving them?",
+                               parent=self.win):
+            self.session.save_notes({"notes": {}, "skipped": True, "top_losses": self.top, "files": self.files})
+            self.root.destroy()

@@ -1,0 +1,16 @@
+{
+  "_note": "Fill in after looking at one Garage 61 CSV export: put the export's column name in each \"col\" and a scale that converts to the standard unit (see common.py). Delete the \"t\" entry if there is no time column.",
+  "t":        {"col": "REPLACE_time_column",      "scale": 1},
+  "dist":     {"col": "REPLACE_lap_distance_m",   "scale": 1},
+  "speed":    {"col": "REPLACE_speed",            "scale": 3.6},
+  "brake":    {"col": "REPLACE_brake_0_to_1",     "scale": 1},
+  "throttle": {"col": "REPLACE_throttle_0_to_1",  "scale": 1},
+  "gear":     {"col": "REPLACE_gear",             "scale": 1},
+  "steer":    {"col": "REPLACE_steering_rad",     "scale": 57.29578},
+  "lat_g":    {"col": "REPLACE_lateral_accel",    "scale": 0.10197},
+  "long_g":   {"col": "REPLACE_longitudinal_accel","scale": 0.10197},
+  "yaw_rate": {"col": "REPLACE_yaw_rate_rad_s",   "scale": 57.29578},
+  "rpm":      {"col": "REPLACE_rpm",              "scale": 1},
+  "lat":      {"col": "REPLACE_gps_latitude_deg", "scale": 1},
+  "lon":      {"col": "REPLACE_gps_longitude_deg","scale": 1}
+}
