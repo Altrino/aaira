@@ -98,6 +98,9 @@
   .note { background:#f3f6ff; border-radius:8px; padding:8px 10px; font-size:13px; margin-top:10px; }
   .reveal { background:#fff4d6; border-radius:8px; padding:8px 10px; font-size:13px; margin-top:10px; }
   .hidden { display:none !important; }
+  .rate { display:inline-flex; gap:2px; } .rate button { font-size:10.5px; padding:0 5px; border-radius:8px; line-height:16px; }
+  tr.picked td:first-child { box-shadow:inset 3px 0 0 var(--accent); font-weight:600; }
+  #phases div.picked { outline:2px solid var(--accent); } #phases .tag { font-size:10.5px; color:var(--accent); font-weight:600; }
   #evchips { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:5px; } #evchips:empty { display:none; }
   .ev { display:inline-flex; align-items:center; gap:5px; font-size:12px; border-radius:12px; padding:2px 4px 2px 9px; background:#eef3ff; border:1px solid #c9d6f5; }
   .ev.weak { background:#f6f7f9; border-style:dashed; border-color:#c7ccd6; color:var(--mute); }
@@ -140,10 +143,10 @@
       </div>
     </div>
     <div class="card" id="evid">
-      <div class="mute" style="font-size:12px">Where the time went</div>
+      <div class="mute" style="font-size:12px">Where the time went <span style="font-size:11px">(click to mark as evidence: strong, again for weak)</span></div>
       <div id="phases"></div>
       <div style="display:flex;justify-content:space-between;align-items:baseline">
-        <div class="mute" style="font-size:12px"><span style="background:var(--hi);padding:0 4px">Yellow</span> = more than usual. Click to add as evidence.</div>
+        <div class="mute" style="font-size:12px"><span style="background:var(--hi);padding:0 4px">Yellow</span> = more than usual. Mark what supports your cause: strong or weak.</div>
         <a id="allToggle" onclick="toggleAll()" style="font-size:12px">show all</a>
       </div>
       <table id="feat"></table>
@@ -183,8 +186,7 @@
       <h4>Second cause (optional)</h4>
       <select id="cause2"></select>
       <h4>Evidence</h4>
-      <div id="evchips"></div>
-      <input type="text" id="evidence" placeholder="Click rows in the table, or type more">
+      <input type="text" id="evidence" placeholder="Rate rows in the evidence table, or type here">
       <h4>Note (anything that makes you want to change the rubric)</h4>
       <textarea id="notes"></textarea>
       <div style="display:flex;gap:8px;margin-top:12px">
@@ -448,45 +450,49 @@ function fmt(v, unit) {
   const dp = ["m", "km/h", "%"].includes(unit) ? 0 : unit === "" || unit === "g" ? 2 : 1;
   return v.toFixed(dp);
 }
-// Each picked row becomes a chip: click strong/weak to say how much it supports your cause.
-// Saved as evidence_items so the LLM's evidence (and its confidence) can be scored against yours.
-function addEvidence(item) {
-  if (S.form.ev.some(e => e.says === item.says)) return;
-  S.form.ev.push({...item, strength:"strong"}); drawEvidence();
+// Rate evidence right in the table: each row (and each "where the time went" box) can be
+// marked strong or weak. Saved as evidence_items so the LLM's own evidence and confidence
+// can be scored against yours later.
+function evOf(key) { return S.form.ev.find(e => e.key === key); }
+function rateEvidence(item, strength) {          // same strength again = unmark
+  const cur = evOf(item.key);
+  S.form.ev = S.form.ev.filter(e => e.key !== item.key);
+  if (!cur || cur.strength !== strength) S.form.ev.push({...item, strength});
+  drawFeatures();
 }
-function drawEvidence() {
-  const box = document.getElementById("evchips");
-  box.innerHTML = S.form.ev.map((e, j) => `<span class="ev ${e.strength}" title="${esc(e.key || "")}">${esc(e.says)}
-      <button data-j="${j}" class="st" title="Click to switch strong / weak">${e.strength}</button><button data-j="${j}" class="x" title="Remove">×</button></span>`).join("");
-  box.querySelectorAll("button.st").forEach(b => b.onclick = () => {
-    const e = S.form.ev[+b.dataset.j]; e.strength = e.strength === "strong" ? "weak" : "strong"; drawEvidence(); });
-  box.querySelectorAll("button.x").forEach(b => b.onclick = () => { S.form.ev.splice(+b.dataset.j, 1); drawEvidence(); });
-}
+function drawEvidence() { if (S.data) drawFeatures(); }
+const rateBtns = key => { const e = evOf(key);
+  return `<span class="rate"><button data-s="weak" class="${e && e.strength === "weak" ? "on" : ""}">weak</button><button data-s="strong" class="${e && e.strength === "strong" ? "on" : ""}">strong</button></span>`; };
 function drawFeatures() {
   // where the time went: entry / exit / full throttle, biggest loss in red
   const ph = S.data.phases || [], worst = Math.max(...ph.map(p => p.s), 0);
   const pe = document.getElementById("phases");
-  pe.innerHTML = ph.map((p, j) => `<div data-j="${j}" class="${p.s === worst && worst > 0.02 ? "big" : ""}"
-      title="${p.from_m} to ${p.to_m} m from the corner start">${pretty(p.name)}<b>${p.s > 0 ? "+" : ""}${p.s.toFixed(2)} s</b></div>`).join("");
-  pe.querySelectorAll("div").forEach(el => el.onclick = () => {
-    const p = ph[+el.dataset.j];
-    addEvidence({key:"phase_" + p.name.replace(/ /g, "_"), diff:p.s, from_m:p.from_m, to_m:p.to_m,
+  const phItem = p => ({key:"phase_" + p.name.replace(/ /g, "_"), diff:p.s, from_m:p.from_m, to_m:p.to_m,
       says:`${p.s >= 0 ? "lost" : "gained"} ${Math.abs(p.s).toFixed(2)} s ${p.name === "full throttle" ? "after full throttle" : "on " + p.name}`});
+  pe.innerHTML = ph.map((p, j) => { const e = evOf(phItem(p).key);
+    return `<div data-j="${j}" class="${p.s === worst && worst > 0.02 ? "big" : ""} ${e ? "picked" : ""}"
+      title="${p.from_m} to ${p.to_m} m from the corner start. Click: strong, again: weak, again: off">${pretty(p.name)}<b>${p.s > 0 ? "+" : ""}${p.s.toFixed(2)} s</b>
+      <span class="tag">${e ? e.strength : ""}</span></div>`; }).join("");
+  pe.querySelectorAll("div[data-j]").forEach(el => el.onclick = () => {
+    const it = phItem(ph[+el.dataset.j]), e = evOf(it.key);
+    if (!e) rateEvidence(it, "strong"); else if (e.strength === "strong") rateEvidence(it, "weak"); else rateEvidence(it, "weak");
   });
   // inputs: the ones that differ more than usual, topped up with the next biggest
   let rows = S.data.features.slice().sort((a, b) => (b.clear - a.clear) || (b.score - a.score));
   const nClear = rows.filter(r => r.clear).length;
-  if (!S.showAll) rows = rows.slice(0, Math.max(nClear, 6));
+  if (!S.showAll) rows = rows.filter((r, n) => n < Math.max(nClear, 6) || evOf(r.key));   // rated rows always show
   document.getElementById("allToggle").textContent = S.showAll ? "show fewer" : `show all ${S.data.features.length}`;
   const t = document.getElementById("feat");
-  t.innerHTML = `<tr><th>What differs</th><th class="n">You</th><th class="n">Ref</th><th class="n" title="Normal lap-to-lap spread here">Normal ±</th></tr>` +
-    rows.map(r => `<tr class="f ${r.clear ? "clear" : "dim"}" data-says="${esc(r.says)}" title="${esc(r.label)}">
+  t.innerHTML = `<tr><th>What differs</th><th class="n">You</th><th class="n">Ref</th><th class="n" title="Normal lap-to-lap spread here">Normal ±</th><th class="n">Evidence?</th></tr>` +
+    rows.map(r => `<tr class="f ${r.clear ? "clear" : "dim"} ${evOf(r.key) ? "picked" : ""}" data-k="${r.key}" title="${esc(r.label)}">
       <td>${esc(r.says)}</td><td class="n">${fmt(r.run, r.unit)}</td><td class="n">${fmt(r.ref, r.unit)}</td>
-      <td class="n mute">${r.normal == null ? "" : fmt(r.normal, r.unit)}</td></tr>`).join("") +
-    (!nClear && !S.showAll ? `<tr><td colspan="4" class="mute">Nothing differs more than usual here.</td></tr>` : "");
-  t.querySelectorAll("tr.f").forEach(tr => tr.onclick = () => {
-    const r = S.data.features.find(f => f.says === tr.dataset.says);
-    addEvidence({key:r.key, says:r.says, diff:r.diff, run:r.run, ref:r.ref, normal:r.normal, beyond_normal:r.clear});
+      <td class="n mute">${r.normal == null ? "" : fmt(r.normal, r.unit)}</td><td class="n">${rateBtns(r.key)}</td></tr>`).join("") +
+    (!nClear && !S.showAll ? `<tr><td colspan="5" class="mute">Nothing differs more than usual here.</td></tr>` : "");
+  const item = r => ({key:r.key, says:r.says, diff:r.diff, run:r.run, ref:r.ref, normal:r.normal, beyond_normal:r.clear});
+  t.querySelectorAll("tr.f").forEach(tr => {
+    const r = S.data.features.find(f => f.key === tr.dataset.k);
+    tr.querySelectorAll(".rate button").forEach(b => b.onclick = ev => { ev.stopPropagation(); rateEvidence(item(r), b.dataset.s); });
+    tr.onclick = () => rateEvidence(item(r), evOf(r.key) ? evOf(r.key).strength : "strong");   // row click: strong / off
   });
 }
 
