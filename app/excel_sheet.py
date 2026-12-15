@@ -45,7 +45,11 @@ DIRECTIONS_BY_CAUSE = {
 
 # Columns Albert fills in, placed right after the identifying columns.
 LABEL_COLS = ["cause_1", "direction", "cause_2", "needed_video", "evidence", "notes", "invalid_reason",
-              "evidence_items", "labeled_on"]   # evidence_items: JSON of the evidence rows you picked (to compare with the LLM later)
+              "evidence_items", "golden", "golden_ideas", "golden_why",
+              "labeled_on"]   # evidence_items: JSON of the evidence rows you picked (to compare with the LLM later)
+# golden: "yes" = a high-quality example for the prompt; golden_ideas: the Driving Ethos ideas it shows
+# (ids from golden_targets.json, comma-separated); golden_why: one line on why. Golden items go into the
+# prompt as examples, so they must never be in the test set (golden_examples.py).
 # labeled_on: "home" (label.bat) or "remote" (the private remote page), to check later that both give the same quality
 # invalid_reason: the item can't be labeled (bad data, wrong corner split...). Such rows keep
 # cause_1 empty, so agreement and pass/fail leave them out; the reasons show what to fix.

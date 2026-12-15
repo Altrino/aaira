@@ -183,6 +183,12 @@
         <button id="video" onclick="toggle('video')">Needed video<kbd>V</kbd></button>
         <button id="replayBtn" onclick="replay()">Watch replay<kbd>P</kbd></button>
         <button id="invalidBtn" onclick="toggleInvalid()">Invalid item<kbd>I</kbd></button>
+        <button id="goldenBtn" onclick="toggle('golden')" title="A high-quality example for the prompt: it shows an idea from the Driving Ethos clearly">Golden example<kbd>O</kbd></button>
+      </div>
+      <div id="goldenBox" class="hidden" style="margin-top:10px;padding:10px;border:1px solid #f0d58a;border-radius:8px;background:#fffbea">
+        <div style="font-size:13px;margin-bottom:6px"><b>Golden example.</b> Which ideas does it show?</div>
+        <div class="seg" id="gIdeas"></div>
+        <input type="text" id="gWhy" placeholder="Why it's a good example (one line)" style="margin-top:6px">
       </div>
       <div id="invalidBox" class="hidden" style="margin-top:10px;padding:10px;border:1px solid #f3c4bf;border-radius:8px;background:#fff7f6">
         <div style="font-size:13px;margin-bottom:6px"><b>Can't label this item.</b> Why?</div>
@@ -233,6 +239,17 @@ async function goHome() {
   const bySess = {};
   h.sheets.forEach(s => (bySess[s.session || s.sheet] ||= []).push(s));
   home.innerHTML = `<div class="card"><b>Label sheets</b> <span class="mute">· rubric ${h.rubric}. Open a sheet and label one item at a time. Labels save into the sheet as you go.</span></div>`;
+  if (h.golden && h.golden.ideas) {
+    const g = h.golden, groups = {};
+    g.ideas.forEach(t => (groups[t.group] ||= []).push(t));
+    const done = g.ideas.filter(t => t.have >= t.want).length;
+    home.innerHTML += `<div class="card"><b>Examples the prompt needs</b> <span class="mute">· ${g.total} golden, ${done} of ${g.ideas.length} ideas covered.
+      While labeling, mark a clear example as golden (O) and tick the ideas it shows.</span>
+      <div style="columns:2;column-gap:28px;margin-top:8px;font-size:13px">${Object.entries(groups).map(([grp, ts]) =>
+        `<div style="break-inside:avoid;margin-bottom:6px"><div class="mute" style="font-size:12px">${esc(grp)}</div>` +
+        ts.map(t => `<div><span class="chip ${t.have >= t.want ? "good" : ""}" style="min-width:34px;text-align:center">${t.have}/${t.want}</span> ${esc(t.idea)}</div>`).join("") +
+        `</div>`).join("")}</div></div>`;
+  }
   if (!h.sheets.length) home.innerHTML += `<div class="card">No label sheets yet. Build them first: <code>.venv\\Scripts\\python app\\make_label_sheets.py laps\\&lt;session&gt;</code></div>`;
   for (const [sess, sheets] of Object.entries(bySess)) {
     const card = document.createElement("div"); card.className = "card sess";
@@ -323,7 +340,9 @@ function render() {
   const inv = (L.invalid_reason || "").split(": ");
   S.form = {cause_1:L.cause_1, direction:L.direction, cause_2:L.cause_2,
             video:L.needed_video === "yes",
-            invalid:!!L.invalid_reason, invReason:L.invalid_reason ? inv[0] : ""};
+            invalid:!!L.invalid_reason, invReason:L.invalid_reason ? inv[0] : "",
+            golden:L.golden === "yes", gIdeas:(L.golden_ideas || "").split(",").filter(Boolean)};
+  document.getElementById("gWhy").value = L.golden_why || "";
   document.getElementById("invText").value = inv.slice(1).join(": ");
   // evidence: the rows you picked (each strong or weak) plus anything typed
   let EI = null; try { EI = L.evidence_items ? JSON.parse(L.evidence_items) : null; } catch (e) {}
@@ -384,6 +403,17 @@ function drawForm() {
   document.getElementById("causes").style.opacity = S.form.invalid ? .35 : 1;
   document.getElementById("dirs").style.opacity = S.form.invalid ? .35 : 1;
   document.getElementById("video").className = S.form.video ? "on" : "";
+  const firstPass = !(S.data.blind || S.data.round === 3);      // golden is marked on the first pass only
+  document.getElementById("goldenBtn").classList.toggle("hidden", !firstPass);
+  document.getElementById("goldenBtn").className = (S.form.golden ? "on" : "") + (firstPass ? "" : " hidden");
+  document.getElementById("goldenBox").classList.toggle("hidden", !(firstPass && S.form.golden && !S.form.invalid));
+  const gi = document.getElementById("gIdeas"); gi.innerHTML = "";
+  (CFG.golden_targets || []).forEach(t => {
+    const b = document.createElement("button"); b.textContent = t.short || t.idea; b.style.cssText = "font-size:12px;padding:3px 8px"; b.title = `${t.group}: ${t.idea}`;
+    b.className = S.form.gIdeas.includes(t.id) ? "on" : "";
+    b.onclick = () => { const k = S.form.gIdeas.indexOf(t.id); k >= 0 ? S.form.gIdeas.splice(k, 1) : S.form.gIdeas.push(t.id); drawForm(); };
+    gi.append(b);
+  });
 }
 function showSig() {
   const k = S.form && S.form.cause_1;
@@ -418,6 +448,10 @@ async function save() {
                     document.getElementById("evidence").value.trim() ? [document.getElementById("evidence").value.trim()] : []).join(", "),
                   evidence_items:S.form.ev.length ? JSON.stringify({items:S.form.ev, text:document.getElementById("evidence").value.trim()}) : "",
                   notes:document.getElementById("notes").value.trim()};
+  if (S.form.golden) {
+    if (!S.form.gIdeas.length) { setMsg("Tick at least one idea this golden example shows.", "chip warn"); return false; }
+    Object.assign(labels, {golden:"yes", golden_ideas:S.form.gIdeas.join(","), golden_why:document.getElementById("gWhy").value.trim()});
+  }
   try {
     const r = await api("/api/save", {sheet:S.sheet, item_id:S.data.info.item_id, labels});
     if (!r.in_sheet) setMsg("Saved to the backup file. The sheet is open in another program (Excel?); close it and the next save puts it in.", "chip warn");
@@ -908,6 +942,7 @@ document.addEventListener("keydown", e => {
   if (di >= 0 && di < opts.length && (k === "n" || opts[di] !== "n/a")) { S.form.direction = opts[di]; return drawForm(); }
   if (k === "v") return toggle("video");
   if (k === "i") return toggleInvalid();
+  if (k === "o" && !(S.data.blind || S.data.round === 3)) return toggle("golden");
   if (k === "p") return replay();
   if (k === "s") return togglePanel("steer");
   if (k === "g") return togglePanel("gear");
