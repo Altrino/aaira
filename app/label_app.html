@@ -102,6 +102,10 @@
   .usbar { position:relative; display:inline-block; width:44px; height:6px; background:#f1f3f7; border-radius:3px; }
   .usbar i { position:absolute; left:0; top:0; bottom:0; border-radius:3px; }
   .usbar b { position:absolute; left:25%; top:-2px; bottom:-2px; width:1px; background:#6b7280; }
+  #evlist { display:flex; flex-direction:column; gap:3px; margin-bottom:5px; } #evlist:empty { display:none; }
+  #evlist div { display:flex; align-items:center; gap:6px; font-size:12.5px; background:#eef3ff; border-radius:6px; padding:2px 4px 2px 8px; }
+  #evlist div::before { content:"✓"; color:var(--accent); font-weight:700; }
+  #evlist span { flex:1; } #evlist button { border:0; background:transparent; color:var(--mute); padding:0 5px; }
   td.ck { width:18px; padding:3px 0 3px 4px; color:var(--accent); font-weight:700; }
   tr.f td.ck::before { content:"☐"; color:#c7ccd6; font-weight:400; }
   tr.picked td.ck::before { content:"✓"; color:var(--accent); font-weight:700; }
@@ -187,6 +191,7 @@
       <h4>Second cause (optional)</h4>
       <select id="cause2"></select>
       <h4>Evidence</h4>
+      <div id="evlist"></div>
       <input type="text" id="evidence" placeholder="Click rows in the evidence table, or type here">
       <h4>Note (anything that makes you want to change the rubric)</h4>
       <textarea id="notes"></textarea>
@@ -463,6 +468,11 @@ function toggleEvidence(item) {
   drawFeatures();
 }
 function drawEvidence() { if (S.data) drawFeatures(); }
+function drawEvList() {               // what you picked, spelled out in the form's evidence box
+  const box = document.getElementById("evlist");
+  box.innerHTML = S.form.ev.map((e, j) => `<div><span>${esc(e.says)}</span><button data-j="${j}" title="Remove">×</button></div>`).join("");
+  box.querySelectorAll("button").forEach(b => b.onclick = () => { S.form.ev.splice(+b.dataset.j, 1); drawFeatures(); });
+}
 // How unusual a difference is: its size against your normal lap-to-lap change here.
 // Bar fills to 4x; the tick marks 1x (the edge of normal). Hover for the raw numbers.
 function usual(r) {
@@ -474,6 +484,7 @@ function usual(r) {
     <span class="usbar"><i style="width:${w}%;background:${x >= 1 ? "#e0a000" : "#c7ccd6"}"></i><b></b></span><span class="${x < 1 ? "mute" : ""}">${txt}</span></span>`;
 }
 function drawFeatures() {
+  drawEvList();
   // where the time went: entry / exit / full throttle, biggest loss in red
   const ph = S.data.phases || [], worst = Math.max(...ph.map(p => p.s), 0);
   const pe = document.getElementById("phases");
