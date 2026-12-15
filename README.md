@@ -13,6 +13,13 @@ Records your iRacing laps and builds labeling sheets. Your laps and sheets stay 
    A browser window asks you to sign in to GitHub once. This makes the folder `C:\Users\Albert Huang\aaira`.
 3. Double-click `setup.bat` in that folder. It also copies your laps and sheets from the old `AI Driving App` folder, if it finds one. It never overwrites or deletes anything.
 
+## iRacing settings (once)
+
+- Replay recording on (Options > Replay).
+- Borderless or windowed mode, so the checklist window stays visible.
+- For data sessions: Test Drive, fixed weather and time of day, same car across tracks.
+- The first 3 laps are warm-up and don't count.
+
 ## Every day
 
 - **Drive:** double-click `start_logger.bat`.

@@ -1,5 +1,5 @@
 {
-  "_about": "Checklist used by record_laps.py. Edit targets or steps here; no code change needed. 'prestart' must all be ticked before recording. 'auto' items are measured from your laps. 'after' steps are checked in the Finish panel. offtrack_policy: 'incidents' (default: an off with no incident points is legal track use and the lap stays clean; only incident points make it a mistake), 'allow_short' (offs up to offtrack_short_s seconds allowed) or 'strict' (any off is a mistake). experiments: [cause, short instruction]; one per staged lap, in turn, at a named corner. Instructions stay a few words in capitals so they read at a glance.",
+  "_about": "Checklist used by record_laps.py. Edit targets or steps here; no code change needed. 'prestart': optional checks that must be ticked before recording (empty: none; one-time setup is in the README). 'auto' items are measured from your laps. 'after' steps are checked in the Finish panel. offtrack_policy: 'incidents' (default: an off with no incident points is legal track use and the lap stays clean; only incident points make it a mistake), 'allow_short' (offs up to offtrack_short_s seconds allowed) or 'strict' (any off is a mistake). experiments: [cause, short instruction]; one per staged lap, in turn, at a named corner. Instructions stay a few words in capitals so they read at a glance.",
   "targets": {
     "clean_within": 0.015,
     "warmup_laps": 3,
@@ -13,13 +13,7 @@
     "offtrack_short_s": 0.3,
     "experiment_after_clean": 4
   },
-  "prestart": [
-    "Test Drive session, fixed weather and time of day",
-    "Replay recording ON (Options > Replay)",
-    "iRacing in borderless or windowed mode, so this window stays visible",
-    "Same car as the other track",
-    "Plan 10-15 min warm-up. The first laps are not counted"
-  ],
+  "prestart": [],
   "items": [
     {
       "id": "warmup",
