@@ -7,7 +7,8 @@
   :root { --run:#d6453d; --ref:#3b6fd8; --ink:#1d2330; --mute:#6b7280; --line:#e5e7eb; --bg:#f6f7f9;
           --hi:#fff4d6; --ok:#1f9d55; --accent:#2f5bd3; }
   * { box-sizing:border-box; }
-  body { margin:0; font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+  html, body { height:100%; }
+  body { margin:0; display:flex; flex-direction:column; font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
   header { display:flex; align-items:center; gap:16px; padding:10px 18px; background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
   header b { font-size:15px; }
   header .grow { flex:1; }
@@ -34,30 +35,48 @@
   .bar i { display:block; height:100%; background:var(--ok); }
   pre.out { white-space:pre-wrap; background:#f3f4f6; padding:10px; border-radius:8px; font-size:12px; }
   /* item */
-  #item { display:grid; grid-template-columns:minmax(0,1fr) 390px; gap:14px; padding:14px 18px; }
-  #title { font-size:17px; font-weight:600; margin-bottom:6px; }
-  #top { display:grid; grid-template-columns:240px 270px minmax(0,1fr); gap:14px; margin-bottom:14px; }
-  #map { width:100%; height:240px; cursor:grab; } #map path { vector-effect:non-scaling-stroke; }
+  /* one screen: info column | charts | form, nothing scrolls the page */
+  #item { flex:1; min-height:640px; display:grid; grid-template-columns:min(440px, 30vw) minmax(0,1fr) 370px;
+          grid-template-rows:auto minmax(0,1fr); gap:10px; padding:10px 14px; }
+  #item > .card { padding:10px 12px; }
+  #head { grid-column:1 / 3; }
+  #info { display:flex; flex-direction:column; gap:10px; min-height:0; }
+  #maps { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  #maps .card { padding:8px 10px; }
+  #evid { flex:1; min-height:0; overflow:auto; }
+  #title { font-size:16px; font-weight:600; margin-bottom:4px; }
+  #map, #track { width:100%; height:190px; display:block; }
+  #map { cursor:grab; } #map path { vector-effect:non-scaling-stroke; }
+  #phases { display:flex; gap:4px; margin:6px 0 8px; }
+  #phases div { flex:1; border-radius:6px; padding:4px 6px; font-size:12px; cursor:pointer; background:#f1f3f7; line-height:1.25; }
+  #phases div:hover { outline:1px solid #c7ccd6; }
+  #phases div.big { background:#fde8e6; }
+  #phases b { display:block; font-size:13px; }
+  #feat td:first-child { width:55%; }
   table { border-collapse:collapse; width:100%; font-size:13px; }
   th { text-align:left; font-weight:600; color:var(--mute); font-size:12px; padding:3px 6px; border-bottom:1px solid var(--line); }
   td { padding:3px 6px; border-bottom:1px solid #f1f2f4; font-variant-numeric:tabular-nums; }
   td.n { text-align:right; }
   tr.clear td { background:var(--hi); }
+  tr.dim td { color:var(--mute); }
   tr.f { cursor:pointer; }
   tr.f:hover td { background:#eef3ff; }
-  #charts svg { display:block; width:100%; }
-  #legend { display:flex; gap:14px; align-items:center; font-size:12px; margin-bottom:4px; }
+  #charts { display:flex; flex-direction:column; min-height:0; }
+  #charts svg { display:block; width:100%; flex:1; min-height:0; }
+  #form { grid-row:1 / 3; grid-column:3; overflow:auto; }
+  #legend { display:flex; gap:12px; align-items:center; font-size:12px; margin-bottom:4px; white-space:nowrap; }
+  #legend .seg { flex-wrap:nowrap; gap:4px; } #legend button { padding:3px 8px; }
   .sw { display:inline-block; width:18px; height:3px; vertical-align:middle; margin-right:5px; }
   #tip { position:fixed; pointer-events:none; background:#fff; border:1px solid var(--line); border-radius:8px; padding:6px 8px; font-size:12px; box-shadow:0 4px 14px rgba(0,0,0,.08); display:none; z-index:9; }
   /* form */
-  #form h4 { margin:14px 0 6px; font-size:13px; color:var(--mute); font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
+  #form h4 { margin:10px 0 5px; font-size:13px; color:var(--mute); font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
   #form h4:first-child { margin-top:0; }
-  #causes { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
-  #causes button { text-align:left; display:flex; justify-content:space-between; padding:6px 8px; }
-  #sig { min-height:36px; margin-top:6px; font-size:12.5px; color:var(--mute); }
+  #causes { display:grid; grid-template-columns:1fr 1fr; gap:5px; }
+  #causes button { text-align:left; display:flex; justify-content:space-between; padding:4px 8px; }
+  #sig { min-height:34px; margin-top:5px; font-size:12.5px; color:var(--mute); }
   .seg { display:flex; gap:6px; flex-wrap:wrap; }
   select, input[type=text], textarea { font:inherit; width:100%; border:1px solid var(--line); border-radius:7px; padding:6px 8px; background:#fff; }
-  textarea { height:56px; resize:vertical; }
+  textarea { height:44px; resize:vertical; }
   #strip { display:flex; flex-wrap:wrap; gap:3px; margin:10px 0 0; }
   #strip span { width:16px; height:16px; border-radius:3px; background:#e5e7eb; cursor:pointer; }
   #strip span.d { background:var(--ok); }
@@ -81,41 +100,42 @@
 <div id="home"></div>
 
 <div id="item" class="hidden">
-  <div>
-    <div class="card">
-      <div id="title"></div>
-      <div id="chips"></div>
-      <div id="reveal" class="reveal hidden"></div>
-      <div id="msg"></div>
+  <div class="card" id="head">
+    <div id="title"></div>
+    <div id="chips"></div>
+    <div id="reveal" class="reveal hidden"></div>
+    <div id="msg"></div>
+  </div>
+  <div id="info">
+    <div id="maps">
+      <div class="card"><div class="mute" style="font-size:12px" id="trackTitle">Whole track</div><svg id="track"></svg></div>
+      <div class="card"><div class="mute" style="font-size:12px" title="Scroll to zoom, drag to move, double-click to reset">This corner (scroll to zoom)</div><svg id="map"></svg></div>
     </div>
-    <div style="height:14px"></div>
-    <div id="top">
-      <div class="card"><div class="mute" style="font-size:12px" id="trackTitle">Whole track</div><svg id="track" style="width:100%;height:240px"></svg></div>
-      <div class="card"><div class="mute" style="font-size:12px">Track map of this corner (scroll to zoom, drag to move, double-click to reset)</div><svg id="map"></svg></div>
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:baseline">
-          <div class="mute" style="font-size:12px">Inputs vs reference. <span style="background:var(--hi);padding:0 4px">Yellow</span> = differs more than usual. Click a row to add it as evidence.</div>
-          <a id="allToggle" onclick="toggleAll()" style="font-size:12px">show all</a>
-        </div>
-        <table id="feat"></table>
-        <div class="mute" style="font-size:11.5px;margin-top:4px">Positions are meters from the corner start. Line: + = more to the inside.</div>
+    <div class="card" id="evid">
+      <div class="mute" style="font-size:12px">Where the time went</div>
+      <div id="phases"></div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <div class="mute" style="font-size:12px"><span style="background:var(--hi);padding:0 4px">Yellow</span> = more than usual. Click to add as evidence.</div>
+        <a id="allToggle" onclick="toggleAll()" style="font-size:12px">show all</a>
       </div>
-    </div>
-    <div class="card" id="charts">
-      <div id="legend">
-        <span><span class="sw" style="background:var(--run)"></span>This run</span>
-        <span><span class="sw" style="background:var(--ref)"></span><span id="refname">Reference</span></span>
-        <span><span class="sw" style="background:#e9ecf2;height:10px"></span>Corner</span>
-        <span><span class="sw" style="border-top:2px dashed #e08a00;height:0"></span>Loss starts</span>
-        <span class="grow" style="flex:1"></span>
-        <span class="seg"><button id="vCorner" onclick="setView('corner')">Corner</button><button id="vSection" onclick="setView('section')">Section</button></span>
-      </div>
-      <svg id="plot"></svg>
+      <table id="feat"></table>
+      <div class="mute" style="font-size:11.5px;margin-top:4px">Positions are meters from the corner start.</div>
     </div>
   </div>
+  <div class="card" id="charts">
+    <div id="legend">
+      <span><span class="sw" style="background:var(--run)"></span>This run</span>
+      <span><span class="sw" style="background:var(--ref)"></span><span id="refname">Reference</span></span>
+      <span><span class="sw" style="background:#e9ecf2;height:10px"></span>Corner</span>
+      <span><span class="sw" style="border-top:2px dashed #e08a00;height:0"></span>Loss starts</span>
+      <span class="grow" style="flex:1"></span>
+      <span class="seg"><button id="pSteer" onclick="togglePanel('steer')">Steering<kbd>S</kbd></button><button id="pGear" onclick="togglePanel('gear')">Gear<kbd>G</kbd></button></span>
+      <span class="seg"><button id="vCorner" onclick="setView('corner')">Corner</button><button id="vSection" onclick="setView('section')">Section</button></span>
+    </div>
+    <svg id="plot"></svg>
+  </div>
 
-  <div>
-    <div class="card" id="form">
+  <div class="card" id="form">
       <h4>Cause <span style="text-transform:none;font-weight:400">· first input that differs before the loss grows</span></h4>
       <div id="causes"></div>
       <div id="sig"></div>
@@ -145,7 +165,6 @@
       </div>
       <div id="note" class="note hidden"></div>
       <div id="strip"></div>
-    </div>
   </div>
 </div>
 <div id="tip"></div>
@@ -390,35 +409,48 @@ function drawStrip() {
 function toggleAll() { S.showAll = !S.showAll; drawFeatures(); }
 function fmt(v, unit) {
   if (v === null || v === undefined) return "";
-  const a = Math.abs(v), dp = unit === "" ? 2 : a >= 100 ? 0 : 1;
+  const dp = ["m", "km/h", "%"].includes(unit) ? 0 : unit === "" || unit === "g" ? 2 : 1;
   return v.toFixed(dp);
 }
+function addEvidence(tok) {
+  const ev = document.getElementById("evidence");
+  ev.value = ev.value ? (ev.value.includes(tok) ? ev.value : ev.value + ", " + tok) : tok;
+}
 function drawFeatures() {
-  let rows = S.data.features.slice();
-  const clear = rows.filter(r => r.clear).sort((a, b) => b.score - a.score);
-  const rest = rows.filter(r => !r.clear);
-  rows = S.showAll ? clear.concat(rest) : (clear.length ? clear : rest.slice(0, 6));
+  // where the time went: entry / exit / full throttle, biggest loss in red
+  const ph = S.data.phases || [], worst = Math.max(...ph.map(p => p.s), 0);
+  const pe = document.getElementById("phases");
+  pe.innerHTML = ph.map((p, j) => `<div data-j="${j}" class="${p.s === worst && worst > 0.02 ? "big" : ""}"
+      title="${p.from_m} to ${p.to_m} m from the corner start">${pretty(p.name)}<b>${p.s > 0 ? "+" : ""}${p.s.toFixed(2)} s</b></div>`).join("");
+  pe.querySelectorAll("div").forEach(el => el.onclick = () => {
+    const p = ph[+el.dataset.j];
+    addEvidence(`${p.s >= 0 ? "lost" : "gained"} ${Math.abs(p.s).toFixed(2)} s ${p.name === "full throttle" ? "after full throttle" : "on " + p.name}`);
+  });
+  // inputs: the ones that differ more than usual, topped up with the next biggest
+  let rows = S.data.features.slice().sort((a, b) => (b.clear - a.clear) || (b.score - a.score));
+  const nClear = rows.filter(r => r.clear).length;
+  if (!S.showAll) rows = rows.slice(0, Math.max(nClear, 6));
   document.getElementById("allToggle").textContent = S.showAll ? "show fewer" : `show all ${S.data.features.length}`;
   const t = document.getElementById("feat");
-  t.innerHTML = `<tr><th>Input</th><th class="n">You</th><th class="n">Ref</th><th class="n">Difference</th><th class="n">Normal ±</th></tr>` +
-    rows.map(r => `<tr class="f ${r.clear ? "clear" : ""}" data-k="${r.key}" data-d="${r.diff}">
-      <td>${r.label}</td><td class="n">${fmt(r.run, r.unit)}</td><td class="n">${fmt(r.ref, r.unit)}</td>
-      <td class="n"><b>${r.diff > 0 ? "+" : ""}${fmt(r.diff, r.unit)}</b> ${r.unit}</td><td class="n mute">${r.normal == null ? "" : fmt(r.normal, r.unit)}</td></tr>`).join("") +
-    (!clear.length && !S.showAll ? `<tr><td colspan="5" class="mute">Nothing differs more than usual here.</td></tr>` : "");
-  t.querySelectorAll("tr.f").forEach(tr => tr.onclick = () => {
-    const ev = document.getElementById("evidence");
-    const d = +tr.dataset.d, tok = `d_${tr.dataset.k} ${d > 0 ? "+" : ""}${Math.round(d * 100) / 100}`;
-    ev.value = ev.value ? (ev.value.includes(tok) ? ev.value : ev.value + ", " + tok) : tok;
-  });
+  t.innerHTML = `<tr><th>What differs</th><th class="n">You</th><th class="n">Ref</th><th class="n" title="Normal lap-to-lap spread here">Normal ±</th></tr>` +
+    rows.map(r => `<tr class="f ${r.clear ? "clear" : "dim"}" data-says="${esc(r.says)}" title="${esc(r.label)}">
+      <td>${esc(r.says)}</td><td class="n">${fmt(r.run, r.unit)}</td><td class="n">${fmt(r.ref, r.unit)}</td>
+      <td class="n mute">${r.normal == null ? "" : fmt(r.normal, r.unit)}</td></tr>`).join("") +
+    (!nClear && !S.showAll ? `<tr><td colspan="4" class="mute">Nothing differs more than usual here.</td></tr>` : "");
+  t.querySelectorAll("tr.f").forEach(tr => tr.onclick = () => addEvidence(tr.dataset.says));
 }
 
 // ------------------------------------------------------------ charts
 function setView(v) { S.view = v; drawPlots(); }
+// panel heights are shares of the chart area, so the page always fits one screen
 const PANELS = [
-  {k:"speed", name:"Speed (km/h)", h:250}, {k:"throttle", name:"Throttle", h:64, lo:0, hi:1},
-  {k:"brake", name:"Brake", h:64, lo:0, hi:1}, {k:"steer", name:"Steering (deg)", h:100}, {k:"yaw_rate", name:"Yaw rate: how fast the car turns (deg/s)", h:100},
-  {k:"gear", name:"Gear", h:54}, {k:"gap", name:"Time gap (s)", h:110},
+  {k:"speed", name:"Speed (km/h)", w:3}, {k:"throttle", name:"Throttle", w:0.9, lo:0, hi:1},
+  {k:"brake", name:"Brake", w:0.9, lo:0, hi:1}, {k:"steer", name:"Steering (deg)", w:1.2, opt:true},
+  {k:"yaw_rate", name:"Yaw rate: how fast the car turns (deg/s)", w:1.2},
+  {k:"gear", name:"Gear", w:0.6, opt:true}, {k:"gap", name:"Time gap (s)", w:1.3},
 ];
+S.panels = {steer:false, gear:false};      // hidden until you ask for them
+function togglePanel(k) { S.panels[k] = !S.panels[k]; drawPlots(); }
 function drawPlots() {
   document.getElementById("vCorner").className = S.view === "corner" ? "on" : "";
   document.getElementById("vSection").className = S.view === "section" ? "on" : "";
@@ -427,15 +459,19 @@ function drawPlots() {
   if (S.view === "corner") { x0 = Math.max(T.dist[0], c.start_m - 80); x1 = Math.min(T.dist[T.dist.length - 1], c.end_m + 80); }
   else { x0 = T.dist[0]; x1 = T.dist[T.dist.length - 1]; }
   const idx = T.dist.map((x, j) => j).filter(j => T.dist[j] >= x0 && T.dist[j] <= x1);
+  document.getElementById("pSteer").className = S.panels.steer ? "on" : "";
+  document.getElementById("pGear").className = S.panels.gear ? "on" : "";
   const svg = document.getElementById("plot");
-  const W = svg.clientWidth || 800, L = 44, R = 12, gapY = 8;
-  const H = PANELS.reduce((s, p) => s + p.h + gapY, 0) + 22;
-  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
+  const W = svg.clientWidth || 800, H = Math.max(svg.clientHeight || 600, 300), L = 44, R = 12, gapY = 6;
+  const shown = PANELS.filter(p => !p.opt || S.panels[p.k]);
+  const unit = (H - 22 - 4 - gapY * shown.length) / shown.reduce((s, p) => s + p.w, 0);
+  shown.forEach(p => p.h = Math.max(24, Math.floor(p.w * unit)));
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   const X = x => L + (x - x0) / (x1 - x0) * (W - L - R);
   let out = "", y = 4;
   const growsAt = d.info.gap_grows_at_m != null ? c.start_m + d.info.gap_grows_at_m : null;
   S.geo = {X, x0, x1, L, R, W, idx, panels:[]};
-  for (const p of PANELS) {
+  for (const p of shown) {
     const series = p.k === "gap" ? [["run", idx.map(j => T.gap[j])]] :
       [["ref", T.ref[p.k] ? idx.map(j => T.ref[p.k][j]) : null], ["run", T.run[p.k] ? idx.map(j => T.run[p.k][j]) : null]];
     let vals = series.flatMap(s => s[1] || []).filter(v => v !== null);
@@ -621,6 +657,8 @@ document.addEventListener("keydown", e => {
   if (k === "v") return toggle("video");
   if (k === "i") return toggleInvalid();
   if (k === "p") return replay();
+  if (k === "s") return togglePanel("steer");
+  if (k === "g") return togglePanel("gear");
   if (e.key === "ArrowRight") return move(1);
   if (e.key === "ArrowLeft") return move(-1);
 });
