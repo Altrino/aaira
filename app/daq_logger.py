@@ -39,6 +39,7 @@ import math
 import random
 import sys
 import time
+import traceback
 from pathlib import Path
 
 import numpy as np
@@ -151,7 +152,7 @@ class Session:
         self.out, self.track = out, track
         self.cl = checklist or DEFAULT_CHECKLIST
         self.T = self.cl["targets"]
-        self.state: dict = {"lap": "Waiting for the first full lap...", "items": [], "next": "", "experiment": ""}
+        self.state: dict = {"phase": f"WARM-UP 0/{self.T['warmup_laps']}", "lap": "Waiting for the first full lap...", "items": [], "next": "", "experiment": ""}
         out.mkdir(parents=True, exist_ok=True)
         self.ctx = self._load_json("lap_context.json")
         self.experiments = self._load_json("experiments.json")
@@ -325,9 +326,14 @@ class Session:
         }
         if not times:
             tag = "warm-up lap" if name in warm else "experiment lap"
-            nxt = smoke_problem or "Warm up. These laps don't count."
-            self.state = {"lap": f"{name} saved ({tag}).", "items": self._items(common_items), "next": nxt, "experiment": ""}
-            return [self.state["lap"], f"NEXT: {nxt}"]
+            warm_done = len(warm) >= T["warmup_laps"]
+            phase = "DATA COLLECTION" if warm_done else f"WARM-UP {len(warm)}/{T['warmup_laps']}"
+            # The moment warm-up ends, say so: the next lap already counts.
+            nxt = smoke_problem or ("Warm-up done. From now on every lap counts: drive normally."
+                                    if warm_done else "Warm up. These laps don't count.")
+            self.state = {"phase": phase, "lap": f"{name} saved ({tag}).", "items": self._items(common_items),
+                          "next": nxt, "experiment": ""}
+            return [f"== {phase} ==", self.state["lap"], f"NEXT: {nxt}"]
         best_id = min(times, key=times.get)
         best = times[best_id]
         policy = (T.get("offtrack_policy", "allow_short"), float(T.get("offtrack_short_s", 0.3)))
@@ -358,7 +364,8 @@ class Session:
         for k in self.laps:
             for e in self.ctx.get(k, {}).get("offtracks", []):
                 sec = next((sn for sn, a, b, _ in self.sections(length) if a <= e["start_m"] <= b), "?")
-                where.append(f"{sec} ({e['surface']}, {e.get('duration_s', 0):.1f} s)")
+                dur = e.get("duration_s")      # None for an off-track known only from an incident point
+                where.append(f"{sec} ({e['surface']}" + (f", {dur:.1f} s)" if dur is not None else ")"))
         auto = {
             **common_items,
             "offtracks": (f"{len(where)}" + (": " + ", ".join(where[-3:]) if where else ""), True),
@@ -393,8 +400,9 @@ class Session:
             self.pending_experiment = {"cause": cause, "corner": corner, "instruction": text.format(c=corner)}
             experiment = f"Next lap only: {text.format(c=corner)}. Rest of the lap normal."
 
-        self.state = {"lap": lap_line, "items": items, "next": nxt, "experiment": experiment}
-        lines = [lap_line]
+        phase = "ENOUGH DATA" if nxt.startswith("Enough data") else "DATA COLLECTION"
+        self.state = {"phase": phase, "lap": lap_line, "items": items, "next": nxt, "experiment": experiment}
+        lines = [f"== {phase} ==", lap_line]
         lines += [f"[{'x' if i['done'] else ' '}] {i['label']}: {i['value']}" for i in items if not i["manual"]]
         lines.append(f"NEXT: {nxt}")
         if experiment:
@@ -445,7 +453,12 @@ def run(ir, session: Session, dynamic: bool, experiments: bool, straight_every: 
                 if official and official > 0:
                     ctx_end["official_lap_time"] = round(float(official), 3)
                 name = session.save_lap(rows, ctx_start, ctx_end, ir["SessionNum"] or 0)
-                print("\n" + "\n".join(session.report(name, experiments)))
+                try:
+                    print("\n" + "\n".join(session.report(name, experiments)))
+                except Exception as e:     # a report bug must never stop the recording
+                    traceback.print_exc()
+                    session.state = {**session.state, "lap": f"{name} saved. Checklist update failed: {e}",
+                                     "next": "Keep driving: laps are still being saved. Send this message to Claude."}
             rows, on_pit, lap_no, ctx_start, tick = [], False, lap, read_context(ir), 0
         on_pit = on_pit or bool(ir["OnPitRoad"])
         row = read_row(ir)
