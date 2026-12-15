@@ -183,7 +183,8 @@ async function goHome() {
       const row = document.createElement("div"); row.className = "row";
       if (s.error) { row.innerHTML = `<span class="chip warn">${s.error}</span> ${s.sheet}`; card.append(row); continue; }
       const pct = s.n ? Math.round(100 * s.done / s.n) : 0;
-      const kind = s.blind ? `<span class="chip gold">Blind relabel</span>` : `<span class="chip">First pass</span>`;
+      const kind = (s.blind ? `<span class="chip gold">Blind relabel</span>` : `<span class="chip">First pass</span>`) +
+        (s.old ? `<span class="chip" style="background:#eee;color:#666" title="Built with older corner splits or reference. Your labels here are kept.">Old setup</span>` : "");
       let act = "";
       if (!s.ready && s.mixed) act = `<span class="mute" title="${s.missing.join(', ')}">Corner files missing for ${s.missing.length} session(s)</span> <button onclick="rebuild('${s.sheet}', this)">Rebuild them</button>`;
       else if (!s.ready) act = `<span class="mute">Needs a quick rebuild first</span> <button onclick="rebuild('${s.sheet}', this)">Rebuild</button>`;
@@ -192,7 +193,7 @@ async function goHome() {
         act += ` <button onclick="relabel('${s.sheet}', this)" title="Best done a few days later, without looking at your first labels">Make blind relabel</button>
                 <span class="mute" style="font-size:12px">${s.relabel_from ? "best from " + s.relabel_from : ""}</span>`;
       if (!s.blind && s.has_blind) act += ` <button onclick="check('${s.sheet}', this)">Check agreement</button>`;
-      row.innerHTML = `${kind}<span style="flex:1">${refName(s.name)}${s.mixed ? ` <span class="mute">· ${s.n_sessions} sessions</span>` : ""}</span>
+      row.innerHTML = `${kind}<span style="flex:1">${refName(s.ref_kind)}${s.mixed ? ` <span class="mute">· ${s.n_sessions} sessions</span>` : ""}</span>
         <div class="bar"><i style="width:${pct}%"></i></div><span class="mute" style="width:56px">${s.done}/${s.n}</span>
         ${s.pending ? '<span class="chip warn" title="The sheet is open in another program; labels are kept in the backup file meanwhile">Sheet locked</span>' : ""}${act}`;
       card.append(row);
@@ -207,7 +208,8 @@ function sessName(s) {
   if (!m) return s;
   return `${pretty(m[1].replace(/-/g, " "))} · ${m[2].replace(/-/g, " ")} · ${m[3]} ${m[4]}:${m[5]}`;
 }
-function refName(n) { return n.includes("stitched") ? "vs your best run of each section" : n.includes("external") ? "vs another driver's lap" : "vs your best lap"; }
+function refName(k) { return {corner_best:"vs your fastest run per corner", stitched:"vs your best run of each section",
+  external:"vs another driver's lap", best_lap:"vs your best lap"}[k] || "vs " + k; }
 async function homeAction(path, sheet, btn) {
   btn.disabled = true; const out = btn.closest(".card").querySelector("pre");
   out.classList.remove("hidden"); out.textContent = "Working...";
@@ -278,7 +280,8 @@ function render() {
 }
 function refLabel(f) {
   const r = (f.reference || "").split(":")[0];
-  return r === "external" ? "the external lap" : r === "stitched" ? `your best run here (lap ${f.ref_lap_no})` : `your best lap (lap ${f.ref_lap_no})`;
+  return r === "external" ? "the external lap" : r === "stitched" ? `your best run here (lap ${f.ref_lap_no})`
+       : r === "corner_best" ? `your fastest run here (lap ${f.ref_lap_no})` : `your best lap (lap ${f.ref_lap_no})`;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 

@@ -35,7 +35,8 @@ from lap_tools import corner_features, load_lap, resample_by_distance, segment  
 PORT = 8765
 MARGIN_M = 60          # traces show a little before and after the complex
 STEP_M = 2             # trace resolution sent to the page (meters)
-RELABEL_WAIT_DAYS = 3  # blind relabel works best a few days after the first pass
+RELABEL_WAIT_DAYS = 3
+CURRENT_REFERENCE = "corner_best"   # make_label_sheets.py's default; sheets built another way are "old setup"  # blind relabel works best a few days after the first pass
 NO_DIRECTION = {"no_meaningful_loss", "insufficient_evidence", "car_control", "complex_setup"}
 
 # Plain names for the input features, in the order a driver meets them.
@@ -371,10 +372,13 @@ class State:
                 items.append({"sheet": rel, "error": f"Can't read: {e}"})
                 continue
             blind = is_blind(p)
+            refs = sh.df["reference"].astype(str).str.split(":").str[0] if "reference" in sh.df else pd.Series(["best_lap"])
+            ref_kind = refs.mode().iloc[0] if len(refs) else "best_lap"
             sessions = sorted({str(x).rsplit("_lap", 1)[0] for x in sh.df["lap"]})
             entry = {"sheet": rel, "session": p.parent.name, "name": p.stem, "blind": blind,
                      "n": n, "done": done, "ready": not missing, "missing": missing, "pending": sh.pending,
-                     "mixed": len(sessions) > 1, "n_sessions": len(sessions)}
+                     "mixed": len(sessions) > 1, "n_sessions": len(sessions), "ref_kind": ref_kind,
+                     "mtime": p.stat().st_mtime, "old": ref_kind != CURRENT_REFERENCE}
             if not blind:
                 bp = blind_of(p)
                 entry["has_blind"] = bp.exists()
@@ -382,7 +386,35 @@ class State:
                 entry["relabel_from"] = ((datetime.fromisoformat(last) + timedelta(days=RELABEL_WAIT_DAYS))
                                          .strftime("%a %d %b") if last else "")
             items.append(entry)
-        return {"sheets": items, "rubric": RUBRIC_VERSION}
+        return {"sheets": self._current(items), "rubric": RUBRIC_VERSION}
+
+    @staticmethod
+    def _current(items: list[dict]) -> list[dict]:
+        """One sheet per session: the newest one built the current way. Older sheets
+        stay listed (tagged old setup) only if they hold labels; leftovers are hidden."""
+        firsts = [e for e in items if "error" not in e and not e["blind"]]
+        keep = set()
+        for folder in {e["session"] for e in firsts}:
+            mine = [e for e in firsts if e["session"] == folder]
+            cur = [e for e in mine if not e["old"]]
+            if cur:
+                newest = max(cur, key=lambda e: e["mtime"])
+                keep.add(newest["sheet"])
+            for e in mine:
+                if e["done"] > 0:
+                    keep.add(e["sheet"])
+                    e["old"] = e["old"] or (bool(cur) and e["sheet"] != newest["sheet"])
+        out = []
+        for e in items:
+            if "error" in e:
+                continue
+            parent = e["sheet"].replace("_blind_relabel", "") if e["blind"] else e["sheet"]
+            if parent in keep:
+                if e["blind"]:
+                    e["old"] = next((f["old"] for f in firsts if f["sheet"] == parent), False)
+                out.append(e)
+        out.sort(key=lambda e: (e["old"], not e["mixed"], e["session"], e["blind"]))   # current first, the mixed set on top
+        return out
 
     # ---- one item
     def item(self, rel: str, i: int) -> dict:
