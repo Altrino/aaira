@@ -1,6 +1,7 @@
 """Export label sheets for the private remote labeling page.
 
-Builds, for every label sheet the home screen shows, one JSON file per item: the same
+Builds, for every current label sheet that still has unlabeled items (a rotating set:
+finished and old-setup sheets drop out at the next export), one JSON file per item: the same
 data label.bat's screen shows (traces, line map, evidence table). The remote page reads
 these files from the project's private files; it never stores copies of them.
 
@@ -42,6 +43,8 @@ def export(root: Path, out: Path) -> dict:
     for e in home["sheets"]:
         if not e.get("ready"):
             skipped.append(f"{e['sheet']}: needs a rebuild at home first")
+            continue
+        if e.get("old") or e["done"] >= e["n"]:      # rotating set: only current sheets with work left
             continue
         key = sheet_key(e["sheet"])
         folder = out / "sheets" / key

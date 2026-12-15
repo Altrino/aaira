@@ -3,7 +3,7 @@
 Label from any computer or tablet, on a private Claude page only you can open.
 
 - Same screen as label.bat, without the replay button.
-- Laps go up to this project's private files. Labels are saved privately as you go.
+- Only sheets with work left go up (a rotating set, refreshed as new laps come in). Laps go to this project's private files. Labels are saved privately as you go.
 - Claude brings your remote labels into your sheets. A label you made at home is never overwritten.
 - Each label records where it was made (`labeled_on`: home or remote), so we can check both give the same quality.
 
