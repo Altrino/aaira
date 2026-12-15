@@ -5,8 +5,8 @@
 Opens http://localhost:8765. The home page lists every label sheet in pilot\\.
 Each item shows your traces against the reference, the track map, which inputs
 differ more than usual, and the label form. Labels are saved into the sheet's
-yellow columns (and into a backup file next to it, <sheet>.labels.json, so nothing
-is lost if Excel has the sheet open). Only this PC can open the page.
+label columns (and into a backup file next to it, <sheet>.labels.json, so nothing
+is lost if the sheet is open in Excel). Only this PC can open the page.
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ import math
 import subprocess
 import sys
 import threading
-import time
 import webbrowser
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,7 +29,7 @@ import pandas as pd
 APP = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP))
 
-from excel_sheet import CONFIDENCE, DIRECTIONS, LABEL_COLS, LABELS, RUBRIC_VERSION  # noqa: E402
+from excel_sheet import CONFIDENCE, DIRECTIONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
 from lap_tools import corner_features, load_lap, resample_by_distance, segment  # noqa: E402
 
 PORT = 8765
@@ -64,7 +63,7 @@ def root_dir(args_root: Path | None) -> Path:
 def label_sheets(root: Path) -> list[Path]:
     """First-pass label sheets and blind relabel sheets under pilot\\."""
     out = []
-    for p in sorted((root / "pilot").glob("*/*.xlsx")):
+    for p in sorted([*(root / "pilot").glob("*/*.csv"), *(root / "pilot").glob("*/*.xlsx")]):
         if p.name.startswith("~$"):
             continue   # Excel's lock file
         if "_label_" in p.stem or p.stem.endswith("_blind_relabel"):
@@ -77,7 +76,11 @@ def is_blind(sheet: Path) -> bool:
 
 
 def first_pass_of(blind: Path) -> Path:
-    return blind.with_name(blind.stem.removesuffix("_blind_relabel") + ".xlsx")
+    return blind.with_name(blind.stem.removesuffix("_blind_relabel") + blind.suffix)
+
+
+def blind_of(sheet: Path) -> Path:
+    return sheet.with_name(sheet.stem + "_blind_relabel" + sheet.suffix)
 
 
 def corners_for(root: Path, folder: str, ref: str) -> Path | None:
@@ -97,12 +100,14 @@ class Sheet:
         self.path = path
         self.backup = path.with_suffix(".labels.json")
         self.lock = threading.Lock()
-        self.df = pd.read_excel(path, sheet_name="label")
-        try:
-            sp = pd.read_excel(path, sheet_name="spread", header=1)
-            self.spread = {r["corner"]: r for r in sp.to_dict("records")}
-        except Exception:
-            self.spread = {}
+        self.df = read_sheet(path)
+        self.spread = {}
+        if path.suffix == ".xlsx":       # older Excel sheets carry a spread tab
+            try:
+                sp = pd.read_excel(path, sheet_name="spread", header=1)
+                self.spread = {r["corner"]: r for r in sp.to_dict("records")}
+            except Exception:
+                pass
         self.saved = self._read_backup()
         for item_id, lab in self.saved.items():      # backup wins where the sheet missed a save
             if not lab.get("in_sheet"):
@@ -153,20 +158,14 @@ class Sheet:
         tmp.replace(self.backup)
 
     def _write_sheet(self) -> bool:
-        """Put every unsaved label into the xlsx. False if Excel has the file open."""
-        from openpyxl import load_workbook
+        """Put every unsaved label into the sheet. False if Excel has the file open."""
         try:
-            wb = load_workbook(self.path)
-            ws = wb["label"]
-            head = [c.value for c in ws[1]]
-            rows = {ws.cell(row=i, column=head.index("item_id") + 1).value: i for i in range(2, ws.max_row + 1)}
-            for item_id, lab in self.saved.items():
-                if lab.get("in_sheet") or item_id not in rows:
-                    continue
-                for c in LABEL_COLS:
-                    if c in head:
-                        ws.cell(row=rows[item_id], column=head.index(c) + 1, value=lab.get(c) or None)
-            wb.save(self.path)
+            if self.path.suffix == ".csv":
+                tmp = self.path.with_suffix(".tmp.csv")
+                self.df.to_csv(tmp, index=False)
+                tmp.replace(self.path)
+            else:
+                self._write_xlsx()
         except PermissionError:
             self.pending = True
             return False
@@ -175,6 +174,20 @@ class Sheet:
         self.pending = False
         self._write_backup()
         return True
+
+    def _write_xlsx(self) -> None:
+        from openpyxl import load_workbook
+        wb = load_workbook(self.path)
+        ws = wb["label"]
+        head = [c.value for c in ws[1]]
+        rows = {ws.cell(row=i, column=head.index("item_id") + 1).value: i for i in range(2, ws.max_row + 1)}
+        for item_id, lab in self.saved.items():
+            if lab.get("in_sheet") or item_id not in rows:
+                continue
+            for c in LABEL_COLS:
+                if c in head:
+                    ws.cell(row=rows[item_id], column=head.index(c) + 1, value=lab.get(c) or None)
+        wb.save(self.path)
 
 
 # ---------------------------------------------------------------- traces
@@ -289,7 +302,7 @@ class State:
 
     def path_of(self, rel: str) -> Path:
         p = (self.root / rel).resolve()
-        if self.root not in p.parents or p.suffix != ".xlsx":
+        if self.root not in p.parents or p.suffix not in (".csv", ".xlsx"):
             raise ValueError("bad sheet")
         return p
 
@@ -353,7 +366,7 @@ class State:
                      "n": n, "done": done, "ready": not missing, "missing": missing, "pending": sh.pending,
                      "mixed": len(sessions) > 1, "n_sessions": len(sessions)}
             if not blind:
-                bp = p.with_name(p.stem + "_blind_relabel.xlsx")
+                bp = blind_of(p)
                 entry["has_blind"] = bp.exists()
                 last = max((v.get("saved_at", "") for v in sh.saved.values()), default="")
                 entry["relabel_from"] = ((datetime.fromisoformat(last) + timedelta(days=RELABEL_WAIT_DAYS))
@@ -409,7 +422,7 @@ class State:
     # ---- after labeling
     def make_relabel(self, rel: str) -> dict:
         p = self.path_of(rel)
-        out = p.with_name(p.stem + "_blind_relabel.xlsx")
+        out = blind_of(p)
         if out.exists():
             return {"msg": "Blind relabel sheet already exists."}
         r = subprocess.run([sys.executable, str(APP / "make_blind_relabel.py"), str(p), "--out", str(out)],
@@ -418,7 +431,7 @@ class State:
 
     def check(self, rel: str) -> dict:
         p = self.path_of(rel)
-        blind = p.with_name(p.stem + "_blind_relabel.xlsx")
+        blind = blind_of(p)
         r = subprocess.run([sys.executable, str(APP / "pilot_pass_fail.py"), str(p), str(blind)],
                            capture_output=True, text=True)
         return {"msg": (r.stdout + r.stderr).strip()}
@@ -429,7 +442,7 @@ class State:
         msgs = []
         for name in self.missing(self.sheet(rel)):
             laps = self.root / "laps" / name
-            own = sorted((self.root / "pilot" / name).glob("*_label_*.xlsx"))
+            own = sorted([*(self.root / "pilot" / name).glob("*_label_*.csv"), *(self.root / "pilot" / name).glob("*_label_*.xlsx")])
             if not laps.exists():
                 msgs.append(f"{name}: no laps folder.")
                 continue

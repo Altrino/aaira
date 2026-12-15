@@ -1,6 +1,6 @@
 """Pilot pass/fail: are the labels trustworthy enough to build on?
 
-    python app/pilot_pass_fail.py pilot\\pilot_30_best_lap.xlsx pilot\\relabel_30.xlsx
+    python app/pilot_pass_fail.py pilot\\<session>_label_30_best_lap.csv pilot\\<session>_label_30_best_lap_blind_relabel.csv
 
 Checks (targets in checklist.json under "pilot"):
   1. Real cause: rows NOT labeled insufficient_evidence.

@@ -188,7 +188,7 @@ async function goHome() {
       if (!s.blind && s.has_blind) act += ` <button onclick="check('${s.sheet}', this)">Check agreement</button>`;
       row.innerHTML = `${kind}<span style="flex:1">${refName(s.name)}${s.mixed ? ` <span class="mute">· ${s.n_sessions} sessions</span>` : ""}</span>
         <div class="bar"><i style="width:${pct}%"></i></div><span class="mute" style="width:56px">${s.done}/${s.n}</span>
-        ${s.pending ? '<span class="chip warn" title="Close the sheet in Excel; labels are kept in the backup file meanwhile">Excel open?</span>' : ""}${act}`;
+        ${s.pending ? '<span class="chip warn" title="The sheet is open in another program; labels are kept in the backup file meanwhile">Sheet locked</span>' : ""}${act}`;
       card.append(row);
     }
     const out = document.createElement("pre"); out.className = "out hidden"; card.append(out);
@@ -318,7 +318,7 @@ async function save() {
                   evidence:document.getElementById("evidence").value.trim(), notes:document.getElementById("notes").value.trim()};
   try {
     const r = await api("/api/save", {sheet:S.sheet, item_id:S.data.info.item_id, labels});
-    if (!r.in_sheet) setMsg("Saved to the backup file. Close the sheet in Excel and the next save puts it in.", "chip warn");
+    if (!r.in_sheet) setMsg("Saved to the backup file. The sheet is open in another program (Excel?); close it and the next save puts it in.", "chip warn");
     return true;
   } catch (e) { setMsg(e.message, "chip warn"); return false; }
 }
