@@ -1,0 +1,14 @@
+{
+  "track": "example (synthetic test track, replace with yours)",
+  "length_m": 2000,
+  "notes": "Distances are meters from the start/finish line (LapDist). A complex is a natural section; its corners must sit inside it. Start a corner a little before braking or lifting; end it a little after full throttle.",
+  "complexes": [
+    {"name": "T1", "start_m": 380, "end_m": 700,
+     "corners": [{"name": "T1", "start_m": 393, "end_m": 600}]},
+    {"name": "Chicane", "start_m": 950, "end_m": 1400,
+     "corners": [{"name": "T2", "start_m": 970, "end_m": 1123},
+                 {"name": "T3", "start_m": 1123, "end_m": 1300}]},
+    {"name": "Fast T4", "start_m": 1570, "end_m": 1850,
+     "corners": [{"name": "T4", "start_m": 1590, "end_m": 1780}]}
+  ]
+}

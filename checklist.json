@@ -1,0 +1,106 @@
+{
+  "_about": "Checklist used by daq_logger.py. Edit targets or steps here; no code change needed. 'prestart' must all be ticked before recording. 'auto' items are measured from your laps. 'after' steps are checked in the Finish panel. offtrack_policy: 'allow_short' (offs up to offtrack_short_s seconds are a line choice, tagged) or 'strict' (any off is a mistake).",
+  "targets": {
+    "clean_within": 0.015,
+    "warmup_laps": 3,
+    "smoke_test_laps": 3,
+    "clean_laps": 8,
+    "slow_laps_per_section": 10,
+    "min_gate_s": 0.02,
+    "track_temp_drift_c": 3.0,
+    "experiment_every": 4,
+    "offtrack_policy": "allow_short",
+    "offtrack_short_s": 0.3
+  },
+  "prestart": [
+    "Test Drive session, fixed weather and time of day",
+    "Replay recording ON (Options > Replay)",
+    "iRacing in borderless or windowed mode, so this window stays visible",
+    "Same car as the other track",
+    "Plan 10-15 min warm-up. The first laps are not counted"
+  ],
+  "items": [
+    {
+      "id": "warmup",
+      "type": "auto",
+      "label": "Warm-up laps"
+    },
+    {
+      "id": "smoke_test",
+      "type": "auto",
+      "label": "Smoke test (files, GPS)"
+    },
+    {
+      "id": "clean_laps",
+      "type": "auto",
+      "label": "Clean laps (within 1.5% of best)"
+    },
+    {
+      "id": "slow_laps_per_section",
+      "type": "auto",
+      "label": "Laps losing time, per section"
+    },
+    {
+      "id": "track_temp",
+      "type": "auto",
+      "label": "Track temp steady"
+    },
+    {
+      "id": "offtracks",
+      "type": "auto",
+      "label": "Off-tracks (short ones allowed, see checklist.json)"
+    },
+    {
+      "id": "drive_minutes",
+      "type": "auto",
+      "label": "Driving time"
+    }
+  ],
+  "after": [
+    "Saved the iRacing replay (ticks itself when found)"
+  ],
+  "experiments": [
+    [
+      "brake_point",
+      "brake 10 m EARLIER into {c}"
+    ],
+    [
+      "brake_point",
+      "brake 5 m LATER into {c}"
+    ],
+    [
+      "brake_release",
+      "release the brake EARLIER into {c}"
+    ],
+    [
+      "coasting",
+      "coast 1 s between brake and throttle at {c}"
+    ],
+    [
+      "throttle_pickup",
+      "pick up throttle LATER at {c}"
+    ],
+    [
+      "throttle_commit",
+      "ramp the throttle SLOWLY out of {c}"
+    ],
+    [
+      "line",
+      "take a WIDER line through {c}"
+    ],
+    [
+      "gear",
+      "use ONE GEAR HIGHER at {c}"
+    ],
+    [
+      "lift",
+      "LIFT briefly mid-corner at {c}"
+    ]
+  ],
+  "pilot": {
+    "real_cause_min": 24,
+    "self_agree_min": 24,
+    "needed_video_max": 6,
+    "trusted_agree_min": 27
+  }
+}

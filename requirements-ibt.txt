@@ -1,0 +1,3 @@
+# Optional: faster .ibt reader. Needs a prebuilt wheel for your Python version;
+# without it the kit reads .ibt files with pyirsdk instead.
+libibt==0.0.5

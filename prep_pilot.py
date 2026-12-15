@@ -1,0 +1,333 @@
+"""Build the pilot labeling sheet from one session of laps.
+
+    python prep_pilot.py laps/my_session tracks/my_track.json --reference best_lap --out pilot/
+    python prep_pilot.py laps/my_session tracks/my_track.json --reference stitched --out pilot/
+    python prep_pilot.py laps/my_session tracks/my_track.json --reference external \
+        --ref-lap laps/pro/pro_lap01.csv --out pilot/
+
+What it does, in order:
+ 1. Puts every lap on a 1 m distance grid so laps line up meter by meter.
+ 2. Picks the reference for each complex:
+      best_lap  the fastest whole lap (what you need to do it every lap)
+      stitched  the fastest run of each complex from any lap (your optimal lap)
+      external  one lap you supply, e.g. a fast Garage 61 or pro lap
+ 3. Measures noise: how much each complex's time varies across your clean laps.
+    The gate is 2x that spread, at least 0.02 s. Losses under the gate are noise.
+ 4. For every lap and corner, computes the input features (common.corner_features)
+    for the run and the reference, and their difference (run minus reference).
+ 5. Writes:
+      all_items.xlsx     every corner run, with blank label columns
+      pilot_30.xlsx      30 items to label now, mostly above the gate
+      noise_report.csv   spread and gate per complex
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from common import (corner_features, lap_offtrack_kind, offtrack_policy, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
+                    load_laps, load_track, resample_by_distance, segment, segment_time)
+from plot_compare import plot_item
+from sheet import write_sheet
+
+MIN_GATE_S = 0.02
+CLEAN_WITHIN = 0.015   # a lap is "clean" if within 1.5% of the fastest lap
+
+
+def clean_laps(laps: dict) -> list[str]:
+    times = {k: lap_time(v) for k, v in laps.items()}
+    best = min(times.values())
+    return [k for k, t in times.items() if t <= best * (1 + CLEAN_WITHIN)]
+
+
+def noise_by_complex(laps: dict, track: dict) -> pd.DataFrame:
+    """Gate per complex = 2x the lap-to-lap spread of clean laps, measured around the MEDIAN.
+    A run counts as a real loss only if it is slower than the median clean lap by more than
+    the gate. (Against the best or stitched lap, plain noise already looks like a loss.)"""
+    clean = clean_laps(laps)
+    rows = []
+    for cx in track["complexes"]:
+        ts = np.array([segment_time(laps[k], cx["start_m"], cx["end_m"]) for k in clean])
+        mad = 1.4826 * np.median(np.abs(ts - np.median(ts))) if len(ts) else np.nan
+        rows.append({
+            "complex": cx["name"],
+            "clean_laps": len(ts),
+            "best_s": round(float(ts.min()), 3),
+            "median_s": round(float(np.median(ts)), 3),
+            "spread_s": round(float(mad), 3),
+            "gate_s": round(max(MIN_GATE_S, 2 * float(mad)), 3),
+        })
+    report = pd.DataFrame(rows)
+    if len(clean) < 8:
+        print(f"WARNING: only {len(clean)} clean laps. Noise estimates need about 8 or more.")
+    return report
+
+
+def pick_references(laps: dict, track: dict, kind: str, ext_lap: pd.DataFrame | None):
+    """Return {complex name: (reference lap id, reference lap data)}."""
+    refs = {}
+    if kind == "best_lap":
+        best = min(laps, key=lambda k: lap_time(laps[k]))
+        return {cx["name"]: (best, laps[best]) for cx in track["complexes"]}
+    if kind == "external":
+        return {cx["name"]: ("external", ext_lap) for cx in track["complexes"]}
+    for cx in track["complexes"]:   # stitched
+        k = min(laps, key=lambda k: segment_time(laps[k], cx["start_m"], cx["end_m"]))
+        refs[cx["name"]] = (k, laps[k])
+    return refs
+
+
+def build_items(laps: dict, track: dict, refs: dict, gates: dict, ref_kind: str, context: dict,
+                medians: dict) -> pd.DataFrame:
+    rows = []
+    for lap_id, lap in laps.items():
+        for cx in track["complexes"]:
+            ref_id, ref = refs[cx["name"]]
+            if ref_id == lap_id:
+                continue  # the reference itself has nothing to explain
+            cx_delta = segment_time(lap, cx["start_m"], cx["end_m"]) - segment_time(ref, cx["start_m"], cx["end_m"])
+            for c in cx["corners"]:
+                run_seg, ref_seg = segment(lap, c["start_m"], c["end_m"]), segment(ref, c["start_m"], c["end_m"])
+                run_f, ref_f = corner_features(run_seg), corner_features(ref_seg)
+                line_f = line_features(run_seg, ref_seg, ref_f["apex_m"])
+                row = {
+                    "lap": lap_id,
+                    "complex": cx["name"],
+                    "corner": c["name"],
+                    "reference": f"{ref_kind}:{ref_id}",
+                    "complex_delta_s": round(cx_delta, 3),
+                    "gate_s": gates[cx["name"]],
+                    "complex_vs_median_s": round(segment_time(lap, cx["start_m"], cx["end_m"]) - medians[cx["name"]], 3),
+                    "over_gate": bool(segment_time(lap, cx["start_m"], cx["end_m"]) - medians[cx["name"]] > gates[cx["name"]]),
+                    "corner_delta_s": round(
+                        segment_time(lap, c["start_m"], c["end_m"]) - segment_time(ref, c["start_m"], c["end_m"]), 3),
+                }
+                for k in run_f:
+                    row[f"d_{k}"] = _round(run_f[k] - ref_f[k])
+                for k, v in line_f.items():        # already run vs reference
+                    row[f"d_{k}"] = _round(v)
+                row.update(gap_features(lap, ref, c["start_m"], c["end_m"], ref_f["apex_m"]))
+                offs = [f'{e["surface"]} {(e.get("duration_s") or 0):.1f} s' for e in context.get(lap_id, {}).get("offtracks", [])
+                        if e["start_m"] <= c["end_m"] and e["end_m"] >= c["start_m"]]
+                row["offtrack_here"] = ", ".join(offs)
+                for k, v in context.get(lap_id, {}).items():
+                    if k.endswith("_start") or k == "fuel_used":
+                        row[f"ctx_{k}"] = v
+                for k in ["min_kmh", "apex_m", "brake_on_m", "throttle_on_m"]:
+                    row[f"run_{k}"] = _round(run_f[k])
+                    row[f"ref_{k}"] = _round(ref_f[k])
+                rows.append(row)
+    items = pd.DataFrame(rows)
+    # Stable id: same lap + corner + reference type always gets the same id, whatever else changes.
+    items.insert(0, "item_id", [f"{r.lap}|{r.corner}|{ref_kind}" for r in items.itertuples()])
+    return items
+
+
+def _round(x):
+    return round(float(x), 2) if x is not None and not (isinstance(x, float) and np.isnan(x)) else None
+
+
+def pick_pilot(items: pd.DataFrame, n: int = 30, below_gate: int = 6, seed: int = 7) -> pd.DataFrame:
+    """Mostly items above the gate, spread across corners, plus a few below it."""
+    rng = np.random.default_rng(seed)
+    over = items[items["over_gate"]]
+    under = items[~items["over_gate"]]
+    picked = []
+    # Round-robin over corners so no single corner dominates.
+    groups = [g.sample(frac=1, random_state=int(rng.integers(1_000_000_000))) for _, g in over.groupby(["complex", "corner"])]
+    i = 0
+    while len(picked) < n - below_gate and any(i < len(g) for g in groups):
+        for g in groups:
+            if i < len(g) and len(picked) < n - below_gate:
+                picked.append(g.iloc[i])
+        i += 1
+    if len(picked) < n - below_gate:
+        print(f"Note: only {len(picked)} runs are over the gate; filling the pilot with runs under it. "
+              "Drive more laps, or stage some mistakes, to get more real losses.")
+    k = min(below_gate + (n - below_gate - len(picked)), len(under))
+    picked += [r for _, r in under.sample(n=k, random_state=seed).iterrows()]
+    pilot = pd.DataFrame(picked)
+    return pilot.sample(frac=1, random_state=seed)  # shuffle so order gives nothing away
+
+
+SPREAD_FEATURES = ["brake_on_m", "peak_brake", "brake_release_m", "min_kmh", "apex_m", "steer_peak_deg",
+                   "coast_m", "throttle_on_m", "full_throttle_m", "min_throttle", "lift_m", "gear_apex"]
+
+
+def input_spread(laps: dict, track: dict) -> pd.DataFrame:
+    """Normal lap-to-lap spread of each input, per corner, over clean laps.
+    "Differs clearly" in the rubric = more than 2x this spread."""
+    clean = clean_laps(laps)
+    rows = []
+    for cx in track["complexes"]:
+        for c in cx["corners"]:
+            feats = pd.DataFrame([corner_features(segment(laps[k], c["start_m"], c["end_m"])) for k in clean])
+            row = {"complex": cx["name"], "corner": c["name"]}
+            for f in SPREAD_FEATURES:
+                v = feats[f].dropna() if f in feats else pd.Series(dtype=float)
+                row[f] = round(2 * 1.4826 * float(np.median(np.abs(v - v.median()))), 2) if len(v) >= 3 else None
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+STEER_TURNING_DEG = 10.0   # |steering| above this counts as still turning
+
+
+def corner_spans(lap) -> list[tuple[int, int]]:
+    """Corners on one lap: each braking or lift zone, stretched to where the steering
+    straightens, then split where the steering swaps side (chicanes, esses)."""
+    from show_track import slow_zones
+    st = np.convolve(lap["steer"].values, np.ones(9) / 9, "same")
+    turning = np.abs(st) > STEER_TURNING_DEG
+    spans = []
+    for a, b in slow_zones(lap):
+        e = b
+        while e + 1 < len(st) and turning[e + 1] and e - b < 300:
+            e += 1
+        cut = a
+        # split at a side swap that has real turning on both sides
+        sign = np.sign(st[a:e + 1]) * turning[a:e + 1]
+        last, last_i = 0, a
+        for j, sg in enumerate(sign):
+            if sg != 0:
+                if last != 0 and sg != last and a + j - cut >= 40:
+                    mid = (last_i + a + j) // 2
+                    spans.append((cut, mid))
+                    cut = mid
+                last, last_i = sg, a + j
+        spans.append((cut, e))
+    if spans:  # merge overlaps from back-to-back zones
+        spans.sort()
+        merged = [list(spans[0])]
+        for x, y in spans[1:]:
+            if x < merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], y)
+            else:
+                merged.append([x, y])
+        spans = [tuple(m) for m in merged]
+    return spans
+
+
+def auto_track(laps: dict, folder: Path) -> dict:
+    """No track file: complexes = iRacing's sectors (sectors.json from the logger, else 10 equal),
+    corners = braking or lift zones found on the fastest lap."""
+    from show_track import slow_zones
+    best = laps[min(laps, key=lambda k: lap_time(laps[k]))]
+    d = best["dist"].values
+    length = float(d[-1])
+    p = Path(folder) / "sectors.json"
+    pcts = json.loads(p.read_text())["start_pct"] if p.exists() else [i / 10 for i in range(10)]
+    edges = [pc * length for pc in pcts] + [length]
+    complexes = [{"name": f"S{i + 1}", "start_m": int(edges[i]), "end_m": int(edges[i + 1]), "corners": []}
+                 for i in range(len(pcts))]
+    for a, b in corner_spans(best):
+        apex = d[a + int(np.argmin(best["speed"].values[a:b + 1]))]
+        cx = next(c for c in complexes if c["start_m"] <= apex <= c["end_m"])
+        start, end = max(d[a] - 30, cx["start_m"]), min(d[b] + 20, cx["end_m"])
+        if end - start >= 20:
+            cx["corners"].append({"name": f"{cx['name']}-C{len(cx['corners']) + 1}", "start_m": int(start), "end_m": int(end)})
+    complexes = [c for c in complexes if c["corners"]]
+    print(f"No track file: using {len(complexes)} sectors with corners "
+          f"({'iRacing sectors' if p.exists() else '10 equal sectors'}), corners found automatically.")
+    return {"name": "auto", "complexes": complexes}
+
+
+def _corner(track: dict, cx_name: str, c_name: str) -> tuple[dict, dict]:
+    cx = next(x for x in track["complexes"] if x["name"] == cx_name)
+    return cx, next(c for c in cx["corners"] if c["name"] == c_name)
+
+
+REPLAY_PREROLL_S = 3.0
+
+
+def add_replay_times(items: pd.DataFrame, laps: dict, track: dict, folder: Path) -> None:
+    """'replay' = "<session_num> <seconds>" for replay_jump.py, 3 s before the corner."""
+    p = Path(folder) / "replay_index.json"
+    if not p.exists():
+        return
+    index = json.loads(p.read_text())
+    out = []
+    for _, it in items.iterrows():
+        anchor = index.get(it["lap"])
+        if not anchor:
+            out.append("")
+            continue
+        _, c = _corner(track, it["complex"], it["corner"])
+        lap = laps[it["lap"]]
+        t_in_lap = float(np.interp(c["start_m"], lap["dist"], lap["t"]))
+        out.append(f'{anchor["session_num"]} {anchor["lap_start_s"] + t_in_lap - REPLAY_PREROLL_S:.1f}')
+    items["replay"] = out
+
+
+def add_plots(pilot: pd.DataFrame, laps: dict, track: dict, refs: dict, out: Path) -> None:
+    """One comparison picture per pilot item, linked from the 'plot' column."""
+    (out / "plots").mkdir(exist_ok=True)
+    paths = []
+    for _, it in pilot.iterrows():
+        cx, c = _corner(track, it["complex"], it["corner"])
+        _, ref = refs[cx["name"]]
+        rel = "plots/" + it["item_id"].replace("|", "_") + ".png"
+        title = f'{it["item_id"]}: {it["lap"]}, {it["corner"]} in {it["complex"]} ({it["corner_delta_s"]:+.3f} s) vs {it["reference"]}'
+        plot_item(laps[it["lap"]], ref, cx["start_m"], cx["end_m"], c["start_m"], c["end_m"], title, out / rel)
+        paths.append(rel)
+    pilot["plot"] = paths
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("laps", type=Path)
+    ap.add_argument("track", type=Path, nargs="?", help="optional hand-made track file; default: iRacing's sectors")
+    ap.add_argument("--reference", choices=["best_lap", "stitched", "external"], default="best_lap")
+    ap.add_argument("--ref-lap", type=Path, help="lap CSV for --reference external")
+    ap.add_argument("--n", type=int, default=30)
+    ap.add_argument("--out", type=Path, default=Path("pilot"))
+    args = ap.parse_args()
+
+    track = None if args.track is None else load_track(args.track)
+    skip = excluded_laps(args.laps)
+    laps = {k: resample_by_distance(v) for k, v in load_laps(args.laps).items() if k not in skip}
+    if track is None:
+        track = auto_track(laps, args.laps)
+    if skip:
+        print(f"Left out {len(skip)} warm-up or experiment laps: {', '.join(sorted(skip))}")
+    ctx = load_context(args.laps)
+    policy = offtrack_policy()
+    kinds = {k: lap_offtrack_kind(ctx.get(k, {}), policy) for k in laps}
+    offlaps = {k for k, v in kinds.items() if v == "mistake"}
+    base = {k: v for k, v in laps.items() if k not in offlaps}   # off-track mistakes: labeled, never a reference
+    if offlaps:
+        print(f"{len(offlaps)} laps with off-track mistakes: kept as items, left out of references and noise.")
+    tl = [k for k, v in kinds.items() if v == "track_limits"]
+    if tl:
+        print(f"{len(tl)} laps use track limits (short offs, policy {policy[0]}): treated as normal laps, tagged.")
+    ext = resample_by_distance(load_lap(args.ref_lap)) if args.reference == "external" else None
+    if args.reference == "external" and ext is None:
+        raise SystemExit("--reference external needs --ref-lap")
+
+    noise = noise_by_complex(base, track)
+    gates = dict(zip(noise["complex"], noise["gate_s"]))
+    refs = pick_references(base, track, args.reference, ext)
+    medians = dict(zip(noise["complex"], noise["median_s"]))
+    items = build_items(laps, track, refs, gates, args.reference, load_context(args.laps), medians)
+    spread = input_spread(base, track)
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    add_replay_times(items, laps, track, args.laps)
+    pilot = pick_pilot(items, n=args.n)
+    add_plots(pilot, laps, track, refs, args.out)
+    noise.to_csv(args.out / "noise_report.csv", index=False)
+    write_sheet(items, args.out / f"all_items_{args.reference}.xlsx", spread)
+    write_sheet(pilot, spread=spread, path=args.out / f"pilot_{args.n}_{args.reference}.xlsx")
+
+    print(noise.to_string(index=False))
+    print(f"\n{len(laps)} laps, {len(items)} corner runs, {int(items['over_gate'].sum())} over the gate.")
+    print(f"Sheets written to {args.out}/")
+
+
+if __name__ == "__main__":
+    main()
