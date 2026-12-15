@@ -1,5 +1,5 @@
 {
-  "_about": "Checklist used by record_laps.py. Edit targets or steps here; no code change needed. 'prestart': optional checks that must be ticked before recording (empty: none; one-time setup is in the README). 'auto' items are measured from your laps. 'after' steps are checked in the Finish panel. offtrack_policy: 'incidents' (default: an off with no incident points is legal track use and the lap stays clean; only incident points make it a mistake), 'allow_short' (offs up to offtrack_short_s seconds allowed) or 'strict' (any off is a mistake). experiments: [cause, short instruction]; one per staged lap, in turn, at a named corner. Instructions stay a few words in capitals so they read at a glance.",
+  "_about": "Checklist used by record_laps.py. Edit targets or steps here; no code change needed. 'prestart': optional checks that must be ticked before recording (empty: none; one-time setup is in the README). 'auto' items are measured from your laps. 'after' steps are checked in the Finish panel. offtrack_policy: 'incidents' (default: an off with no incident points is legal track use and the lap stays clean; only incident points make it a mistake), 'allow_short' (offs up to offtrack_short_s seconds allowed) or 'strict' (any off is a mistake). experiments: [cause, short instruction, needs] with needs 'brake' (only corners you brake for), 'no_brake' (only flat or lift corners) or '' (any); one per staged lap, in turn, at a named corner. Instructions stay a few words in capitals so they read at a glance.",
   "targets": {
     "clean_within": 0.015,
     "warmup_laps": 3,
@@ -57,59 +57,73 @@
   "experiments": [
     [
       "brake_point",
-      "BRAKE 20 m EARLY"
+      "BRAKE 20 m EARLY",
+      "brake"
     ],
     [
       "brake_point",
-      "BRAKE 10 m LATE"
+      "BRAKE 10 m LATE",
+      "brake"
     ],
     [
       "brake_pressure",
-      "BRAKE HALF PRESSURE"
+      "BRAKE HALF PRESSURE",
+      "brake"
     ],
     [
       "brake_release",
-      "RELEASE BRAKE EARLY"
+      "RELEASE BRAKE EARLY",
+      "brake"
     ],
     [
       "rotation",
-      "TURN IN EARLY"
+      "TURN IN EARLY",
+      ""
     ],
     [
       "line",
-      "GO WIDE AT APEX"
+      "GO WIDE AT APEX",
+      ""
     ],
     [
       "apex_position",
-      "APEX LATE"
+      "APEX LATE",
+      ""
     ],
     [
       "coasting",
-      "COAST 1 SECOND"
+      "COAST 1 SECOND",
+      "brake"
     ],
     [
       "throttle_pickup",
-      "THROTTLE LATE"
+      "THROTTLE LATE",
+      ""
     ],
     [
       "throttle_commit",
-      "THROTTLE SLOW RAMP"
+      "THROTTLE SLOW RAMP",
+      ""
     ],
     [
       "lift",
-      "LIFT MID-CORNER"
+      "LIFT MID-CORNER",
+      "no_brake"
     ],
     [
       "gear",
-      "ONE GEAR HIGHER"
+      "ONE GEAR HIGHER",
+      ""
     ],
     [
       "car_control",
-      "LOCK THE BRAKES"
+      "LOCK THE BRAKES",
+      "brake"
     ],
     [
       "complex_setup",
-      "EARLY APEX, SLOW EXIT"
+      "EARLY APEX, SLOW EXIT",
+      ""
     ]
   ],
   "pilot": {

@@ -134,14 +134,6 @@ class Overlay:
             for w in self.frame.winfo_children():
                 w.destroy()
             # Staged mistakes: biggest things on screen, few words.
-            if state.get("confirm"):       # after the staged lap: did you do it?
-                c = state["confirm"]
-                _label(self.frame, f"Did you do it?  {c['instruction']}", TODO, bold=True, font=("Segoe UI", 14))
-                row = tk.Frame(self.frame, bg=BG)
-                row.pack(anchor="w", pady=2)
-                for text, did in (("Yes", True), ("No", False)):
-                    tk.Button(row, text=text, width=8, font=(FONT[0], 12, "bold"),
-                              command=lambda d=did, lap=c["lap"]: self.session.confirm_experiment(lap, d)).pack(side="left", padx=3)
             if state.get("experiment"):    # the lap being driven
                 _label(self.frame, "THIS LAP", TODO, bold=True)
                 _label(self.frame, state["experiment"], TODO, bold=True, font=("Segoe UI", 26))

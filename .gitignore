@@ -23,3 +23,6 @@ __pycache__/
 build/
 dist/
 *.spec
+
+# Downloaded official turn data (fetched again when missing)
+app/tracks/cache/

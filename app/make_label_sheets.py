@@ -35,7 +35,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from lap_tools import (reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_policy, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
+from lap_tools import (staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_policy, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
                     load_laps, load_track, resample_by_distance, segment, segment_time)
 from plot_run_vs_reference import plot_item
 from excel_sheet import write_sheet
@@ -287,18 +287,53 @@ def auto_track(laps: dict, folder: Path) -> dict:
     edges = [pc * length for pc in pcts] + [length]
     complexes = [{"name": f"S{i + 1}", "start_m": int(edges[i]), "end_m": int(edges[i + 1]), "corners": []}
                  for i in range(len(pcts))]
-    num = 0                               # corners are numbered T1, T2... in track order
+    from track_turns import official_turns, track_id_of
+    turns = official_turns(track_id_of(folder))
+    spans = []                            # (start_m, end_m) of each braking or lift zone
     for a, b in corner_spans(best):
-        apex = d[a + int(np.argmin(best["speed"].values[a:b + 1]))]
-        cx = next(c for c in complexes if c["start_m"] <= apex <= c["end_m"])
-        start, end = max(d[a] - 30, cx["start_m"]), min(d[b] + 20, cx["end_m"])
+        start, end = d[a] - 30, d[b] + 20
         if end - start >= 20:
-            num += 1
-            cx["corners"].append({"name": f"T{num}", "start_m": int(start), "end_m": int(end)})
+            spans.append((float(max(start, 0)), float(min(end, length))))
+    corners = name_corners(spans, turns, length)
+    for c in corners:
+        mid = (c["start_m"] + c["end_m"]) / 2
+        cx = next(x for x in complexes if x["start_m"] <= mid <= x["end_m"])
+        seg = best[(best["dist"] >= c["start_m"]) & (best["dist"] <= c["end_m"])]
+        c["brakes"] = bool(len(seg) and seg["brake"].max() > 0.1)   # used to fit staged mistakes
+        cx["corners"].append(c)
     complexes = [c for c in complexes if c["corners"]]
     print(f"No track file: using {len(complexes)} sectors with corners "
-          f"({'iRacing sectors' if p.exists() else '10 equal sectors'}), corners found automatically.")
+          f"({'iRacing sectors' if p.exists() else '10 equal sectors'}), "
+          + ("corners named by the track's official turns." if turns else "corners found and numbered automatically (C1, C2...)."))
     return {"name": "auto", "complexes": complexes}
+
+
+def name_corners(spans: list[tuple[float, float]], turns: list[dict], length: float) -> list[dict]:
+    """Corners named the way iRacing drivers know them.
+    Official turns with a range (e.g. Lime Rock's Big Bend) are corners as they are.
+    Official turns given as one point (Daytona's T1...T12) name the braking or lift zone
+    they fall in; several in one zone become one corner ('T9-T11'); a point outside any
+    zone (an easy flat kink) gets a short zone of its own. Without official turns, the
+    zones are numbered C1, C2... so they are never mistaken for official numbers."""
+    if not turns:
+        return [{"name": f"C{i}", "start_m": int(a), "end_m": int(b)} for i, (a, b) in enumerate(spans, 1)]
+    ranged = [t for t in turns if "start_pct" in t]
+    if ranged:
+        return [{"name": t["name"], "start_m": int(t["start_pct"] * length), "end_m": int(t["end_pct"] * length)}
+                for t in sorted(ranged, key=lambda t: t["start_pct"])]
+    out, used = [], set()
+    for a, b in spans:
+        inside = [t for t in turns if a - 30 <= t["pct"] * length <= b + 30 and t["name"] not in used]
+        if not inside:
+            continue
+        used |= {t["name"] for t in inside}
+        name = inside[0]["name"] if len(inside) == 1 else f"{inside[0]['name']}-{inside[-1]['name']}"
+        out.append({"name": name, "start_m": int(a), "end_m": int(b)})
+    for t in turns:
+        if t["name"] not in used:
+            m = t["pct"] * length
+            out.append({"name": t["name"], "start_m": int(max(m - 120, 0)), "end_m": int(min(m + 60, length))})
+    return sorted(out, key=lambda c: c["start_m"])
 
 
 def _corner(track: dict, cx_name: str, c_name: str) -> tuple[dict, dict]:
@@ -349,9 +384,16 @@ def main() -> None:
     ap.add_argument("--reference", choices=["best_lap", "stitched", "external"], default="best_lap")
     ap.add_argument("--ref-lap", type=Path, help="lap CSV for --reference external")
     ap.add_argument("--n", type=int, default=30)
+    ap.add_argument("--track-id", help="iRacing track id for official turn names, e.g. 'daytona 2011 road' "
+                                       "(only needed for old sessions recorded before Dec 15)")
     ap.add_argument("--out", type=Path, help="default: pilot\\<session folder name>")
     args = ap.parse_args()
     session = args.laps.resolve().name
+    if args.track_id:                     # remembered for next time, so the logger and sheets agree
+        sp = args.laps / "sectors.json"
+        meta = json.loads(sp.read_text()) if sp.exists() else {}
+        meta["track_id"] = args.track_id
+        sp.write_text(json.dumps(meta, indent=2))
     args.out = args.out or Path("pilot") / session
 
     track = None if args.track is None else load_track(args.track)
@@ -397,10 +439,14 @@ def main() -> None:
     # Staged mistakes: what you were asked to do, and where: a corner (by its meters when the
     # logger saved them, else by name like T3) or a whole section (S3, older sessions).
     spans = {c["name"]: (c["start_m"], c["end_m"]) for cx in track["complexes"] for c in cx["corners"]}
+    for lap_id, e in exps.items():       # did you actually do it? inferred when not known yet
+        if lap_id in laps and "start_m" in e and e.get("done") is None:
+            e["done"] = staged_done(laps[lap_id], list(base.values()), e["start_m"], e["end_m"], e["cause"])
+            print(f"Staged lap {lap_id}: {e['instruction']} -> {'done' if e['done'] else 'not seen in the telemetry'}")
 
     def staged_here(r) -> bool:
         e = exps.get(r.lap)
-        if not e or e.get("done", True) is not True:   # only laps you confirmed are known answers
+        if not e or e.get("done", True) is not True:   # only staged laps seen in the telemetry are known answers
             return False
         if "start_m" in e:
             a, b = spans[r.corner]
