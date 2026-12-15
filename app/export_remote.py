@@ -20,6 +20,7 @@ from datetime import datetime
 from pathlib import Path
 
 import label_app as L
+from golden_examples import golden_items
 
 
 def sheet_key(rel: str) -> str:
@@ -57,8 +58,12 @@ def export(root: Path, out: Path) -> dict:
         sheets.append({**{k: v for k, v in e.items() if k != "mtime"}, "key": key,
                        "ids": [str(x) for x in sh.df["item_id"]],
                        "status": [sh.is_done(r) for _, r in sh.df.iterrows()]})
+    try:      # golden examples so far: the remote page adds its own on top for the home card
+        golden = [{"sheet": g["sheet"], "item_id": g["item_id"], "ideas": g["ideas"]} for g in golden_items(root.resolve())]
+    except Exception:  # noqa: BLE001
+        golden = []
     index = {"built_at": datetime.now().isoformat(timespec="seconds"), "rubric": home["rubric"],
-             "sheets": sheets, "cfg": config()}
+             "sheets": sheets, "cfg": config(), "golden": golden}
     (out / "index.json").write_text(json.dumps(index, default=L._clean, indent=1))
     return {"sheets": len(sheets), "skipped": skipped}
 

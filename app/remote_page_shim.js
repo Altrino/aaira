@@ -95,6 +95,19 @@ async function remoteSave(body) {
   return {in_sheet: true, pending: false};
 }
 
+async function remoteGolden() {      // the "Examples the prompt needs" card: home's examples plus remote ones
+  const all = await REMOTE.db.collection("labels").get();
+  const gold = {};
+  (REMOTE.ix.golden || []).forEach(g => gold[g.sheet + "~" + g.item_id] = g.ideas);
+  all.docs.forEach(d => {          // home labels win at sync, so remote ones only add
+    const v = d.data(), k = v.sheet + "~" + v.item_id, L = v.labels || {};
+    if (!(k in gold) && L.golden === "yes" && L.cause_1) gold[k] = String(L.golden_ideas || "").split(",").filter(Boolean);
+  });
+  const items = Object.values(gold), targets = CFG.golden_targets || [];
+  return {total: items.length,
+          ideas: targets.map(t => ({...t, want: t.want || 2, have: items.filter(i => i.includes(t.id)).length}))};
+}
+
 async function remoteHome() {
   const sheets = [];
   for (const s of REMOTE.ix.sheets) {
@@ -102,7 +115,9 @@ async function remoteHome() {
     const extra = s.ids.filter((id, j) => !s.status[j] && remoteDone(mine[id])).length;
     sheets.push({...s, done: s.done + extra, pending: false});
   }
-  return {sheets, rubric: REMOTE.ix.rubric};
+  let golden = null;
+  try { golden = await remoteGolden(); } catch (e) { golden = null; }
+  return {sheets, rubric: REMOTE.ix.rubric, golden};
 }
 
 async function api(path, body) {
