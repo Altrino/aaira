@@ -15,11 +15,13 @@ What it does, in order:
     The gate is 2x that spread, at least 0.02 s. Losses under the gate are noise.
     Obvious mistakes (incident laps, or runs slower than typical by more than
     max(0.3 s, 5x spread)) are left out of the baseline and tagged obvious_mistake=yes.
+    Each run gets a size from its loss vs the reference: easy_win > 0.3 s,
+    medium 0.1-0.3 s, fine_tune < 0.1 s. The 30-item sheet takes about a third of each.
  4. For every lap and corner, computes the input features (lap_tools.corner_features)
     for the run and the reference, and their difference (run minus reference).
  5. Writes:
       <session>_all_runs_<ref>.xlsx   every corner run, with blank label columns
-      <session>_label_30_<ref>.xlsx   30 items to label now, mostly above the gate
+      <session>_label_30_<ref>.xlsx   30 items to label now, about a third per size
     (in pilot\\<session> unless --out is given)
       <session>_noise_report.csv      typical time, spread, gate per corner
 """
@@ -46,6 +48,15 @@ def clean_laps(laps: dict) -> list[str]:
     times = {k: lap_time(v) for k, v in laps.items()}
     best = min(times.values())
     return [k for k, t in times.items() if t <= best * (1 + CLEAN_WITHIN)]
+
+
+# Size of a run's loss vs the corner's reference, so labeling covers the full range.
+SIZES = ["easy_win", "medium", "fine_tune"]
+
+
+def size_of(loss_s: float) -> str:
+    """easy_win > 0.3 s, medium 0.1-0.3 s, fine_tune < 0.1 s."""
+    return "easy_win" if loss_s > 0.3 else "medium" if loss_s >= 0.1 else "fine_tune"
 
 
 MISTAKE_MIN_S = 0.3      # a run this much slower than typical (or 5x the spread) is an obvious mistake
@@ -133,6 +144,7 @@ def build_items(laps: dict, track: dict, refs: dict, noise: pd.DataFrame, ref_ki
                     "corner_delta_s": round(
                         segment_time(lap, c["start_m"], c["end_m"]) - segment_time(ref, c["start_m"], c["end_m"]), 3),
                 }
+                row["size"] = size_of(row["corner_delta_s"])
                 for k in run_f:
                     row[f"d_{k}"] = _round(run_f[k] - ref_f[k])
                 for k, v in line_f.items():        # already run vs reference
@@ -158,26 +170,36 @@ def _round(x):
     return round(float(x), 2) if x is not None and not (isinstance(x, float) and np.isnan(x)) else None
 
 
-def pick_pilot(items: pd.DataFrame, n: int = 30, below_gate: int = 6, seed: int = 7) -> pd.DataFrame:
-    """Mostly items above the gate, spread across corners, plus a few below it."""
+def pick_pilot(items: pd.DataFrame, n: int = 30, seed: int = 7) -> pd.DataFrame:
+    """Stratified by size so every tier shows up (about a third each where possible):
+    easy_win, medium, fine_tune. Inside a tier, over-gate runs first, spread across corners.
+    Obvious mistakes are in the pool: they are easy wins to label, just not in the baseline."""
     rng = np.random.default_rng(seed)
-    over = items[items["over_gate"]]
-    under = items[~items["over_gate"]]
-    picked = []
-    # Round-robin over corners so no single corner dominates.
-    groups = [g.sample(frac=1, random_state=int(rng.integers(1_000_000_000))) for _, g in over.groupby(["complex", "corner"])]
-    i = 0
-    while len(picked) < n - below_gate and any(i < len(g) for g in groups):
-        for g in groups:
-            if i < len(g) and len(picked) < n - below_gate:
-                picked.append(g.iloc[i])
-        i += 1
-    if len(picked) < n - below_gate:
-        print(f"Note: only {len(picked)} runs are over the gate; filling the pilot with runs under it. "
-              "Drive more laps, or stage some mistakes, to get more real losses.")
-    k = min(below_gate + (n - below_gate - len(picked)), len(under))
-    picked += [r for _, r in under.sample(n=k, random_state=seed).iterrows()]
-    pilot = pd.DataFrame(picked)
+
+    def ordered(tier: pd.DataFrame) -> list:
+        out = []
+        for part in (tier[tier["over_gate"]], tier[~tier["over_gate"]]):
+            groups = [g.sample(frac=1, random_state=int(rng.integers(1_000_000_000)))
+                      for _, g in part.groupby(["complex", "corner"])]
+            i = 0
+            while any(i < len(g) for g in groups):   # round-robin: no single corner dominates
+                out += [g.iloc[i] for g in groups if i < len(g)]
+                i += 1
+        return out
+
+    pools = {t: ordered(items[items["size"] == t]) for t in SIZES}
+    quota = {t: n // len(SIZES) + (1 if i < n % len(SIZES) else 0) for i, t in enumerate(SIZES)}
+    picked = {t: pools[t][:quota[t]] for t in SIZES}
+    spare = n - sum(len(v) for v in picked.values())
+    for t in SIZES:                                    # a short tier is filled from the others, in order
+        extra = pools[t][len(picked[t]):len(picked[t]) + spare]
+        picked[t] += extra
+        spare -= len(extra)
+    counts = ", ".join(f"{t} {len(picked[t])}" for t in SIZES)
+    print(f"Label sheet by size: {counts}.")
+    if any(len(picked[t]) < quota[t] for t in SIZES):
+        print("Note: some sizes are short. Drive more laps, or stage some mistakes, to fill them.")
+    pilot = pd.DataFrame([r for t in SIZES for r in picked[t]])
     return pilot.sample(frac=1, random_state=seed)  # shuffle so order gives nothing away
 
 

@@ -181,7 +181,7 @@ class FinishPanel:
         if not self.top:
             _label(win, "Not enough normal laps for a summary.", DIM)
         for i, r in enumerate(self.top, 1):
-            _label(win, f"{i}. {r['section']}: {r['loss_s']:.2f} s. {r['why']}")
+            _label(win, f"{i}. {r['section']}: {r['loss_s']:.2f} s ({r.get('size', '').replace('_', ' ')}). {r['why']}")
 
         _label(win, "\nFiles (found automatically)", ACCENT, bold=True)
         self.since = since

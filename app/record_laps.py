@@ -308,9 +308,12 @@ class Session:
             best_k = min(ts, key=ts.get)
             med = float(np.median(list(ts.values())))
             med_k = min(ts, key=lambda k: abs(ts[k] - med))
-            out.append({"section": sec, "loss_s": round(med - ts[best_k], 3),
+            loss = round(med - ts[best_k], 3)
+            size = "easy_win" if loss > 0.3 else "medium" if loss >= 0.1 else "fine_tune"
+            out.append({"section": sec, "loss_s": loss, "size": size,
                         "why": self._why(normal, a, b, med_k, best_k)})
-        return sorted(out, key=lambda r: -r["loss_s"])[:top]
+        order = {"easy_win": 0, "medium": 1, "fine_tune": 2}   # easy wins first, then by size of loss
+        return sorted(out, key=lambda r: (order[r["size"]], -r["loss_s"]))[:top]
 
     @staticmethod
     def _why(laps: dict, a: float, b: float, typical: str, best: str) -> str:

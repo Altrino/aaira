@@ -2,6 +2,8 @@
 
 Goal: label 30 corner runs with rubric v1.1, to see whether the labels are decidable before building more. Tonight's data is dev data only; the test set comes from a later, fresh session.
 
+Rubric v1.2 adds `car_control` (lockup, snap or slide correction).
+
 Pass/fail (proposed, confirm before labeling):
 1. At least 24 of 30 rows get a real cause (not insufficient_evidence).
 2. Blind relabel of all 30 matches cause_1 on at least 24.
@@ -55,6 +57,7 @@ Not needed: sections come from iRacing's own sectors, and corners are found auto
 python app\make_label_sheets.py laps\<session> --reference best_lap
 ```
 - Prints the noise report: each corner's typical time, lap-to-lap spread and gate (2x spread, at least 0.02 s). A run counts as a real loss only if it's slower than your typical run there by more than the gate.
+- Each run gets a `size` from its loss vs the reference: `easy_win` (over 0.3 s), `medium` (0.1 to 0.3 s), `fine_tune` (under 0.1 s). The 30-item sheet takes about a third of each, over-gate runs first.
 - Obvious mistakes are kept out of that baseline and tagged `obvious_mistake = yes`: laps with incident points, and runs slower than typical by more than 0.3 s or 5x the spread. They stay in the sheet to label.
 - Warm-up and experiment laps are left out automatically. Laps with an off-track that cost incident points stay as items but are never used as a reference or for noise. Offs with no incident points are legal track use: the lap stays clean.
 - Writes into `pilot\<session>`: `<session>_label_30_best_lap.xlsx` (label this one), `<session>_all_runs_best_lap.xlsx` (everything), plots and the noise report.
