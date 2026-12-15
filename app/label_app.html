@@ -519,14 +519,14 @@ function drawEvList() {               // what you picked, spelled out in the for
   box.querySelectorAll("button").forEach(b => b.onclick = () => { S.form.ev.splice(+b.dataset.j, 1); drawFeatures(); });
 }
 // How unusual a difference is: its size against your normal lap-to-lap change here.
-// Bar fills to 4x; the tick marks 1x (the edge of normal). Hover for the raw numbers.
+// Bar fills to 4x; the tick marks the edge of normal (outside_usual_x in variance_settings.json, 1x by default). Hover for the raw numbers.
 function usual(r) {
   if (r.normal == null) return `<span class="mute">–</span>`;
-  const x = r.normal > 0 ? Math.abs(r.diff) / r.normal : Infinity;
-  const txt = !isFinite(x) ? "never varies" : x < 1 ? "normal" : `${x >= 10 ? Math.round(x) : x.toFixed(1)}×`;
+  const edge = r.edge || 1, x = r.normal > 0 ? Math.abs(r.diff) / r.normal : Infinity;
+  const txt = !isFinite(x) ? "never varies" : x < edge ? "normal" : `${x >= 10 ? Math.round(x) : x.toFixed(1)}×`;
   const w = Math.min(isFinite(x) ? x : 4, 4) / 4 * 100;
   return `<span class="us" title="Normally changes by ±${fmt(r.normal, r.unit, r.key)} lap to lap here">
-    <span class="usbar"><i style="width:${w}%;background:${x >= 1 ? "#e0a000" : "#c7ccd6"}"></i><b></b></span><span class="${x < 1 ? "mute" : ""}">${txt}</span></span>`;
+    <span class="usbar"><i style="width:${w}%;background:${x >= edge ? "#e0a000" : "#c7ccd6"}"></i><b style="left:${Math.min(edge, 4) / 4 * 100}%"></b></span><span class="${x < edge ? "mute" : ""}">${txt}</span></span>`;
 }
 function drawFeatures() {
   drawEvList();

@@ -189,6 +189,32 @@ def resample_by_distance(df: pd.DataFrame, step: float = 1.0) -> pd.DataFrame:
     return pd.DataFrame(out)
 
 
+# ---------------------------------------------------------------- "vs your usual"
+
+_VARIANCE_DEFAULTS = {"normal_spread_sigmas": 2.0, "outside_usual_x": 1.0, "min_laps": 3,
+                      "live_inputs": {}, "live_max_reasons": 2}
+
+
+def variance_settings() -> dict:
+    """variance_settings.json: one definition of "normal spread" and "outside your usual",
+    shared by the driving app and the labeling screen."""
+    p = Path(__file__).parent / "variance_settings.json"
+    try:
+        return {**_VARIANCE_DEFAULTS, **json.loads(p.read_text(encoding="utf-8"))}
+    except (OSError, ValueError):
+        return dict(_VARIANCE_DEFAULTS)
+
+
+def normal_spread(values, settings: dict | None = None) -> float | None:
+    """Normal lap-to-lap spread of one number (a corner time or an input): N robust standard
+    deviations over the given laps. None with too few laps."""
+    s = settings or variance_settings()
+    v = np.asarray([x for x in values if x is not None and x == x], dtype=float)
+    if len(v) < int(s["min_laps"]):
+        return None
+    return float(s["normal_spread_sigmas"]) * 1.4826 * float(np.median(np.abs(v - np.median(v))))
+
+
 def segment(lap: pd.DataFrame, start_m: float, end_m: float) -> pd.DataFrame:
     return lap[(lap["dist"] >= start_m) & (lap["dist"] <= end_m)].reset_index(drop=True)
 

@@ -17,18 +17,50 @@ import time
 import tkinter as tk
 from pathlib import Path
 
+from lap_tools import variance_settings
+
 BG, FG, DIM, OK, TODO, ACCENT = "#151515", "#eeeeee", "#9a9a9a", "#4cc26b", "#e0a33a", "#5aa0ff"
+# Checklist window colours by purpose: amber = warming up only; green = good or done (and faster);
+# SLOW = time lost; white = what to do or read; grey = progress and labels; blue panel = experiment.
+SLOW, EXP_BG = "#ff7a6b", "#1e3a6b"
+RATE_MAX = 15      # Finish panel: rate at most the last 15 corner notes
+EMPTY_PILL = "#6a6a6a"    # 3:1 against the dark background
 FONT = ("Segoe UI", 11)
 SMALL = ("Segoe UI", 9)
 CHECK = dict(fg=FG, bg=BG, selectcolor=BG, activebackground=BG, activeforeground=FG, font=FONT,
              anchor="w", justify="left", highlightthickness=0, bd=0, wraplength=0)
 
 
-def _label(parent, text, color=FG, bold=False, font=FONT, wrap=0):
+def _label(parent, text, color=FG, bold=False, font=FONT, wrap=0, bg=BG):
     f = (font[0], font[1], "bold") if bold else font
-    lbl = tk.Label(parent, text=text, fg=color, bg=BG, font=f, anchor="w", justify="left", wraplength=wrap)
+    lbl = tk.Label(parent, text=text, fg=color, bg=bg, font=f, anchor="w", justify="left", wraplength=wrap)
     lbl.pack(fill="x", anchor="w")
     return lbl
+
+
+def _pills_row(parent, text, n, of, color, note="", small=False):
+    """'Clean laps  [pill][pill][ ][ ]  under 49.700 s': collected laps as pills, not fractions.
+    Coloured pills = laps you have; grey = still needed. Past the target, extra pills fill in."""
+    row = tk.Frame(parent, bg=BG)
+    row.pack(fill="x", anchor="w", pady=1)
+    font = SMALL if small else FONT
+    tk.Label(row, text=text, fg=DIM, bg=BG, font=font).pack(side="left")      # label grey, pills carry the colour
+    _pills(row, n, of, color, small).pack(side="left", padx=(8, 0))
+    if note:
+        tk.Label(row, text=note, fg=FG, bg=BG, font=font).pack(side="left", padx=(8, 0))
+
+
+def _pills(parent, n, of, color, small=False):
+    w, h, gap = (10, 8, 3) if small else (14, 10, 4)
+    total = max(int(of), int(n))
+    c = tk.Canvas(parent, width=total * (w + gap) + gap, height=h + 4, bg=BG, highlightthickness=0, bd=0)
+    for i in range(total):
+        x0, y0 = gap + i * (w + gap), 2
+        fill = color if i < n else EMPTY_PILL
+        c.create_rectangle(x0 + h / 2, y0, x0 + w - h / 2, y0 + h, fill=fill, outline=fill)
+        c.create_oval(x0, y0, x0 + h, y0 + h, fill=fill, outline=fill)
+        c.create_oval(x0 + w - h, y0, x0 + w, y0 + h, fill=fill, outline=fill)
+    return c
 
 
 # ---------------------------------------------------------------- voice
@@ -120,7 +152,10 @@ class Overlay:
         self.root.configure(bg=BG)
         self.root.geometry("+20+20")   # width follows the content: no wrapped lines
         self.root.protocol("WM_DELETE_WINDOW", self.finish)   # closing = finishing, never silent
-        tk.Button(self.root, text="Finish session", command=self.finish).pack(side="bottom", pady=6)
+        buttons = tk.Frame(self.root, bg=BG)
+        buttons.pack(side="bottom", pady=6)
+        tk.Button(buttons, text="Reset usual", command=self.reset_usual).pack(side="left", padx=4)
+        tk.Button(buttons, text="Finish session", command=self.finish).pack(side="left", padx=4)
         self.frame = tk.Frame(self.root, bg=BG, padx=10, pady=8)
         self.frame.pack(fill="both", expand=True)
         self.root.after(200, self.refresh)
@@ -133,30 +168,51 @@ class Overlay:
             self.root.title(f"{self.title}: {self.session.out.name}")
             for w in self.frame.winfo_children():
                 w.destroy()
-            # Staged mistakes: biggest things on screen, few words.
-            if state.get("experiment"):    # the lap being driven
-                _label(self.frame, "THIS LAP", TODO, bold=True)
-                _label(self.frame, state["experiment"], TODO, bold=True, font=("Segoe UI", 26))
-                if state.get("cue"):
-                    _label(self.frame, state["cue"], OK, bold=True, font=("Segoe UI", 30))
-                elif state.get("where"):
-                    _label(self.frame, state["where"], DIM, font=SMALL)
-            if state.get("experiment_next"):   # announced one lap ahead
-                _label(self.frame, "NEXT LAP", ACCENT, bold=True)
-                _label(self.frame, state["experiment_next"], ACCENT, bold=True, font=("Segoe UI", 22))
-                if state.get("where_next"):
-                    _label(self.frame, state["where_next"] + ". Rest of that lap normal.", DIM, font=SMALL)
-            if state.get("phase"):         # big, so the switch from warm-up is obvious
-                _label(self.frame, state["phase"], OK if not state["phase"].startswith("WARM") else TODO,
+            if state.get("phase"):         # big, so the state reads at a glance
+                ph = state["phase"]
+                _label(self.frame, ph, TODO if ph.startswith("WARM") else ACCENT if ph.startswith("EXPERIMENT") else OK,
                        bold=True, font=("Segoe UI", 16))
-            _label(self.frame, state.get("lap", ""), DIM)
+            # Staged mistakes: biggest things on screen, few words, on their own blue panel.
+            if state.get("experiment"):    # the lap being driven
+                box = tk.Frame(self.frame, bg=EXP_BG, padx=10, pady=6)
+                box.pack(fill="x", pady=(4, 4))
+                _label(box, "THIS LAP", "#bcd0f5", bold=True, bg=EXP_BG)
+                _label(box, state["experiment"], FG, bold=True, font=("Segoe UI", 26), bg=EXP_BG)
+                if state.get("cue"):
+                    _label(box, state["cue"], OK, bold=True, font=("Segoe UI", 30), bg=EXP_BG)
+                elif state.get("where"):
+                    _label(box, state["where"], "#bcd0f5", font=SMALL, bg=EXP_BG)
+            if state.get("experiment_next"):   # announced one lap ahead
+                box = tk.Frame(self.frame, bg=EXP_BG, padx=10, pady=6)
+                box.pack(fill="x", pady=(4, 4))
+                _label(box, "NEXT LAP", "#bcd0f5", bold=True, bg=EXP_BG)
+                _label(box, state["experiment_next"], FG, bold=True, font=("Segoe UI", 22), bg=EXP_BG)
+                if state.get("where_next"):
+                    _label(box, state["where_next"] + ". Rest of that lap normal.", "#bcd0f5", font=SMALL, bg=EXP_BG)
+            # lap time and best: iRacing shows them already (still printed in the terminal)
             for it in state.get("items", []):
-                if it["manual"]:
+                # only what still needs doing (clean laps always): the rest is in the terminal
+                if it["manual"] or (it["done"] and it["id"] != "clean_laps"):
                     continue
-                mark, color = ("✓", OK) if it["done"] else ("○", TODO)
-                _label(self.frame, f"{mark} {it['label']}: {it['value']}", color)
-            if state.get("next"):
-                _label(self.frame, "Next: " + state["next"], ACCENT, bold=True)
+                color = OK if it["done"] else FG        # progress is neutral; green once reached
+                if "count" in it:
+                    _pills_row(self.frame, it["label"], *it["count"], color, it.get("note", ""))
+                elif "counts" in it:
+                    if not it["counts"]:
+                        continue
+                    _label(self.frame, it["label"], DIM)
+                    grid = tk.Frame(self.frame, bg=BG)
+                    grid.pack(fill="x", anchor="w")
+                    for r, (name, n, of) in enumerate(it["counts"]):   # one row per section, pills lined up
+                        c = OK if n >= of else FG
+                        name = name.split("(", 1)[-1].rstrip(")")         # 'S1 (T1-T2)' -> 'T1-T2': turn numbers only
+                        tk.Label(grid, text=name, fg=DIM, bg=BG, font=SMALL, anchor="w").grid(row=r, column=0, sticky="w", padx=(14, 0))
+                        _pills(grid, n, of, c, small=True).grid(row=r, column=1, sticky="w", padx=(8, 0))
+                else:
+                    _label(self.frame, f"{it['label']}: {it['value']}", color)
+            if state.get("next") and not state["next"].startswith("Keep driving normally"):   # only real actions
+                _label(self.frame, "Next: " + state["next"], FG, bold=True)
+            self._recap(state.get("recap"))
             if state.get("cue", "").endswith(" m") and state.get("experiment"):
                 say = "Heads up: " + state["experiment"]       # spoken once, about 6 s before the corner
             elif state.get("experiment_next"):
@@ -167,6 +223,33 @@ class Overlay:
                 self._spoken = say
                 speak(say)
         self.root.after(500, self.refresh)
+
+    def _recap(self, recap):
+        """Last lap vs your usual, readable at a glance: only corners outside your usual (at
+        most live_max_corners, biggest first), big, each with one short reason. Red = slower,
+        green = faster. Everything else stays in the terminal."""
+        if not recap:
+            return
+        tk.Frame(self.frame, bg="#444444", height=1).pack(fill="x", pady=(8, 4))
+        if "need" in recap:            # waiting for enough clean laps: pills, no fractions
+            _pills_row(self.frame, recap["title"], recap["have"], recap["need"], FG)
+            return
+        if "waiting" in recap:
+            _label(self.frame, recap["waiting"], DIM, font=SMALL)
+            return
+        out = [r for r in recap.get("rows", []) if r["out"]]
+        if not out:
+            _label(self.frame, "Last lap: every corner as usual.", DIM)
+            return
+        _label(self.frame, "LAST LAP vs USUAL", DIM, bold=True, font=SMALL)
+        for r in out[:int(variance_settings().get("live_max_corners", 3))]:
+            color = SLOW if r["d"] > 0 else OK
+            _label(self.frame, f"{r['corner']}  {r['d']:+.2f} s", color, bold=True, font=("Segoe UI", 18))
+            if r.get("why"):
+                _label(self.frame, r["why"], FG, font=FONT)
+
+    def reset_usual(self):
+        self.session.reset_norm()
 
     def finish(self):
         self.root.withdraw()
@@ -199,6 +282,23 @@ class FinishPanel:
             _label(win, "Not enough normal laps for a summary.", DIM)
         for i, r in enumerate(self.top, 1):
             _label(win, f"{i}. {r['section']}: {r['loss_s']:.2f} s ({r.get('size', '').replace('_', ' ')}). {r['why']}")
+
+        self.ratings = {}
+        notes = [(k, v) for k, v in session.insights.items() if v.get("why")][-RATE_MAX:]
+        if notes:
+            _label(win, "\nCorner notes you saw: useful or useless? (optional)", ACCENT, bold=True)
+            grid = tk.Frame(win, bg=BG)
+            grid.pack(fill="x", anchor="w")
+            for r, (k, v) in enumerate(notes):
+                lap = v["lap"].rsplit("_lap", 1)[-1]
+                tk.Label(grid, text=f"Lap {lap}  {v['corner']} {v['d_s']:+.2f} s: {v['why']}", fg=FG, bg=BG, font=SMALL,
+                         anchor="w").grid(row=r, column=0, sticky="w")
+                var = tk.StringVar(value=v.get("rating") or "")
+                for c, (val, txt, col) in enumerate([("useful", "Useful", "#1f6b35"), ("useless", "Useless", "#8a5a10")], 1):
+                    tk.Radiobutton(grid, text=txt, value=val, variable=var, indicatoron=False, width=8, font=SMALL,
+                                   bg="#2b2b2b", fg=FG, selectcolor=col, activebackground="#3a3a3a",
+                                   bd=0, highlightthickness=0).grid(row=r, column=c, padx=(6 if c == 1 else 2, 0), pady=1)
+                self.ratings[k] = var
 
         _label(win, "\nFiles (found automatically)", ACCENT, bold=True)
         self.since = since
@@ -289,7 +389,13 @@ class FinishPanel:
         self.save.config(state="normal" if ok else "disabled")
         self.status.config(text="" if ok else f"{len(empty)} note(s) and {len(unticked)} check(s) left.")
 
+    def _save_ratings(self):
+        rated = {k: v.get() for k, v in self.ratings.items() if v.get()}
+        if rated:
+            self.session.rate_insights(rated)
+
     def done(self):
+        self._save_ratings()
         self.session.save_notes({"notes": {k: v.get().strip() for k, v in self.notes.items()},
                                  "top_losses": self.top, "files": self.files,
                                  "after": {t: bool(v.get()) for t, v in self.after_checks}})
@@ -299,5 +405,6 @@ class FinishPanel:
         from tkinter import messagebox
         if messagebox.askyesno("Leave without notes?", "Notes help labeling later. Leave without saving them?",
                                parent=self.win):
+            self._save_ratings()
             self.session.save_notes({"notes": {}, "skipped": True, "top_losses": self.top, "files": self.files})
             self.root.destroy()

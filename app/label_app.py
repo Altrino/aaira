@@ -32,7 +32,7 @@ sys.path.insert(0, str(APP))
 from golden_examples import coverage, golden_items, load_targets  # noqa: E402
 from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
 from make_third_review import disagreements, make as make_third, third_of  # noqa: E402
-from lap_tools import FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment  # noqa: E402
+from lap_tools import normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment  # noqa: E402
 
 PORT = 8765
 MARGIN_M = 60          # traces show a little before and after the complex
@@ -327,8 +327,8 @@ class Session:
         return (self.corners.get("spread") or {}).get(corner, {})
 
     def input_spread(self, c: dict, ref_id: str) -> dict:
-        """Normal lap-to-lap spread of every input in one corner (2 x robust spread, like
-        make_label_sheets), over every lap in the session, so new evidence gets a spread
+        """Normal lap-to-lap spread of every input in one corner (variance_settings.json, like
+        make_label_sheets and the live recap), over every lap in the session, so new evidence gets a spread
         too without rebuilding the sheets. Cached per corner."""
         key = (c["name"], c["start_m"], ref_id)
         cache = self.__dict__.setdefault("_xspread", {})
@@ -345,8 +345,9 @@ class Session:
             out = {}
             for k in FEATURES:
                 v = df[k].dropna() if k in df else pd.Series(dtype=float)
-                if len(v) >= 3:
-                    out[k] = round(2 * 1.4826 * float(np.median(np.abs(v - v.median()))), 2)
+                sp = normal_spread(v.tolist())
+                if sp is not None:
+                    out[k] = round(sp, 2)
             cache[key] = out
         return cache[key]
 
@@ -544,10 +545,11 @@ def feature_table(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, row: pd.Series, 
         if d is None:
             continue
         normal = _clean(spread.get(k)) if spread else None
-        clear = normal is not None and abs(d) > max(normal, 1e-9)
+        edge = float(variance_settings()["outside_usual_x"])
+        clear = normal is not None and abs(d) > max(edge * normal, 1e-9)
         rows.append({"key": k, "label": label, "unit": unit, "run": run_v, "ref": ref_v, "diff": d,
                      "says": phrase(k, d, unit) if d else "same",
-                     "normal": normal, "clear": bool(clear),
+                     "normal": normal, "clear": bool(clear), "edge": edge,
                      "score": abs(d) / normal if normal else 0.0})
     return rows
 
