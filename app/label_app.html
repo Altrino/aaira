@@ -567,6 +567,13 @@ function drawMap(x0, x1) {
   const lat0 = T.ref.lat[idx[0]], k = Math.cos(lat0 * Math.PI / 180), EX = S.exag ? 5 : 1;
   const raw = (who, j) => [(T[who].lon[j] - T.ref.lon[idx[0]]) * 111320 * k, (T[who].lat[j] - lat0) * 110540];
   const inC = j => T.dist[j] >= c.start_m && T.dist[j] <= c.end_m;
+  const nCache = {};
+  const refNormal = j => {          // left-pointing unit normal of the reference line (over about 10 m)
+    if (nCache[j]) return nCache[j];
+    const lo = Math.max(idx[0], j - 3), hi = Math.min(idx[idx.length - 1], j + 3);
+    const a = raw("ref", lo), b = raw("ref", hi), dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
+    return (nCache[j] = [-dy / L, dx / L]);
+  };
   // fit the turning part: corner start to 60 m past the later full throttle (the rest is straight)
   const ft = (S.data.features.find(f => f.key === "full_throttle_m") || {});
   const fitEnd = Math.min(c.end_m, c.start_m + Math.max(ft.ref ?? 1e9, ft.run ?? 0) + 60);
@@ -582,7 +589,12 @@ function drawMap(x0, x1) {
   if ((W >= H ? e1[0] < e0[0] : e1[1] > e0[1])) ang += Math.PI;
   const P = (who, j) => {          // with Gap x5, your line is drawn 5x further from the reference
     let p = raw(who, j);
-    if (who === "run" && EX > 1) { const b = raw("ref", j); p = [b[0] + EX * (p[0] - b[0]), b[1] + EX * (p[1] - b[1])]; }
+    if (who === "run" && EX > 1) {
+      // only the sideways part of the gap is enlarged: at the same lap distance the cars can also
+      // be a little apart along the track, and enlarging that kinks the line in tight corners
+      const b = raw("ref", j), n = refNormal(j), side = (p[0] - b[0]) * n[0] + (p[1] - b[1]) * n[1];
+      p = [b[0] + EX * side * n[0], b[1] + EX * side * n[1]];
+    }
     return rot(p, ang);
   };
   const fit = fitJ.flatMap(j => [P("ref", j), P("run", j)]);
