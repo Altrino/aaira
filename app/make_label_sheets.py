@@ -1,5 +1,6 @@
 """Build the pilot labeling sheet from one session of laps.
 
+    python app/make_label_sheets.py laps/my_session            (default: --reference corner_best)
     python app/make_label_sheets.py laps/my_session tracks/my_track.json --reference best_lap
     python app/make_label_sheets.py laps/my_session tracks/my_track.json --reference stitched
     python app/make_label_sheets.py laps/my_session tracks/my_track.json --reference external \
@@ -7,7 +8,10 @@
 
 What it does, in order:
  1. Puts every lap on a 1 m distance grid so laps line up meter by meter.
- 2. Picks the reference for each complex:
+ 2. Corners run brake to brake: from 30 m before a corner's brake or lift point to the
+    next corner's, so exits and the straight after count to the corner they come out of.
+    Picks the reference:
+      corner_best  each corner's fastest clean run (default; a loss is never negative)
       best_lap  the fastest whole lap (what you need to do it every lap)
       stitched  the fastest run of each complex from any lap (your optimal lap)
       external  one lap you supply, e.g. a fast Garage 61 or pro lap
@@ -107,8 +111,15 @@ def noise_by_corner(laps: dict, track: dict, base: dict, incident: set = frozens
 
 
 def pick_references(laps: dict, track: dict, kind: str, ext_lap: pd.DataFrame | None):
-    """Return {complex name: (reference lap id, reference lap data)}."""
+    """Return {complex name: (reference lap id, lap data)}; with corner_best also
+    {("corner", corner name): (lap id, lap data)} = that corner's fastest baseline run."""
     refs = {}
+    if kind == "corner_best":
+        for cx in track["complexes"]:
+            for c in cx["corners"]:
+                k = min(laps, key=lambda k: segment_time(laps[k], c["start_m"], c["end_m"]))
+                refs[("corner", c["name"])] = (k, laps[k])
+        kind = "stitched"                 # sections compare against their own fastest run
     if kind == "best_lap":
         best = min(laps, key=lambda k: lap_time(laps[k]))
         return {cx["name"]: (best, laps[best]) for cx in track["complexes"]}
@@ -120,17 +131,23 @@ def pick_references(laps: dict, track: dict, kind: str, ext_lap: pd.DataFrame | 
     return refs
 
 
+def ref_for(refs: dict, cx: dict, c: dict):
+    """The reference run for one corner: its own fastest run (corner_best), else the section's."""
+    return refs.get(("corner", c["name"]), refs[cx["name"]])
+
+
 def build_items(laps: dict, track: dict, refs: dict, noise: pd.DataFrame, ref_kind: str, context: dict,
                 mistakes: set) -> pd.DataFrame:
     stats = {r.corner: r for r in noise.itertuples()}
     rows = []
     for lap_id, lap in laps.items():
         for cx in track["complexes"]:
-            ref_id, ref = refs[cx["name"]]
-            if ref_id == lap_id:
-                continue  # the reference itself has nothing to explain
-            cx_delta = segment_time(lap, cx["start_m"], cx["end_m"]) - segment_time(ref, cx["start_m"], cx["end_m"])
+            cx_ref = refs[cx["name"]][1]
+            cx_delta = segment_time(lap, cx["start_m"], cx["end_m"]) - segment_time(cx_ref, cx["start_m"], cx["end_m"])
             for c in cx["corners"]:
+                ref_id, ref = ref_for(refs, cx, c)
+                if ref_id == lap_id:
+                    continue  # the reference run itself has nothing to explain
                 run_seg, ref_seg = segment(lap, c["start_m"], c["end_m"]), segment(ref, c["start_m"], c["end_m"])
                 run_f, ref_f = corner_features(run_seg), corner_features(ref_seg)
                 line_f = line_features(run_seg, ref_seg, ref_f["apex_m"])
@@ -139,6 +156,7 @@ def build_items(laps: dict, track: dict, refs: dict, noise: pd.DataFrame, ref_ki
                     "complex": cx["name"],
                     "corner": c["name"],
                     "reference": f"{ref_kind}:{ref_id}",
+                    "ref_lap": ref_id,
                     "complex_delta_s": round(cx_delta, 3),
                     "corner_vs_median_s": round(segment_time(lap, c["start_m"], c["end_m"]) - stats[c["name"]].median_s, 3),
                     "gate_s": stats[c["name"]].gate_s,
@@ -295,18 +313,49 @@ def auto_track(laps: dict, folder: Path) -> dict:
         start, end = d[a] - 30, d[b] + 20
         if end - start >= 20:
             spans.append((float(max(start, 0)), float(min(end, length))))
-    corners = name_corners(spans, turns, length)
+    corners = brake_to_brake(name_corners(spans, turns, length), best, length)
     for c in corners:
-        mid = (c["start_m"] + c["end_m"]) / 2
-        cx = next(x for x in complexes if x["start_m"] <= mid <= x["end_m"])
-        seg = best[(best["dist"] >= c["start_m"]) & (best["dist"] <= c["end_m"])]
-        c["brakes"] = bool(len(seg) and seg["brake"].max() > 0.1)   # used to fit staged mistakes
+        onset = c["start_m"] + LEAD_M         # a corner belongs to the sector its braking starts in
+        cx = next((x for x in complexes if x["start_m"] <= onset < x["end_m"]), complexes[-1])
         cx["corners"].append(c)
     complexes = [c for c in complexes if c["corners"]]
+    for cx in complexes:                  # a section = its corners, end to end
+        cx["start_m"], cx["end_m"] = cx["corners"][0]["start_m"], cx["corners"][-1]["end_m"]
     print(f"No track file: using {len(complexes)} sectors with corners "
           f"({'iRacing sectors' if p.exists() else '10 equal sectors'}), "
           + ("corners named by the track's official turns." if turns else "corners found and numbered automatically (T1, T2... in track order)."))
     return {"name": "auto", "complexes": complexes}
+
+
+LEAD_M = 30          # a corner starts this far before its brake or lift point
+
+
+def brake_to_brake(corners: list[dict], best, length: float) -> list[dict]:
+    """Albert's rule: a corner runs from just before its braking point to the next braking
+    point, so exit and the straight after it belong to the corner they come out of.
+    Start = 30 m before the first brake or lift on the reference lap; end = where the next
+    corner starts; the last corner ends at the line. A corner with no brake and no lift
+    (flat) joins the corner before it (names joined, e.g. 'T5-T6')."""
+    d = best["dist"].values
+    slow = (best["brake"].values > 0.1) | (best["throttle"].values < 0.9)
+    out = []
+    for c in sorted(corners, key=lambda c: c["start_m"]):
+        idx = np.nonzero((d >= c["start_m"]) & (d <= c["end_m"]) & slow)[0]
+        seg = (d >= c["start_m"]) & (d <= c["end_m"])
+        brakes = bool(seg.any() and best["brake"].values[seg].max() > 0.1)
+        if len(idx) == 0 and out:                     # flat: part of the previous corner
+            first = out[-1]["name"].split("-")[0]
+            out[-1]["name"] = f"{first}-{c['name'].split('-')[-1]}"
+            continue
+        start = max(float(d[idx[0]]) - LEAD_M, 0.0) if len(idx) else float(c["start_m"])
+        if out and start <= out[-1]["start_m"]:       # same braking zone as the one before
+            out[-1]["name"] = f"{out[-1]['name'].split('-')[0]}-{c['name'].split('-')[-1]}"
+            out[-1]["brakes"] = out[-1]["brakes"] or brakes
+            continue
+        out.append({"name": c["name"], "start_m": int(start), "brakes": brakes})  # brakes: fits staged mistakes
+    for c, nxt in zip(out, out[1:] + [None]):
+        c["end_m"] = int(nxt["start_m"]) if nxt else int(length)
+    return out
 
 
 def name_corners(spans: list[tuple[float, float]], turns: list[dict], length: float) -> list[dict]:
@@ -370,7 +419,7 @@ def add_plots(pilot: pd.DataFrame, laps: dict, track: dict, refs: dict, out: Pat
     paths = []
     for _, it in pilot.iterrows():
         cx, c = _corner(track, it["complex"], it["corner"])
-        _, ref = refs[cx["name"]]
+        _, ref = ref_for(refs, cx, c)
         rel = "plots/" + it["item_id"].replace("|", "_") + ".png"
         title = f'{it["item_id"]}: {it["lap"]}, {it["corner"]} in {it["complex"]} ({it["corner_delta_s"]:+.3f} s) vs {it["reference"]}'
         plot_item(laps[it["lap"]], ref, cx["start_m"], cx["end_m"], c["start_m"], c["end_m"], title, out / rel)
@@ -385,7 +434,9 @@ def save_corners(track: dict, refs: dict, spread: pd.DataFrame, args, path: Path
           for r in spread.to_dict("records")}
     out = {"reference": args.reference, "laps_folder": str(args.laps.resolve()),
            "ref_lap_file": str(args.ref_lap.resolve()) if args.ref_lap else None,
-           "complexes": [{**cx, "ref_lap": refs[cx["name"]][0]} for cx in track["complexes"]],
+           "complexes": [{**cx, "ref_lap": refs[cx["name"]][0],
+                          "corners": [{**c, "ref_lap": ref_for(refs, cx, c)[0]} for c in cx["corners"]]}
+                         for cx in track["complexes"]],
            "spread": sp}
     path.write_text(json.dumps(out, indent=2, default=str))
 
@@ -394,7 +445,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("laps", type=Path)
     ap.add_argument("track", type=Path, nargs="?", help="optional hand-made track file; default: iRacing's sectors")
-    ap.add_argument("--reference", choices=["best_lap", "stitched", "external"], default="best_lap")
+    ap.add_argument("--reference", choices=["corner_best", "best_lap", "stitched", "external"], default="corner_best")
     ap.add_argument("--ref-lap", type=Path, help="lap CSV for --reference external")
     ap.add_argument("--n", type=int, default=30)
     ap.add_argument("--track-id", help="iRacing track id for official turn names, e.g. 'daytona 2011 road' "

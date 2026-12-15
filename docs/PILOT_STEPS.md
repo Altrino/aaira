@@ -54,15 +54,15 @@ Not needed: sections come from iRacing's own sectors, and corners are found auto
 ## 4. Build the sheets
 
 ```
-python app\make_label_sheets.py laps\<session> --reference best_lap
+python app\make_label_sheets.py laps\<session>
 ```
 - Corners are shown by the track's official turn numbers (e.g. Daytona T1...T12, Lime Rock T1-T2 Big Bend...), from Lovely Track Data. Tracks it doesn't cover get T1, T2... in track order. Old sessions: add `--track-id "daytona 2011 road"` once. Prints the noise report: each corner's typical time, lap-to-lap spread and gate (2x spread, at least 0.02 s). A run counts as a real loss only if it's slower than your typical run there by more than the gate.
 - Each run gets a `size` from its loss vs the reference: `easy_win` (over 0.3 s), `medium` (0.1 to 0.3 s), `fine_tune` (under 0.1 s). The 30-item sheet takes about a third of each, over-gate runs first.
 - Obvious mistakes are kept out of that baseline and tagged `obvious_mistake = yes`: laps with incident points, and runs slower than typical by more than 0.3 s or 5x the spread. They stay in the sheet to label.
 - Warm-up laps and active-reset laps (the car jumps along the track, or an impossible lap time) are left out automatically. Laps with an off-track that cost incident points stay as items but are never used as a reference or for noise. Offs with no incident points are legal track use: the lap stays clean.
-- Writes into `pilot\<session>`: `<session>_label_30_best_lap.csv` (label this one, on the labeling screen), `<session>_all_runs_best_lap.csv` (everything), plots, corner positions and the noise report. Plain CSV: you never need to open them.
+- Writes into `pilot\<session>`: `<session>_label_30_corner_best.csv` (label this one, on the labeling screen), `<session>_all_runs_corner_best.csv` (everything), plots, corner positions and the noise report. Plain CSV: you never need to open them.
 - `--reference stitched` compares each complex to your fastest run of it from any lap. `--reference external --ref-lap <lap csv>` compares to someone else's lap (keep that lap outside your laps folder).
-- Start with best_lap tonight. Same rubric for all three later.
+- Corners run brake to brake (30 m before one braking point to the next), and each corner is compared with its own fastest clean run (corner_best, the default). `--reference best_lap` compares with the fastest whole lap instead.
 
 ## 5. Label (about 1 min per item)
 
