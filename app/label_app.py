@@ -34,6 +34,8 @@ from lap_tools import FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resamp
 
 PORT = 8765
 MARGIN_M = 60          # traces show a little before and after the complex
+LINE_BEND_PTS = 20      # bend direction from heading change over this many trace points (2 m each)
+LINE_BEND_MIN = 0.05    # heading change (sine) below this = straight: keep the last bend's inside
 PHASE_MIN_M = 10       # a corner phase shorter than this is merged into the next
 STEP_M = 2             # trace resolution sent to the page (meters)
 RELABEL_WAIT_DAYS = 3
@@ -361,6 +363,7 @@ def traces(run: pd.DataFrame, ref: pd.DataFrame, a: float, b: float) -> dict:
                 nd = 7 if col in ("lat", "lon") else 3
                 tr[col] = [None if math.isnan(x) else round(float(x), nd) for x in y]
         out[name] = tr
+    out["line"] = line_offset(out["run"], out["ref"])
     t_run = np.interp(grid, run["dist"].values, run["t"].values)
     t_ref = np.interp(grid, ref["dist"].values, ref["t"].values)
     gap = (t_run - t_ref)
@@ -417,6 +420,38 @@ def time_phases(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, ff: dict) -> list[
         names = ["entry and exit", "full throttle"]
     return [{"name": n, "from_m": round(a), "to_m": round(b), "s": round(gap(b) - gap(a), 3)}
             for n, a, b in zip(names, cuts, cuts[1:])]
+
+
+def line_offset(run: dict, ref: dict) -> list | None:
+    """Sideways gap between your line and the reference at each point of the traces,
+    in meters. + = toward the inside of the bend the reference is in at that point
+    (bend direction from its heading change over about 40 m, held through straights)."""
+    if not all(k in d for d in (run, ref) for k in ("lat", "lon")):
+        return None
+    la = lambda tr, k: np.array([np.nan if v is None else v for v in tr[k]], dtype=float)
+    lat0 = np.nanmean(la(ref, "lat"))
+    xy = lambda tr: np.column_stack([(la(tr, "lon") - np.nanmean(la(ref, "lon"))) * 111_320 * np.cos(np.radians(lat0)),
+                                     (la(tr, "lat") - lat0) * 110_540])
+    a, b = xy(run), xy(ref)
+    if len(b) < 25 or np.isnan(b).all():
+        return None
+    h = np.gradient(b, axis=0)
+    h /= np.maximum(np.linalg.norm(h, axis=1, keepdims=True), 1e-9)
+    gap = a - b
+    side = h[:, 0] * gap[:, 1] - h[:, 1] * gap[:, 0]                 # + = left of the reference
+    w = LINE_BEND_PTS
+    cross = h[:-w, 0] * h[w:, 1] - h[:-w, 1] * h[w:, 0]               # + = bending left
+    bend = np.concatenate([np.full(w // 2, np.nan), cross, np.full(w - w // 2, np.nan)])
+    sign, cur = np.zeros(len(b)), 1.0
+    for i, c in enumerate(bend):
+        if c == c and abs(c) > LINE_BEND_MIN:
+            cur = 1.0 if c > 0 else -1.0
+        sign[i] = cur
+    first = next((i for i, c in enumerate(bend) if c == c and abs(c) > LINE_BEND_MIN), None)
+    if first is not None:
+        sign[:first] = sign[first]
+    inside = side * sign
+    return [None if x != x else round(float(x), 2) for x in inside]
 
 
 def feature_table(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, row: pd.Series, spread: dict) -> list[dict]:
