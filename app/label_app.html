@@ -639,14 +639,9 @@ function drawMap(x0, x1) {
   const fitEnd = Math.min(c.end_m, c.start_m + Math.max(ft.ref ?? 1e9, ft.run ?? 0) + 60);
   const fitJ = idx.filter(j => T.dist[j] >= c.start_m - 10 && T.dist[j] <= fitEnd);
   const W = svg.clientWidth || 400, H = svg.clientHeight || 300, pad = 18;
-  // turn the map so the corner runs along the card's long side, entry on the left
-  // (the small whole-track map keeps north up)
+  // north up, the same way round as the small whole-track map
   const q = fitJ.map(j => raw("ref", j)), cx = q.reduce((a, p) => a + p[0], 0) / q.length, cy = q.reduce((a, p) => a + p[1], 0) / q.length;
-  let sxx = 0, syy = 0, sxy = 0; for (const [x, y] of q) { sxx += (x - cx) ** 2; syy += (y - cy) ** 2; sxy += (x - cx) * (y - cy); }
-  let ang = 0.5 * Math.atan2(2 * sxy, sxx - syy) - (W >= H ? 0 : Math.PI / 2);
-  const rot = (p, a) => [(p[0] - cx) * Math.cos(-a) - (p[1] - cy) * Math.sin(-a), (p[0] - cx) * Math.sin(-a) + (p[1] - cy) * Math.cos(-a)];
-  const e0 = rot(q[0], ang), e1 = rot(q[q.length - 1], ang);
-  if ((W >= H ? e1[0] < e0[0] : e1[1] > e0[1])) ang += Math.PI;
+  const ang = 0, rot = (p, a) => [p[0] - cx, p[1] - cy];
   const P = (who, j) => {          // with Gap x5, your line is drawn 5x further from the reference
     let p = raw(who, j);
     if (who === "run" && EX > 1) {
@@ -664,6 +659,16 @@ function drawMap(x0, x1) {
   const ox = (W - (maxx - minx) * sc) / 2, oy = (H - (maxy - miny) * sc) / 2;
   const M = p => [ox + (p[0] - minx) * sc, H - (oy + (p[1] - miny) * sc)];
   S.mapXY = (who, j) => M(P(who, j)); S.mapIdx = idx;
+  // put the small whole-track map in whichever corner of the card the lines leave emptiest
+  const IW = 165, IH = 150, pts = idx.flatMap(j => [M(P("ref", j)), M(P("run", j))]).filter(([x, y]) => x >= 0 && x <= W && y >= 0 && y <= H);
+  const corners = [["right", "top"], ["left", "top"], ["right", "bottom"], ["left", "bottom"]];
+  const busy = ([hx, vy]) => pts.filter(([x, y]) => (hx === "right" ? x > W - IW : x < IW) && (vy === "top" ? y < IH : y > H - IH - 20)).length;
+  const best = corners.reduce((a, b) => busy(b) < busy(a) ? b : a);
+  const tr = document.getElementById("track");
+  tr.style.left = best[0] === "left" ? "10px" : "auto"; tr.style.right = best[0] === "right" ? "10px" : "auto";
+  tr.style.bottom = "auto";
+  const sy = svg.getBoundingClientRect().top - document.getElementById("mapcard").getBoundingClientRect().top;
+  tr.style.top = (best[1] === "top" ? sy + 2 : sy + H - 112 - 2) + "px";
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   const line = (who, sel, w, op) => {
     const js = idx.filter(sel);
@@ -761,12 +766,18 @@ function drawMarks() {
   const order = S.marks.filter(m => S.mapShow[m.kind === "gap" ? "gap" : m.mark] !== false).sort((a, b) => a.v - b.v);
   let out = "";
   for (const m of order) {
-    let off = BASE, lx, ly;
-    for (let tries = 0; tries < 8; tries++, off += STEP) {
-      lx = m.x + m.n[0] * m.side * off * k; ly = m.y + m.n[1] * m.side * off * k;
-      const px = lx / k, py = ly / k, w = m.mark.length * 3.4 + 6;
-      if (!placed.some(q => Math.abs(q[0] - px) < (q[2] + w) && Math.abs(q[1] - py) < 2 * R)) { placed.push([px, py, w]); break; }
+    let off = BASE, lx, ly, ok = false;
+    const B = S.mapBox, w = m.mark.length * 3.4 + 6;
+    const inView = (x, y) => x - w * k > B[0] && x + w * k < B[0] + B[2] && y - 8 * k > B[1] && y + 8 * k < B[1] + B[3];
+    for (const sd of [m.side, -m.side]) {          // the other side if this one runs off the map
+      for (off = BASE; off < BASE + 8 * STEP; off += STEP) {
+        lx = m.x + m.n[0] * sd * off * k; ly = m.y + m.n[1] * sd * off * k;
+        const px = lx / k, py = ly / k;
+        if (inView(lx, ly) && !placed.some(q => Math.abs(q[0] - px) < (q[2] + w) && Math.abs(q[1] - py) < 2 * R)) { placed.push([px, py, w]); ok = true; break; }
+      }
+      if (ok) { m.sd = sd; break; }
     }
+    if (!ok) { off = BASE; m.sd = m.side; lx = m.x + m.n[0] * m.side * off * k; ly = m.y + m.n[1] * m.side * off * k; }
     const col = m.kind === "gap" ? "#00441b" : `var(--${m.who})`;
     // a different mark for each, so pairs that sit close (B and I, min and T) are easy to tell apart:
     // B and T = thick bar with a filled tag; I = thin bar, plain letter; min = ring on the line
@@ -779,7 +790,7 @@ function drawMarks() {
     else if (base === "min") out += `<circle cx="${m.x}" cy="${m.y}" r="${4.5 * k}" fill="#fff" stroke="${col}" stroke-width="${2 * k}"/>`;
     else out += bar(0, 3.2);
     if (off > BASE)
-      out += `<path d="M${m.x + m.n[0] * m.side * T},${m.y + m.n[1] * m.side * T}L${lx - m.n[0] * m.side * 7 * k},${ly - m.n[1] * m.side * 7 * k}" stroke="${col}" stroke-width="1" opacity=".6"/>`;
+      out += `<path d="M${m.x + m.n[0] * m.sd * T},${m.y + m.n[1] * m.sd * T}L${lx - m.n[0] * m.sd * 7 * k},${ly - m.n[1] * m.sd * 7 * k}" stroke="${col}" stroke-width="1" opacity=".6"/>`;
     const filled = base === "B" || base === "T";      // B and T get a filled tag, I and min plain letters
     if (filled) out += `<rect x="${lx - 7 * k}" y="${ly - 7 * k}" width="${14 * k}" height="${14 * k}" rx="${3.5 * k}" fill="${col}"/>`;
     out += `<text x="${lx}" y="${ly + 4 * k}" text-anchor="middle" font-size="${(m.mark.length > 1 ? 10.5 : 11.5) * k}" ${m.kind === "gap" ? 'font-style="italic"' : ""} font-weight="700"
