@@ -53,6 +53,7 @@ GRIP_PCT = 98                # the limit = 98th percentile, so a kerb strike or 
 GRIP_MIN_SAMPLES = 30        # fewer samples in a speed/direction cell: borrow the next speed band
 GRIP_SMOOTH_M = 7            # meters of smoothing on the g channels (kerbs and bumps make spikes)
 GRIP_TURNING_G = 0.5         # sideways g above this = still turning (end of the corner's grip part)
+GRIP_FULL_THROTTLE = 0.98   # throttle at or above this = power-limited, end of the grip part
 GRIP_WINDOW_M = 20           # length of the stretch reported as "least grip used"
 
 
@@ -416,9 +417,16 @@ def grip_features(seg: pd.DataFrame, limit: dict, i_on: int, i_min: int) -> dict
     use = grip_use(seg, limit)
     d = seg["dist"].values - seg["dist"].values[0]
     lat, _ = _smooth_g(seg)
-    turning = np.flatnonzero(lat > GRIP_TURNING_G)
-    end = int(turning[-1]) if turning.size else i_min
-    end = max(end, i_min)
+    # The grip part ends where the car stops turning after the slowest point, or at full
+    # throttle (from there the engine, not the tires, sets the pace), whichever comes first.
+    # Taking the last turning sample instead ran on through flat-out banking (Daytona).
+    end = i_min
+    while end + 1 < len(lat) and lat[end + 1] > GRIP_TURNING_G:
+        end += 1
+    if "throttle" in seg:
+        full = np.flatnonzero(seg["throttle"].values[i_min:] >= GRIP_FULL_THROTTLE)
+        if full.size:
+            end = min(end, i_min + int(full[0]))
     if end - i_on < 3:
         return f
     entry, exit_ = use[i_on:i_min + 1], use[i_min:end + 1]
