@@ -226,7 +226,7 @@ class FinishPanel:
             except Exception:
                 pass
 
-    def find_ibt(self):
+    def find_ibt(self, tries: int = 0):
         ir = Path.home() / "Documents" / "iRacing"
         ibt = _recent_files(ir / "telemetry", "*.ibt", self.since)
         if not ibt:
@@ -237,6 +237,12 @@ class FinishPanel:
         try:
             from ibt_merge import merge
             msg = merge(self.session.out, ibt[-1])
+        except PermissionError as e:       # iRacing still has the file open
+            if tries < 24:                 # retry every 5 s for about 2 minutes
+                self.gps_lbl.config(text="   Waiting for iRacing to release the .ibt (exit the car to the menu)...")
+                self.root.after(5000, lambda: self.find_ibt(tries + 1))
+                return
+            msg = f"GPS not added ({e}). Close iRacing, then run app\\ibt_merge.py."
         except Exception as e:
             msg = f"GPS not added ({e}). Run ibt_merge.py later."
         self.files["gps"] = msg
