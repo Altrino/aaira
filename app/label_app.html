@@ -65,7 +65,7 @@
   #phases div:hover { outline:1px solid #c7ccd6; }
   #phases div.big { background:#fde8e6; }
   #phases b { display:block; font-size:13px; }
-  #feat td:first-child { width:55%; }
+  #feat td:nth-child(2) { width:55%; }
   table { border-collapse:collapse; width:100%; font-size:13px; }
   th { text-align:left; font-weight:600; color:var(--mute); font-size:12px; padding:3px 6px; border-bottom:1px solid var(--line); }
   td { padding:3px 6px; border-bottom:1px solid #f1f2f4; font-variant-numeric:tabular-nums; }
@@ -98,8 +98,11 @@
   .note { background:#f3f6ff; border-radius:8px; padding:8px 10px; font-size:13px; margin-top:10px; }
   .reveal { background:#fff4d6; border-radius:8px; padding:8px 10px; font-size:13px; margin-top:10px; }
   .hidden { display:none !important; }
-  tr.picked td:first-child { box-shadow:inset 3px 0 0 var(--accent); font-weight:600; }
-  #phases div.picked { outline:2px solid var(--accent); } 
+  td.ck { width:18px; padding:3px 0 3px 4px; color:var(--accent); font-weight:700; }
+  tr.f td.ck::before { content:"☐"; color:#c7ccd6; font-weight:400; }
+  tr.picked td.ck::before { content:"✓"; color:var(--accent); font-weight:700; }
+  tr.picked td { font-weight:600; }
+  #phases div::before { content:"☐ "; color:#9aa1ad; } #phases div.picked::before { content:"✓ "; color:var(--accent); font-weight:700; }
 </style>
 </head>
 <body>
@@ -137,11 +140,11 @@
       </div>
     </div>
     <div class="card" id="evid">
-      <div class="mute" style="font-size:12px">Where the time went <span style="font-size:11px">(click to mark as evidence)</span></div>
+      <div class="mute" style="font-size:12px">Where the time went</div>
       <div id="phases"></div>
-      <div style="display:flex;justify-content:space-between;align-items:baseline">
-        <div class="mute" style="font-size:12px"><span style="background:var(--hi);padding:0 4px">Yellow</span> = more than usual. Click rows to mark as evidence.</div>
-        <a id="allToggle" onclick="toggleAll()" style="font-size:12px">show all</a>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+        <div class="mute" style="font-size:12px">✓ = your evidence (click to mark) · <span style="background:var(--hi);padding:0 4px">yellow</span> = more than usual</div>
+        <a id="allToggle" onclick="toggleAll()" style="font-size:12px;white-space:nowrap">show all</a>
       </div>
       <table id="feat"></table>
       <div class="mute" style="font-size:11.5px;margin-top:4px">Positions are meters from the corner start.</div>
@@ -439,10 +442,13 @@ function drawStrip() {
 
 // ------------------------------------------------------------ inputs table
 function toggleAll() { S.showAll = !S.showAll; drawFeatures(); }
-function fmt(v, unit) {
+const PCT = ["peak_brake", "min_throttle", "throttle_lift"], WHOLE = ["steer_corrections", "gear_apex"];
+function fmt(v, unit, key) {          // values as a driver reads them: pedals in %, counts and gears whole
   if (v === null || v === undefined) return "";
-  const dp = ["m", "km/h", "%"].includes(unit) ? 0 : unit === "" || unit === "g" ? 2 : 1;
-  return v.toFixed(dp);
+  if (PCT.includes(key)) return Math.round(v * 100) + "%";
+  if (WHOLE.includes(key)) return String(Math.round(v));
+  const dp = ["m", "km/h", "%"].includes(unit) ? 0 : unit === "g" ? 2 : 1;
+  return v.toFixed(dp) + (unit === "%" ? "%" : "");
 }
 // Pick evidence right in the table: click a row (or a "where the time went" box) to mark it,
 // click again to unmark. Saved as evidence_items (which rows, with their numbers), so the
@@ -468,11 +474,11 @@ function drawFeatures() {
   if (!S.showAll) rows = rows.filter((r, n) => n < Math.max(nClear, 6) || evOf(r.key));   // rated rows always show
   document.getElementById("allToggle").textContent = S.showAll ? "show fewer" : `show all ${S.data.features.length}`;
   const t = document.getElementById("feat");
-  t.innerHTML = `<tr><th>What differs</th><th class="n">You</th><th class="n">Ref</th><th class="n" title="Normal lap-to-lap spread here">Normal ±</th></tr>` +
+  t.innerHTML = `<tr><th></th><th>What differs</th><th class="n">You</th><th class="n">Ref</th><th class="n" title="Normal lap-to-lap spread here">Normal ±</th></tr>` +
     rows.map(r => `<tr class="f ${r.clear ? "clear" : "dim"} ${evOf(r.key) ? "picked" : ""}" data-k="${r.key}" title="${esc(r.label)}">
-      <td>${esc(r.says)}</td><td class="n">${fmt(r.run, r.unit)}</td><td class="n">${fmt(r.ref, r.unit)}</td>
-      <td class="n mute">${r.normal == null ? "" : fmt(r.normal, r.unit)}</td></tr>`).join("") +
-    (!nClear && !S.showAll ? `<tr><td colspan="4" class="mute">Nothing differs more than usual here.</td></tr>` : "");
+      <td class="ck"></td><td>${esc(r.says)}</td><td class="n">${fmt(r.run, r.unit, r.key)}</td><td class="n">${fmt(r.ref, r.unit, r.key)}</td>
+      <td class="n mute">${r.normal == null ? "" : fmt(r.normal, r.unit, r.key)}</td></tr>`).join("");
+  if (!nClear && !S.showAll) t.insertAdjacentHTML("afterbegin", `<caption class="mute" style="text-align:left;font-size:12px;padding:2px 0 4px">Nothing beyond your normal spread here; these are the biggest differences.</caption>`);
   const item = r => ({key:r.key, says:r.says, diff:r.diff, run:r.run, ref:r.ref, normal:r.normal, beyond_normal:r.clear});
   t.querySelectorAll("tr.f").forEach(tr => tr.onclick = () => toggleEvidence(item(S.data.features.find(f => f.key === tr.dataset.k))));
 }
