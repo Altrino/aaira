@@ -19,6 +19,15 @@ from pathlib import Path
 SOURCE = "https://raw.githubusercontent.com/Lovely-Sim-Racing/lovely-track-data/main/data/iracing/{}.json"
 HERE = Path(__file__).parent / "tracks"
 
+# Corners are shown by number (Albert: numbers, not names). Where the source only has
+# names, these are the turn numbers drivers use for them. A track missing here gets its
+# named turns numbered T1, T2... in track order.
+NUMBERS = {
+    # Lime Rock classic layout, 7 turns (limerock.com turn-by-turn; Wikipedia: chicane at T5)
+    "limerock-2019-gp": {"Big Bend": "T1-T2", "Esses": "T3-T4", "Uphill": "T5",
+                         "West Bend": "T6", "Diving Turn": "T7"},
+}
+
 
 def track_file_id(track_id: str) -> str:
     """iRacing TrackName 'limerock 2019 gp' -> 'limerock-2019-gp' (also our folder prefix)."""
@@ -43,7 +52,7 @@ def official_turns(track_id: str) -> list[dict]:
     fid = track_file_id(track_id)
     for p in (HERE / "turns" / f"{fid}.json", HERE / "cache" / f"{fid}.json"):
         if p.exists():
-            return _parse(json.loads(p.read_text()))
+            return _numbered(_parse(json.loads(p.read_text())), fid)
     try:
         with urllib.request.urlopen(SOURCE.format(fid), timeout=5) as r:
             data = json.loads(r.read().decode("utf-8"))
@@ -51,7 +60,19 @@ def official_turns(track_id: str) -> list[dict]:
         return []                         # offline or track not covered: corners keep our own count
     (HERE / "cache").mkdir(parents=True, exist_ok=True)
     (HERE / "cache" / f"{fid}.json").write_text(json.dumps(data, indent=1))
-    return _parse(data)
+    return _numbered(_parse(data), fid)
+
+
+def _numbered(turns: list[dict], fid: str) -> list[dict]:
+    """Show turns as T-numbers; keep the source's name as 'label'."""
+    if all(re.fullmatch(r"T\d+(-T\d+)?", t["name"]) for t in turns):
+        return turns
+    known = NUMBERS.get(fid, {})
+    order = sorted(turns, key=lambda t: t.get("start_pct", t.get("pct", 0)))
+    for i, t in enumerate(order, 1):
+        t["label"] = t["name"]
+        t["name"] = known.get(t["name"], f"T{i}")
+    return turns
 
 
 def _parse(data: dict) -> list[dict]:

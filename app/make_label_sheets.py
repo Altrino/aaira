@@ -304,19 +304,19 @@ def auto_track(laps: dict, folder: Path) -> dict:
     complexes = [c for c in complexes if c["corners"]]
     print(f"No track file: using {len(complexes)} sectors with corners "
           f"({'iRacing sectors' if p.exists() else '10 equal sectors'}), "
-          + ("corners named by the track's official turns." if turns else "corners found and numbered automatically (C1, C2...)."))
+          + ("corners named by the track's official turns." if turns else "corners found and numbered automatically (T1, T2... in track order)."))
     return {"name": "auto", "complexes": complexes}
 
 
 def name_corners(spans: list[tuple[float, float]], turns: list[dict], length: float) -> list[dict]:
     """Corners named the way iRacing drivers know them.
-    Official turns with a range (e.g. Lime Rock's Big Bend) are corners as they are.
+    Official turns with a range (e.g. Lime Rock's T1-T2, Big Bend) are corners as they are.
     Official turns given as one point (Daytona's T1...T12) name the braking or lift zone
     they fall in; several in one zone become one corner ('T9-T11'); a point outside any
     zone (an easy flat kink) gets a short zone of its own. Without official turns, the
-    zones are numbered C1, C2... so they are never mistaken for official numbers."""
+    zones are numbered T1, T2... in track order (the usual way drivers name turns)."""
     if not turns:
-        return [{"name": f"C{i}", "start_m": int(a), "end_m": int(b)} for i, (a, b) in enumerate(spans, 1)]
+        return [{"name": f"T{i}", "start_m": int(a), "end_m": int(b)} for i, (a, b) in enumerate(spans, 1)]
     ranged = [t for t in turns if "start_pct" in t]
     if ranged:
         return [{"name": t["name"], "start_m": int(t["start_pct"] * length), "end_m": int(t["end_pct"] * length)}
@@ -441,8 +441,9 @@ def main() -> None:
     spans = {c["name"]: (c["start_m"], c["end_m"]) for cx in track["complexes"] for c in cx["corners"]}
     for lap_id, e in exps.items():       # did you actually do it? inferred when not known yet
         if lap_id in laps and "start_m" in e and e.get("done") is None:
-            e["done"] = staged_done(laps[lap_id], list(base.values()), e["start_m"], e["end_m"], e["cause"])
-            print(f"Staged lap {lap_id}: {e['instruction']} -> {'done' if e['done'] else 'not seen in the telemetry'}")
+            e["done"] = staged_done(laps[lap_id], list(base.values()), e["start_m"], e["end_m"], e["cause"],
+                                    raw=raw.get(lap_id))
+            print(f"Staged lap {lap_id}: {e['instruction']} -> {'done' if e['done'] else 'unknown (gap in the data)' if e['done'] is None else 'not seen in the telemetry'}")
 
     def staged_here(r) -> bool:
         e = exps.get(r.lap)
