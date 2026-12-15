@@ -681,10 +681,12 @@ class State:
         }
 
     def save(self, rel: str, item_id: str, labels: dict) -> dict:
+        where = labels.get("labeled_on") or "home"
         if labels.get("invalid_reason"):
             labels = {"invalid_reason": labels["invalid_reason"], "notes": labels.get("notes", "")}
         elif labels.get("cause_1") not in LABELS:
             raise ValueError("Pick a cause first.")
+        labels = {**labels, "labeled_on": where}
         return self.sheet(rel).save(item_id, labels)
 
     # ---- after labeling
