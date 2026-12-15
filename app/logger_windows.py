@@ -20,6 +20,9 @@ from pathlib import Path
 from lap_tools import variance_settings
 
 BG, FG, DIM, OK, TODO, ACCENT = "#151515", "#eeeeee", "#9a9a9a", "#4cc26b", "#e0a33a", "#5aa0ff"
+# Checklist window colours by purpose: amber = warming up only; green = good or done (and faster);
+# SLOW = time lost; white = what to do or read; grey = progress and labels; blue panel = experiment.
+SLOW, EXP_BG = "#ff7a6b", "#1e3a6b"
 RATE_MAX = 15      # Finish panel: rate at most the last 15 corner notes
 EMPTY_PILL = "#6a6a6a"    # 3:1 against the dark background
 FONT = ("Segoe UI", 11)
@@ -28,9 +31,9 @@ CHECK = dict(fg=FG, bg=BG, selectcolor=BG, activebackground=BG, activeforeground
              anchor="w", justify="left", highlightthickness=0, bd=0, wraplength=0)
 
 
-def _label(parent, text, color=FG, bold=False, font=FONT, wrap=0):
+def _label(parent, text, color=FG, bold=False, font=FONT, wrap=0, bg=BG):
     f = (font[0], font[1], "bold") if bold else font
-    lbl = tk.Label(parent, text=text, fg=color, bg=BG, font=f, anchor="w", justify="left", wraplength=wrap)
+    lbl = tk.Label(parent, text=text, fg=color, bg=bg, font=f, anchor="w", justify="left", wraplength=wrap)
     lbl.pack(fill="x", anchor="w")
     return lbl
 
@@ -41,10 +44,10 @@ def _pills_row(parent, text, n, of, color, note="", small=False):
     row = tk.Frame(parent, bg=BG)
     row.pack(fill="x", anchor="w", pady=1)
     font = SMALL if small else FONT
-    tk.Label(row, text=text, fg=color, bg=BG, font=font).pack(side="left")
+    tk.Label(row, text=text, fg=DIM, bg=BG, font=font).pack(side="left")      # label grey, pills carry the colour
     _pills(row, n, of, color, small).pack(side="left", padx=(8, 0))
     if note:
-        tk.Label(row, text=note, fg=color, bg=BG, font=font).pack(side="left", padx=(8, 0))
+        tk.Label(row, text=note, fg=FG, bg=BG, font=font).pack(side="left", padx=(8, 0))
 
 
 def _pills(parent, n, of, color, small=False):
@@ -169,42 +172,46 @@ class Overlay:
                 ph = state["phase"]
                 _label(self.frame, ph, TODO if ph.startswith("WARM") else ACCENT if ph.startswith("EXPERIMENT") else OK,
                        bold=True, font=("Segoe UI", 16))
-            # Staged mistakes: biggest things on screen, few words.
+            # Staged mistakes: biggest things on screen, few words, on their own blue panel.
             if state.get("experiment"):    # the lap being driven
-                _label(self.frame, "THIS LAP", TODO, bold=True)
-                _label(self.frame, state["experiment"], TODO, bold=True, font=("Segoe UI", 26))
+                box = tk.Frame(self.frame, bg=EXP_BG, padx=10, pady=6)
+                box.pack(fill="x", pady=(4, 4))
+                _label(box, "THIS LAP", "#bcd0f5", bold=True, bg=EXP_BG)
+                _label(box, state["experiment"], FG, bold=True, font=("Segoe UI", 26), bg=EXP_BG)
                 if state.get("cue"):
-                    _label(self.frame, state["cue"], OK, bold=True, font=("Segoe UI", 30))
+                    _label(box, state["cue"], OK, bold=True, font=("Segoe UI", 30), bg=EXP_BG)
                 elif state.get("where"):
-                    _label(self.frame, state["where"], DIM, font=SMALL)
+                    _label(box, state["where"], "#bcd0f5", font=SMALL, bg=EXP_BG)
             if state.get("experiment_next"):   # announced one lap ahead
-                _label(self.frame, "NEXT LAP", ACCENT, bold=True)
-                _label(self.frame, state["experiment_next"], ACCENT, bold=True, font=("Segoe UI", 22))
+                box = tk.Frame(self.frame, bg=EXP_BG, padx=10, pady=6)
+                box.pack(fill="x", pady=(4, 4))
+                _label(box, "NEXT LAP", "#bcd0f5", bold=True, bg=EXP_BG)
+                _label(box, state["experiment_next"], FG, bold=True, font=("Segoe UI", 22), bg=EXP_BG)
                 if state.get("where_next"):
-                    _label(self.frame, state["where_next"] + ". Rest of that lap normal.", DIM, font=SMALL)
+                    _label(box, state["where_next"] + ". Rest of that lap normal.", "#bcd0f5", font=SMALL, bg=EXP_BG)
             # lap time and best: iRacing shows them already (still printed in the terminal)
             for it in state.get("items", []):
                 # only what still needs doing (clean laps always): the rest is in the terminal
                 if it["manual"] or (it["done"] and it["id"] != "clean_laps"):
                     continue
-                color = OK if it["done"] else TODO
+                color = OK if it["done"] else FG        # progress is neutral; green once reached
                 if "count" in it:
                     _pills_row(self.frame, it["label"], *it["count"], color, it.get("note", ""))
                 elif "counts" in it:
                     if not it["counts"]:
                         continue
-                    _label(self.frame, it["label"], color)
+                    _label(self.frame, it["label"], DIM)
                     grid = tk.Frame(self.frame, bg=BG)
                     grid.pack(fill="x", anchor="w")
                     for r, (name, n, of) in enumerate(it["counts"]):   # one row per section, pills lined up
-                        c = OK if n >= of else TODO
+                        c = OK if n >= of else FG
                         name = name.split("(", 1)[-1].rstrip(")")         # 'S1 (T1-T2)' -> 'T1-T2': turn numbers only
-                        tk.Label(grid, text=name, fg=c, bg=BG, font=SMALL, anchor="w").grid(row=r, column=0, sticky="w", padx=(14, 0))
+                        tk.Label(grid, text=name, fg=DIM, bg=BG, font=SMALL, anchor="w").grid(row=r, column=0, sticky="w", padx=(14, 0))
                         _pills(grid, n, of, c, small=True).grid(row=r, column=1, sticky="w", padx=(8, 0))
                 else:
                     _label(self.frame, f"{it['label']}: {it['value']}", color)
             if state.get("next") and not state["next"].startswith("Keep driving normally"):   # only real actions
-                _label(self.frame, "Next: " + state["next"], ACCENT, bold=True)
+                _label(self.frame, "Next: " + state["next"], FG, bold=True)
             self._recap(state.get("recap"))
             if state.get("cue", "").endswith(" m") and state.get("experiment"):
                 say = "Heads up: " + state["experiment"]       # spoken once, about 6 s before the corner
@@ -219,27 +226,27 @@ class Overlay:
 
     def _recap(self, recap):
         """Last lap vs your usual, readable at a glance: only corners outside your usual (at
-        most live_max_corners, biggest first), big, each with one short reason. Amber = slower,
+        most live_max_corners, biggest first), big, each with one short reason. Red = slower,
         green = faster. Everything else stays in the terminal."""
         if not recap:
             return
         tk.Frame(self.frame, bg="#444444", height=1).pack(fill="x", pady=(8, 4))
         if "need" in recap:            # waiting for enough clean laps: pills, no fractions
-            _pills_row(self.frame, recap["title"], recap["have"], recap["need"], DIM)
+            _pills_row(self.frame, recap["title"], recap["have"], recap["need"], FG)
             return
         if "waiting" in recap:
             _label(self.frame, recap["waiting"], DIM, font=SMALL)
             return
         out = [r for r in recap.get("rows", []) if r["out"]]
         if not out:
-            _label(self.frame, "Last lap: every corner as usual.", OK)
+            _label(self.frame, "Last lap: every corner as usual.", DIM)
             return
         _label(self.frame, "LAST LAP vs USUAL", DIM, bold=True, font=SMALL)
         for r in out[:int(variance_settings().get("live_max_corners", 3))]:
-            color = TODO if r["d"] > 0 else OK
+            color = SLOW if r["d"] > 0 else OK
             _label(self.frame, f"{r['corner']}  {r['d']:+.2f} s", color, bold=True, font=("Segoe UI", 18))
             if r.get("why"):
-                _label(self.frame, r["why"], color, font=FONT)
+                _label(self.frame, r["why"], FG, font=FONT)
 
     def reset_usual(self):
         self.session.reset_norm()
