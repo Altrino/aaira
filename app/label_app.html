@@ -136,9 +136,9 @@
       <svg id="track"></svg>
       <div id="mapkey" title="Click an item to show or hide it">
         <span class="k" data-k="B"><svg width="12" height="14"><path d="M6 2V12" stroke="#374151" stroke-width="3.2" stroke-linecap="round"/></svg><b class="pill">B</b> brakes on</span>
-        <span class="k" data-k="I"><svg width="12" height="14"><path d="M4 2V12M8 2V12" stroke="#374151" stroke-width="1.4" stroke-linecap="round"/></svg><b>I</b> turn-in</span>
+        <span class="k" data-k="I"><svg width="12" height="14"><path d="M6 2V12" stroke="#374151" stroke-width="1.3" stroke-linecap="round"/></svg><b>I</b> turn-in</span>
         <span class="k" data-k="min"><svg width="12" height="14"><circle cx="6" cy="7" r="4" fill="#fff" stroke="#374151" stroke-width="2"/></svg><b>min</b> slowest point</span>
-        <span class="k" data-k="T"><svg width="12" height="14"><path d="M6 3V12M2 3H10" stroke="#374151" stroke-width="2" stroke-linecap="round"/></svg><b class="pill">T</b> throttle on</span>
+        <span class="k" data-k="T"><svg width="12" height="14"><path d="M6 2V12" stroke="#374151" stroke-width="3.2" stroke-linecap="round"/></svg><b class="pill">T</b> throttle on</span>
         <span class="k" data-k="gap">Gap shading <small>0</small><i class="ramp"></i><small><span id="gapMax">2</span> m</small></span>
         <span class="k" data-k="ticks"><i class="tk" style="background:#74c476;width:10px;height:2px"></i>10 m ticks</span>
       </div>
@@ -758,15 +758,15 @@ function drawMarks() {
     }
     const col = m.kind === "gap" ? "#00441b" : `var(--${m.who})`;
     // a different mark for each, so pairs that sit close (B and I, min and T) are easy to tell apart:
-    // B = solid bar, I = double thin bar, min = ring on the line, T = bar with a cap
+    // B and T = thick bar with a filled tag; I = thin bar, plain letter; min = ring on the line
     const n = m.n, t = [n[1], -n[0]], bar = (o, w) =>
       `<path d="M${m.x + t[0] * o - n[0] * T},${m.y + t[1] * o - n[1] * T}L${m.x + t[0] * o + n[0] * T},${m.y + t[1] * o + n[1] * T}" stroke="${col}" stroke-width="${w}" stroke-linecap="round"/>`;
     const base = m.mark.split(" ")[0];
     if (m.kind === "gap") {}
     else if (base === "B") out += bar(0, 3.2);
-    else if (base === "I") out += bar(-2.2 * k, 1.4) + bar(2.2 * k, 1.4);
+    else if (base === "I") out += bar(0, 1.3);
     else if (base === "min") out += `<circle cx="${m.x}" cy="${m.y}" r="${4.5 * k}" fill="#fff" stroke="${col}" stroke-width="${2 * k}"/>`;
-    else out += bar(0, 2) + `<path d="M${m.x + n[0] * m.side * T - t[0] * 4 * k},${m.y + n[1] * m.side * T - t[1] * 4 * k}L${m.x + n[0] * m.side * T + t[0] * 4 * k},${m.y + n[1] * m.side * T + t[1] * 4 * k}" stroke="${col}" stroke-width="2" stroke-linecap="round"/>`;
+    else out += bar(0, 3.2);
     if (off > BASE)
       out += `<path d="M${m.x + m.n[0] * m.side * T},${m.y + m.n[1] * m.side * T}L${lx - m.n[0] * m.side * 7 * k},${ly - m.n[1] * m.side * 7 * k}" stroke="${col}" stroke-width="1" opacity=".6"/>`;
     const filled = base === "B" || base === "T";      // B and T get a filled tag, I and min plain letters
