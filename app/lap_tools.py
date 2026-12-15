@@ -241,7 +241,8 @@ def corner_features(seg: pd.DataFrame, limit: dict | None = None) -> dict:
     i_min = int(np.argmin(v))
     f["entry_kmh"] = v[0]
     f["min_kmh"] = v[i_min]
-    f["apex_m"] = d[i_min]                             # where minimum speed happens
+    f["apex_m"] = d[i_min]                             # where minimum speed happens: the SLOWEST point,
+                                                       # not the apex (that often comes later)
     f["exit_kmh"] = v[-1]
 
     # --- rotation: steering needed per g of cornering at the apex, and corrections
