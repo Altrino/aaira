@@ -44,7 +44,12 @@
   #mapcard { flex:1.35; min-height:0; display:flex; flex-direction:column; position:relative; padding:8px 10px; }
   #mapcard .top { display:flex; align-items:center; gap:8px; font-size:12px; }
   #mapcard .top button { padding:2px 8px; font-size:12px; }
-  #mapkey { font-size:11.5px; color:var(--mute); }
+  #mapkey { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:center; font-size:11.5px; color:var(--mute); padding-top:4px; border-top:1px solid #f1f2f4; }
+  #mapkey .k { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
+  #mapkey b { color:var(--ink); }
+  #mapkey .tk { display:inline-block; width:2.5px; height:11px; border-radius:2px; background:linear-gradient(var(--ref) 50%, var(--run) 50%); }
+  #mapkey .ramp { display:inline-block; width:64px; height:8px; border-radius:2px; background:linear-gradient(90deg,#f7fcf5,#c7e9c0,#74c476,#238b45,#00441b); border:1px solid #e5e7eb; }
+  #mapkey small { font-size:10.5px; }
   #evid { flex:1; min-height:0; overflow:auto; }
   #track { position:absolute; right:10px; top:34px; width:132px; height:112px; background:rgba(255,255,255,.85);
            border:1px solid var(--line); border-radius:8px; pointer-events:none; }
@@ -116,8 +121,14 @@
         <span style="flex:1"></span><button id="exBtn" onclick="toggleExaggerate()" title="Draw the gap between the lines 5 times bigger">Gap ×5<kbd>L</kbd></button></div>
       <svg id="map"></svg>
       <svg id="track"></svg>
-      <div id="mapkey"><b style="color:#374151">B</b> brakes on · <b style="color:#374151">I</b> turn-in · <b style="color:#374151">min</b> slowest point · <b style="color:#374151">T</b> throttle on ·
-        gap <span style="display:inline-block;width:60px;height:8px;vertical-align:middle;border-radius:2px;background:linear-gradient(90deg,#f7fcf5,#c7e9c0,#74c476,#238b45,#00441b)"></span> 0 to <span id="gapMax">2</span> m (biggest gap here), ticks every 10 m</div>
+      <div id="mapkey">
+        <span class="k"><i class="tk"></i><b>B</b> brakes on</span>
+        <span class="k"><i class="tk"></i><b>I</b> turn-in</span>
+        <span class="k"><i class="tk"></i><b>min</b> slowest point</span>
+        <span class="k"><i class="tk"></i><b>T</b> throttle on</span>
+        <span class="k gapk" style="flex-basis:100%">Gap between the lines <small>0</small><i class="ramp"></i><small><span id="gapMax">2</span> m</small>
+          <span style="margin-left:8px">· ticks every 10 m join the same point of the lap</span></span>
+      </div>
     </div>
     <div class="card" id="evid">
       <div class="mute" style="font-size:12px">Where the time went</div>
