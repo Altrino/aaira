@@ -29,7 +29,7 @@ import pandas as pd
 APP = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP))
 
-from excel_sheet import CONFIDENCE, DIRECTIONS, INVALID_REASONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
+from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
 from lap_tools import corner_features, load_lap, resample_by_distance, segment  # noqa: E402
 
 PORT = 8765
@@ -37,7 +37,6 @@ MARGIN_M = 60          # traces show a little before and after the complex
 STEP_M = 2             # trace resolution sent to the page (meters)
 RELABEL_WAIT_DAYS = 3
 CURRENT_REFERENCE = "corner_best"   # make_label_sheets.py's default; sheets built another way are "old setup"  # blind relabel works best a few days after the first pass
-NO_DIRECTION = {"no_meaningful_loss", "insufficient_evidence", "car_control", "complex_setup"}
 
 # Plain names for the input features, in the order a driver meets them.
 FEATURES = {
@@ -262,7 +261,7 @@ def traces(run: pd.DataFrame, ref: pd.DataFrame, a: float, b: float) -> dict:
     for name, lap in (("run", run), ("ref", ref)):
         d = lap["dist"].values
         tr = {}
-        for col in ["speed", "throttle", "brake", "steer", "gear", "lat", "lon"]:
+        for col in ["speed", "throttle", "brake", "steer", "yaw_rate", "gear", "lat", "lon"]:
             v = lap[col].values
             if np.isnan(v).all():
                 continue
@@ -541,8 +540,8 @@ def make_handler(state: State):
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             try:
                 if u.path == "/":
-                    cfg = {"labels": LABELS, "directions": DIRECTIONS, "confidence": CONFIDENCE,
-                           "no_direction": sorted(NO_DIRECTION), "rubric": RUBRIC_VERSION,
+                    cfg = {"labels": LABELS, "directions": DIRECTIONS, "dir_by_cause": DIRECTIONS_BY_CAUSE,
+                           "rubric": RUBRIC_VERSION,
                            "invalid_reasons": INVALID_REASONS}
                     self._send(200, page.replace("/*CONFIG*/{}", json.dumps(cfg)).encode(), "text/html; charset=utf-8")
                 elif u.path == "/api/home":
