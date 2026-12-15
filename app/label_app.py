@@ -30,6 +30,7 @@ APP = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP))
 
 from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
+from make_third_review import disagreements, make as make_third, third_of  # noqa: E402
 from lap_tools import FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment  # noqa: E402
 
 PORT = 8765
@@ -123,13 +124,29 @@ def label_sheets(root: Path) -> list[Path]:
     for p in sorted([*(root / "pilot").glob("*/*.csv"), *(root / "pilot").glob("*/*.xlsx")]):
         if p.name.startswith("~$"):
             continue   # Excel's lock file
-        if "_label_" in p.stem or p.stem.endswith("_blind_relabel"):
+        if p.stem.endswith("_final"):
+            continue   # final_labels.py output, not a sheet to label
+        if "_label_" in p.stem or p.stem.endswith(BLIND_SUFFIXES):
             out.append(p)
     return out
 
 
+BLIND_SUFFIXES = ("_blind_relabel", "_third_review")   # round 2 and round 3: both labeled blind
+
+
 def is_blind(sheet: Path) -> bool:
-    return sheet.stem.endswith("_blind_relabel")
+    return sheet.stem.endswith(BLIND_SUFFIXES)
+
+
+def round_of(sheet: Path) -> int:
+    return 3 if sheet.stem.endswith("_third_review") else 2 if sheet.stem.endswith("_blind_relabel") else 1
+
+
+def parent_rel(rel: str) -> str:
+    """The first-pass sheet a blind sheet belongs to (a third review is always .csv)."""
+    if rel.endswith("_third_review.csv"):
+        return rel.removesuffix("_third_review.csv")      # suffix added back by the caller
+    return rel.replace("_blind_relabel", "")
 
 
 def first_pass_of(blind: Path) -> Path:
@@ -596,13 +613,22 @@ class State:
             refs = sh.df["reference"].astype(str).str.split(":").str[0] if "reference" in sh.df else pd.Series(["best_lap"])
             ref_kind = refs.mode().iloc[0] if len(refs) else "best_lap"
             sessions = sorted({str(x).rsplit("_lap", 1)[0] for x in sh.df["lap"]})
-            entry = {"sheet": rel, "session": p.parent.name, "name": p.stem, "blind": blind,
+            entry = {"sheet": rel, "session": p.parent.name, "name": p.stem, "blind": blind, "round": round_of(p),
                      "n": n, "done": done, "ready": not missing, "missing": missing, "pending": sh.pending,
                      "mixed": len(sessions) > 1, "n_sessions": len(sessions), "ref_kind": ref_kind,
                      "mtime": p.stat().st_mtime, "old": ref_kind != CURRENT_REFERENCE}
             if not blind:
                 bp = blind_of(p)
                 entry["has_blind"] = bp.exists()
+                entry["has_third"] = third_of(p).exists()
+                entry["third_ready"] = 0          # disagreements waiting for a third review
+                if bp.exists() and not entry["has_third"]:
+                    try:
+                        b = self.sheet(bp.relative_to(self.root).as_posix())
+                        if b.done() >= len(b.df):
+                            entry["third_ready"] = len(disagreements(sh.df, b.df))
+                    except Exception:  # noqa: BLE001
+                        pass
                 last = max((v.get("saved_at", "") for v in sh.saved.values()), default="")
                 entry["relabel_from"] = ((datetime.fromisoformat(last) + timedelta(days=RELABEL_WAIT_DAYS))
                                          .strftime("%a %d %b") if last else "")
@@ -629,12 +655,14 @@ class State:
         for e in items:
             if "error" in e:
                 continue
-            parent = e["sheet"].replace("_blind_relabel", "") if e["blind"] else e["sheet"]
+            parent = parent_rel(e["sheet"]) if e["blind"] else e["sheet"]
+            if e.get("round") == 3:      # match the first pass whatever its file type
+                parent = next((k for k in keep if k.rsplit(".", 1)[0] == parent), parent)
             if parent in keep:
                 if e["blind"]:
                     e["old"] = next((f["old"] for f in firsts if f["sheet"] == parent), False)
                 out.append(e)
-        out.sort(key=lambda e: (e["old"], not e["mixed"], e["session"], e["blind"]))   # current first, the mixed set on top
+        out.sort(key=lambda e: (e["old"], not e["mixed"], e["session"], e.get("round", 1)))   # current first, the mixed set on top
         return out
 
     # ---- one item
@@ -666,7 +694,7 @@ class State:
             lambda x: str(x).rsplit("_lap", 1)[0]).nunique() == 1 else {})
         run_c, ref_c = segment(run, c["start_m"], c["end_m"]), segment(ref, c["start_m"], c["end_m"])
         return {
-            "i": i, "n": len(sh.df), "done": sh.done(), "blind": is_blind(sh.path),
+            "i": i, "n": len(sh.df), "done": sh.done(), "blind": is_blind(sh.path), "round": round_of(sh.path),
             "info": info, "labels": labels, "pending": sh.pending,
             # what you were asked to stage: shown only after the item is labeled, so it can't bias you
             "staged": staged if labels.get("cause_1") or labels.get("invalid_reason") else ("hidden" if staged else ""),
@@ -699,12 +727,20 @@ class State:
                            capture_output=True, text=True)
         return {"msg": (r.stdout + r.stderr).strip()}
 
+    def make_third(self, rel: str) -> dict:
+        msg = make_third(self.path_of(rel))
+        return {"msg": msg}
+
     def check(self, rel: str) -> dict:
         p = self.path_of(rel)
         blind = blind_of(p)
         r = subprocess.run([sys.executable, str(APP / "pilot_pass_fail.py"), str(p), str(blind)],
                            capture_output=True, text=True)
-        return {"msg": (r.stdout + r.stderr).strip()}
+        msg = (r.stdout + r.stderr).strip()
+        if third_of(p).exists():        # final labels: 2 of 3; the score above stays rounds 1 vs 2
+            r = subprocess.run([sys.executable, str(APP / "final_labels.py"), str(p)], capture_output=True, text=True)
+            msg += "\n\n" + (r.stdout + r.stderr).strip()
+        return {"msg": msg}
 
     def rebuild(self, rel: str) -> dict:
         """Sessions built before the labeling screen have no corners file: rebuild their
@@ -789,6 +825,8 @@ def make_handler(state: State):
                     self._json({"msg": jump_replay(body.get("replay", ""), body.get("replay_file", ""))})
                 elif u.path == "/api/relabel":
                     self._json(state.make_relabel(body["sheet"]))
+                elif u.path == "/api/third":
+                    self._json(state.make_third(body["sheet"]))
                 elif u.path == "/api/check":
                     self._json(state.check(body["sheet"]))
                 elif u.path == "/api/rebuild":
