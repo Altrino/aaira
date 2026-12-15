@@ -29,10 +29,11 @@ Then follow [docs/PILOT_STEPS.md](docs/PILOT_STEPS.md) for driving, sheets and l
 | `docs` | Steps, screenshots, example sheet |
 | `laps` | Your recorded sessions (on your PC only) |
 | `pilot` | Your labeling sheets (on your PC only) |
+| `raw` | .ibt files, exports, backup zips (on your PC only) |
 
 ## Appendix
 
-- **What never gets uploaded:** `laps`, `pilot`, `sheets`, `.ibt` and replay files, Excel sheets, and `.venv` (see `.gitignore`).
+- **What never gets uploaded:** what's in `laps`, `pilot`, `raw`, `sheets`, `.ibt` and replay files, Excel sheets, and `.venv` (see `.gitignore`).
 - **Your own edits** (for example to `app\checklist.json`) are kept when you update. If an update can't merge them, it stops and changes nothing.
 - **Undo a bad update:** in PowerShell in the folder, `git log --oneline` lists versions; `git checkout <id>` goes back to one, `git checkout main` returns to the latest.
 - **Commands:** PowerShell blocks venv activation, so always run Python as `.venv\Scripts\python`, e.g. `.venv\Scripts\python app\prep_pilot.py laps\spa_1`.
