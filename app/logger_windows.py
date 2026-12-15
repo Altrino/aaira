@@ -72,7 +72,8 @@ def start_screen(checklist: dict, defaults: dict | None = None) -> dict | None:
     row("Save laps to", out, lambda: out.set(filedialog.askdirectory() or out.get()))
     _label(root, "Each session gets its own folder in here, named track_car_date_time automatically.", DIM, font=SMALL)
 
-    _label(root, "\nBefore you drive (all required)", ACCENT, bold=True)
+    if checklist.get("prestart"):     # optional: one-time setup lives in the README
+        _label(root, "\nBefore you drive (all required)", ACCENT, bold=True)
     checks = [tk.IntVar(value=0) for _ in checklist.get("prestart", [])]
     for text, var in zip(checklist.get("prestart", []), checks):
         tk.Checkbutton(root, text=text, variable=var, command=lambda: update(), **CHECK).pack(fill="x")
