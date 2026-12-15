@@ -16,10 +16,10 @@ RUBRIC_VERSION = "v1.2"
 LABELS = {
     "brake_point": "Brake onset meters earlier or later",
     "brake_pressure": "Peak brake lower, or reached over more meters",
-    "brake_release": "Trail release ends earlier/later or tapers differently before the apex",
+    "brake_release": "Trail release ends earlier/later or tapers differently into the corner",
     "rotation": "More steering for the same yaw (understeer), or corrections and yaw spikes (oversteer)",
     "line": "Car placed differently on track (entry, apex or exit), from GPS: d_line_* columns",
-    "apex_position": "Minimum-speed point meters earlier or later",
+    "apex_position": "Apex (closest to the inside of the turn) earlier or later: judge it on the line map. The slowest point is not the apex",
     "coasting": "More meters with both pedals off between brake release and throttle",
     "throttle_pickup": "First throttle meters later",
     "throttle_commit": "Slower ramp to full, partial throttle, or a lift after pickup",

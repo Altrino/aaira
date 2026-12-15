@@ -158,7 +158,7 @@ def build_items(laps: dict, track: dict, refs: dict, noise: pd.DataFrame, ref_ki
                 run_seg, ref_seg = segment(lap, c["start_m"], c["end_m"]), segment(ref, c["start_m"], c["end_m"])
                 limit = (limits or {}).get(c["name"])     # this corner's own grip limit
                 run_f, ref_f = corner_features(run_seg, limit), corner_features(ref_seg, limit)
-                line_f = line_features(run_seg, ref_seg, ref_f["apex_m"])
+                line_f = line_features(run_seg, ref_seg, ref_f["apex_m"])   # "apex" = slowest point here
                 row = {
                     "lap": lap_id,
                     "complex": cx["name"],
@@ -362,6 +362,8 @@ def auto_track(laps: dict, folder: Path) -> dict:
 
 
 LEAD_M = 30          # a corner starts this far before its brake or lift point
+SLOW_GAP_M = 10      # brake released for less than this still counts as one braking zone
+MIN_CORNER_M = 60    # a corner starting closer than this to the previous one shares its braking zone
 
 
 def brake_to_brake(corners: list[dict], best, length: float) -> list[dict]:
@@ -381,8 +383,19 @@ def brake_to_brake(corners: list[dict], best, length: float) -> list[dict]:
             first = out[-1]["name"].split("-")[0]
             out[-1]["name"] = f"{first}-{c['name'].split('-')[-1]}"
             continue
-        start = max(float(d[idx[0]]) - LEAD_M, 0.0) if len(idx) else float(c["start_m"])
-        if out and start <= out[-1]["start_m"]:       # same braking zone as the one before
+        if len(idx):
+            # walk back to where this braking or lift zone really began: the second half of a
+            # chicane is found as its own turn, but its braking happened before it, so it
+            # starts with the brake already on. Same zone = same corner (merged below).
+            i = int(idx[0])
+            braking = best["brake"].values > 0.1
+            if braking[i]:              # only braking: partial throttle can run through several corners
+                while i > 0 and braking[max(i - SLOW_GAP_M, 0):i].any():
+                    i -= 1
+            start = max(float(d[i]) - LEAD_M, 0.0)
+        else:
+            start = float(c["start_m"])
+        if out and start < out[-1]["start_m"] + MIN_CORNER_M:   # same braking zone as the one before
             out[-1]["name"] = f"{out[-1]['name'].split('-')[0]}-{c['name'].split('-')[-1]}"
             out[-1]["brakes"] = out[-1]["brakes"] or brakes
             continue
