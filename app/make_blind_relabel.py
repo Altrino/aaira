@@ -34,7 +34,7 @@ def main() -> None:
             spread = pd.read_excel(args.labeled, sheet_name="spread", header=1)
         except Exception:
             spread = None
-    sub = df.sample(n=min(args.n, len(df)), random_state=args.seed).drop(columns=LABEL_COLS)
+    sub = df.sample(n=min(args.n, len(df)), random_state=args.seed).drop(columns=LABEL_COLS, errors="ignore")
     write_sheet(sub, args.out, spread)
     print(f"Wrote {len(sub)} items to {args.out}")
 

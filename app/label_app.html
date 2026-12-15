@@ -45,7 +45,10 @@
   #mapcard .top { display:flex; align-items:center; gap:8px; font-size:12px; }
   #mapcard .top button { padding:2px 8px; font-size:12px; }
   #mapkey { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:center; font-size:11.5px; color:var(--mute); padding-top:4px; border-top:1px solid #f1f2f4; }
-  #mapkey .k { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
+  #mapkey .k { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; cursor:pointer; user-select:none;
+               border:1px solid var(--line); border-radius:12px; padding:1px 8px; }
+  #mapkey .k:hover { border-color:#c7ccd6; }
+  #mapkey .k.off { opacity:.4; text-decoration:line-through; }
   #mapkey b { color:var(--ink); }
   #mapkey .tk { display:inline-block; width:2.5px; height:11px; border-radius:2px; background:linear-gradient(var(--ref) 50%, var(--run) 50%); }
   #mapkey .ramp { display:inline-block; width:64px; height:8px; border-radius:2px; background:linear-gradient(90deg,#f7fcf5,#c7e9c0,#74c476,#238b45,#00441b); border:1px solid #e5e7eb; }
@@ -55,13 +58,14 @@
            border:1px solid var(--line); border-radius:8px; pointer-events:none; }
   #title { font-size:16px; font-weight:600; margin-bottom:4px; }
   #map { width:100%; flex:1; min-height:0; display:block; }
-  #map { cursor:grab; } #map path { vector-effect:non-scaling-stroke; }
+  #map { cursor:grab; user-select:none; -webkit-user-select:none; } #map path { vector-effect:non-scaling-stroke; }
+  #map text, #track text, #plot text { user-select:none; -webkit-user-select:none; pointer-events:none; }
   #phases { display:flex; gap:4px; margin:6px 0 8px; }
   #phases div { flex:1; border-radius:6px; padding:4px 6px; font-size:12px; cursor:pointer; background:#f1f3f7; line-height:1.25; }
   #phases div:hover { outline:1px solid #c7ccd6; }
   #phases div.big { background:#fde8e6; }
   #phases b { display:block; font-size:13px; }
-  #feat td:first-child { width:55%; }
+  #feat td:nth-child(2) { width:55%; }
   table { border-collapse:collapse; width:100%; font-size:13px; }
   th { text-align:left; font-weight:600; color:var(--mute); font-size:12px; padding:3px 6px; border-bottom:1px solid var(--line); }
   td { padding:3px 6px; border-bottom:1px solid #f1f2f4; font-variant-numeric:tabular-nums; }
@@ -94,6 +98,15 @@
   .note { background:#f3f6ff; border-radius:8px; padding:8px 10px; font-size:13px; margin-top:10px; }
   .reveal { background:#fff4d6; border-radius:8px; padding:8px 10px; font-size:13px; margin-top:10px; }
   .hidden { display:none !important; }
+  .us { display:inline-flex; align-items:center; gap:6px; justify-content:flex-end; white-space:nowrap; }
+  .usbar { position:relative; display:inline-block; width:44px; height:6px; background:#f1f3f7; border-radius:3px; }
+  .usbar i { position:absolute; left:0; top:0; bottom:0; border-radius:3px; }
+  .usbar b { position:absolute; left:25%; top:-2px; bottom:-2px; width:1px; background:#6b7280; }
+  td.ck { width:18px; padding:3px 0 3px 4px; color:var(--accent); font-weight:700; }
+  tr.f td.ck::before { content:"☐"; color:#c7ccd6; font-weight:400; }
+  tr.picked td.ck::before { content:"✓"; color:var(--accent); font-weight:700; }
+  tr.picked td { font-weight:600; }
+  #phases div::before { content:"☐ "; color:#9aa1ad; } #phases div.picked::before { content:"✓ "; color:var(--accent); font-weight:700; }
 </style>
 </head>
 <body>
@@ -121,21 +134,21 @@
         <span style="flex:1"></span><button id="exBtn" onclick="toggleExaggerate()" title="Draw the gap between the lines 5 times bigger">Gap ×5<kbd>L</kbd></button></div>
       <svg id="map"></svg>
       <svg id="track"></svg>
-      <div id="mapkey">
-        <span class="k"><i class="tk"></i><b>B</b> brakes on</span>
-        <span class="k"><i class="tk"></i><b>I</b> turn-in</span>
-        <span class="k"><i class="tk"></i><b>min</b> slowest point</span>
-        <span class="k"><i class="tk"></i><b>T</b> throttle on</span>
-        <span class="k gapk" style="flex-basis:100%">Gap between the lines <small>0</small><i class="ramp"></i><small><span id="gapMax">2</span> m</small>
-          <span style="margin-left:8px">· ticks every 10 m join the same point of the lap</span></span>
+      <div id="mapkey" title="Click an item to show or hide it">
+        <span class="k" data-k="B"><i class="tk"></i><b>B</b> brakes on</span>
+        <span class="k" data-k="I"><i class="tk"></i><b>I</b> turn-in</span>
+        <span class="k" data-k="min"><i class="tk"></i><b>min</b> slowest point</span>
+        <span class="k" data-k="T"><i class="tk"></i><b>T</b> throttle on</span>
+        <span class="k" data-k="gap">Gap shading <small>0</small><i class="ramp"></i><small><span id="gapMax">2</span> m</small></span>
+        <span class="k" data-k="ticks"><i class="tk" style="background:#74c476;width:10px;height:2px"></i>10 m ticks</span>
       </div>
     </div>
     <div class="card" id="evid">
       <div class="mute" style="font-size:12px">Where the time went</div>
       <div id="phases"></div>
-      <div style="display:flex;justify-content:space-between;align-items:baseline">
-        <div class="mute" style="font-size:12px"><span style="background:var(--hi);padding:0 4px">Yellow</span> = more than usual. Click to add as evidence.</div>
-        <a id="allToggle" onclick="toggleAll()" style="font-size:12px">show all</a>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+        <div class="mute" style="font-size:12px">✓ = your evidence (click to mark) · <span style="background:var(--hi);padding:0 4px">yellow</span> = beyond your usual</div>
+        <a id="allToggle" onclick="toggleAll()" style="font-size:12px;white-space:nowrap">show all</a>
       </div>
       <table id="feat"></table>
       <div class="mute" style="font-size:11.5px;margin-top:4px">Positions are meters from the corner start.</div>
@@ -174,7 +187,7 @@
       <h4>Second cause (optional)</h4>
       <select id="cause2"></select>
       <h4>Evidence</h4>
-      <input type="text" id="evidence" placeholder="Click rows in the table, or type">
+      <input type="text" id="evidence" placeholder="Click rows in the evidence table, or type here">
       <h4>Note (anything that makes you want to change the rubric)</h4>
       <textarea id="notes"></textarea>
       <div style="display:flex;gap:8px;margin-top:12px">
@@ -303,7 +316,11 @@ function render() {
             video:L.needed_video === "yes",
             invalid:!!L.invalid_reason, invReason:L.invalid_reason ? inv[0] : ""};
   document.getElementById("invText").value = inv.slice(1).join(": ");
-  document.getElementById("evidence").value = L.evidence;
+  // evidence: the rows you picked (each strong or weak) plus anything typed
+  let EI = null; try { EI = L.evidence_items ? JSON.parse(L.evidence_items) : null; } catch (e) {}
+  S.form.ev = EI ? EI.items || [] : [];
+  document.getElementById("evidence").value = EI ? EI.text || "" : L.evidence;
+  drawEvidence();
   document.getElementById("notes").value = L.notes;
   document.getElementById("cause2").value = L.cause_2 || "";
   document.getElementById("replayBtn").disabled = !f.replay;
@@ -388,7 +405,10 @@ async function save() {
   if (!dirsFor(S.form.cause_1).includes(S.form.direction)) { setMsg("Pick a direction.", "chip warn"); return false; }
   const labels = {cause_1:S.form.cause_1, direction:S.form.direction, cause_2:document.getElementById("cause2").value,
                   needed_video:S.form.video ? "yes" : "no",
-                  evidence:document.getElementById("evidence").value.trim(), notes:document.getElementById("notes").value.trim()};
+                  evidence:S.form.ev.map(e => e.says).concat(
+                    document.getElementById("evidence").value.trim() ? [document.getElementById("evidence").value.trim()] : []).join(", "),
+                  evidence_items:S.form.ev.length ? JSON.stringify({items:S.form.ev, text:document.getElementById("evidence").value.trim()}) : "",
+                  notes:document.getElementById("notes").value.trim()};
   try {
     const r = await api("/api/save", {sheet:S.sheet, item_id:S.data.info.item_id, labels});
     if (!r.in_sheet) setMsg("Saved to the backup file. The sheet is open in another program (Excel?); close it and the next save puts it in.", "chip warn");
@@ -426,37 +446,55 @@ function drawStrip() {
 
 // ------------------------------------------------------------ inputs table
 function toggleAll() { S.showAll = !S.showAll; drawFeatures(); }
-function fmt(v, unit) {
+const PCT = ["peak_brake", "min_throttle", "throttle_lift"], WHOLE = ["steer_corrections", "gear_apex"];
+function fmt(v, unit, key) {          // values as a driver reads them: pedals in %, counts and gears whole
   if (v === null || v === undefined) return "";
-  const dp = ["m", "km/h", "%"].includes(unit) ? 0 : unit === "" || unit === "g" ? 2 : 1;
-  return v.toFixed(dp);
+  if (PCT.includes(key)) return Math.round(v * 100) + "%";
+  if (WHOLE.includes(key)) return String(Math.round(v));
+  const dp = ["m", "km/h", "%"].includes(unit) ? 0 : unit === "g" ? 2 : 1;
+  return v.toFixed(dp) + (unit === "%" ? "%" : "");
 }
-function addEvidence(tok) {
-  const ev = document.getElementById("evidence");
-  ev.value = ev.value ? (ev.value.includes(tok) ? ev.value : ev.value + ", " + tok) : tok;
+// Pick evidence right in the table: click a row (or a "where the time went" box) to mark it,
+// click again to unmark. Saved as evidence_items (which rows, with their numbers), so the
+// LLM's own evidence can be compared with yours later.
+function evOf(key) { return S.form.ev.find(e => e.key === key); }
+function toggleEvidence(item) {
+  if (evOf(item.key)) S.form.ev = S.form.ev.filter(e => e.key !== item.key); else S.form.ev.push(item);
+  drawFeatures();
+}
+function drawEvidence() { if (S.data) drawFeatures(); }
+// How unusual a difference is: its size against your normal lap-to-lap change here.
+// Bar fills to 4x; the tick marks 1x (the edge of normal). Hover for the raw numbers.
+function usual(r) {
+  if (r.normal == null) return `<span class="mute">–</span>`;
+  const x = r.normal > 0 ? Math.abs(r.diff) / r.normal : Infinity;
+  const txt = !isFinite(x) ? "never varies" : x < 1 ? "normal" : `${x >= 10 ? Math.round(x) : x.toFixed(1)}×`;
+  const w = Math.min(isFinite(x) ? x : 4, 4) / 4 * 100;
+  return `<span class="us" title="Normally changes by ±${fmt(r.normal, r.unit, r.key)} lap to lap here">
+    <span class="usbar"><i style="width:${w}%;background:${x >= 1 ? "#e0a000" : "#c7ccd6"}"></i><b></b></span><span class="${x < 1 ? "mute" : ""}">${txt}</span></span>`;
 }
 function drawFeatures() {
   // where the time went: entry / exit / full throttle, biggest loss in red
   const ph = S.data.phases || [], worst = Math.max(...ph.map(p => p.s), 0);
   const pe = document.getElementById("phases");
-  pe.innerHTML = ph.map((p, j) => `<div data-j="${j}" class="${p.s === worst && worst > 0.02 ? "big" : ""}"
-      title="${p.from_m} to ${p.to_m} m from the corner start">${pretty(p.name)}<b>${p.s > 0 ? "+" : ""}${p.s.toFixed(2)} s</b></div>`).join("");
-  pe.querySelectorAll("div").forEach(el => el.onclick = () => {
-    const p = ph[+el.dataset.j];
-    addEvidence(`${p.s >= 0 ? "lost" : "gained"} ${Math.abs(p.s).toFixed(2)} s ${p.name === "full throttle" ? "after full throttle" : "on " + p.name}`);
-  });
+  const phItem = p => ({key:"phase_" + p.name.replace(/ /g, "_"), diff:p.s, from_m:p.from_m, to_m:p.to_m,
+      says:`${p.s >= 0 ? "lost" : "gained"} ${Math.abs(p.s).toFixed(2)} s ${p.name === "full throttle" ? "after full throttle" : "on " + p.name}`});
+  pe.innerHTML = ph.map((p, j) => `<div data-j="${j}" class="${p.s === worst && worst > 0.02 ? "big" : ""} ${evOf(phItem(p).key) ? "picked" : ""}"
+      title="${p.from_m} to ${p.to_m} m from the corner start. Click to mark as evidence">${pretty(p.name)}<b>${p.s > 0 ? "+" : ""}${p.s.toFixed(2)} s</b></div>`).join("");
+  pe.querySelectorAll("div[data-j]").forEach(el => el.onclick = () => toggleEvidence(phItem(ph[+el.dataset.j])));
   // inputs: the ones that differ more than usual, topped up with the next biggest
   let rows = S.data.features.slice().sort((a, b) => (b.clear - a.clear) || (b.score - a.score));
   const nClear = rows.filter(r => r.clear).length;
-  if (!S.showAll) rows = rows.slice(0, Math.max(nClear, 6));
+  if (!S.showAll) rows = rows.filter((r, n) => n < Math.max(nClear, 6) || evOf(r.key));   // rated rows always show
   document.getElementById("allToggle").textContent = S.showAll ? "show fewer" : `show all ${S.data.features.length}`;
   const t = document.getElementById("feat");
-  t.innerHTML = `<tr><th>What differs</th><th class="n">You</th><th class="n">Ref</th><th class="n" title="Normal lap-to-lap spread here">Normal ±</th></tr>` +
-    rows.map(r => `<tr class="f ${r.clear ? "clear" : "dim"}" data-says="${esc(r.says)}" title="${esc(r.label)}">
-      <td>${esc(r.says)}</td><td class="n">${fmt(r.run, r.unit)}</td><td class="n">${fmt(r.ref, r.unit)}</td>
-      <td class="n mute">${r.normal == null ? "" : fmt(r.normal, r.unit)}</td></tr>`).join("") +
-    (!nClear && !S.showAll ? `<tr><td colspan="4" class="mute">Nothing differs more than usual here.</td></tr>` : "");
-  t.querySelectorAll("tr.f").forEach(tr => tr.onclick = () => addEvidence(tr.dataset.says));
+  t.innerHTML = `<tr><th></th><th>What differs</th><th class="n">You</th><th class="n">Ref</th><th class="n" title="This difference compared with how much it normally changes lap to lap here">vs your usual</th></tr>` +
+    rows.map(r => `<tr class="f ${r.clear ? "clear" : "dim"} ${evOf(r.key) ? "picked" : ""}" data-k="${r.key}" title="${esc(r.label)}">
+      <td class="ck"></td><td>${esc(r.says)}</td><td class="n">${fmt(r.run, r.unit, r.key)}</td><td class="n">${fmt(r.ref, r.unit, r.key)}</td>
+      <td class="n">${usual(r)}</td></tr>`).join("");
+  if (!nClear && !S.showAll) t.insertAdjacentHTML("afterbegin", `<caption class="mute" style="text-align:left;font-size:12px;padding:2px 0 4px">Nothing beyond your normal spread here; these are the biggest differences.</caption>`);
+  const item = r => ({key:r.key, says:r.says, diff:r.diff, run:r.run, ref:r.ref, normal:r.normal, beyond_normal:r.clear});
+  t.querySelectorAll("tr.f").forEach(tr => tr.onclick = () => toggleEvidence(item(S.data.features.find(f => f.key === tr.dataset.k))));
 }
 
 // ------------------------------------------------------------ charts
@@ -466,7 +504,7 @@ const PANELS = [
   {k:"speed", name:"Speed (km/h)", w:3}, {k:"throttle", name:"Throttle", w:0.9, lo:0, hi:1},
   {k:"brake", name:"Brake", w:0.9, lo:0, hi:1}, {k:"steer", name:"Steering (deg)", w:1.2, opt:true},
   {k:"yaw_rate", name:"Yaw rate: how fast the car turns (deg/s)", w:1.2},
-  {k:"gear", name:"Gear", w:0.6, opt:true}, {k:"line", name:"Line vs ref (m): above 0 = more to the inside", w:1.1},
+  {k:"gear", name:"Gear", w:0.6, opt:true},
   {k:"gap", name:"Time gap (s)", w:1.3},
 ];
 S.panels = {steer:false, gear:false};      // hidden until you ask for them
@@ -556,7 +594,7 @@ function hover(ev) {
     <tr><td>Steering</td><td class="n">${f(v("run","steer"),0)}</td><td class="n">${f(v("ref","steer"),0)}</td></tr>
     <tr><td>Yaw rate</td><td class="n">${f(v("run","yaw_rate"),1)}</td><td class="n">${f(v("ref","yaw_rate"),1)}</td></tr>
     <tr><td>Gear</td><td class="n">${f(v("run","gear"),0)}</td><td class="n">${f(v("ref","gear"),0)}</td></tr>
-    ${T.line && T.line[j] !== null ? `<tr><td>Line</td><td class="n" colspan="2">${Math.abs(T.line[j]).toFixed(1)} m ${T.line[j] >= 0 ? "inside" : "wider"}</td></tr>` : ""}
+    ${T.line && T.line[j] !== null ? `<tr><td>Line</td><td class="n" colspan="2">${Math.abs(T.line[j]).toFixed(1)} m ${T.line[j] >= 0 ? "tighter" : "wider"}</td></tr>` : ""}
     <tr><td>Gap</td><td class="n" colspan="2">${T.gap[j] > 0 ? "+" : ""}${T.gap[j].toFixed(3)} s</td></tr></table>`;
   tip.style.display = "block";
   tip.style.left = Math.min(ev.clientX + 14, innerWidth - 220) + "px"; tip.style.top = (ev.clientY + 14) + "px";
@@ -634,16 +672,19 @@ function drawMap(x0, x1) {
     return `rgb(${RAMP[i].map((v, k) => Math.round(v + (RAMP[i + 1][k] - v) * f)).join(",")})`;
   };
   document.getElementById("gapMax").textContent = gmax.toFixed(1);
+  out += `<g id="gapband">`;
   for (let n = 0; n + 1 < cj.length; n++) {
     const j = cj[n], j2 = cj[n + 1]; if (j2 - j !== 1) continue;
     const g = T.line ? T.line[j] : null; if (g === null || g === undefined) continue;
     const q = [M(P("ref", j)), M(P("run", j)), M(P("run", j2)), M(P("ref", j2))];
     out += `<path d="M${q.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join("L")}Z" fill="${gapCol(g)}" stroke="${gapCol(g)}" stroke-width=".6"/>`;
   }
+  out += `</g><g id="gapticks">`;
   for (const j of cj.filter(j => T.dist[j] % 10 === 0)) {      // a tick every 10 m joins the same point of the lap
     const a = M(P("run", j)), b = M(P("ref", j)), g = T.line ? T.line[j] ?? 0 : 0;
     out += `<path d="M${a[0].toFixed(1)},${a[1].toFixed(1)}L${b[0].toFixed(1)},${b[1].toFixed(1)}" stroke="${gapCol(Math.max(Math.abs(g) * 1.3, gmax * 0.35))}" stroke-width="1.2"/>`;
   }
+  out += `</g>`;
   out += line("ref", inC, 2.6, 1) + line("run", inC, 2.6, 1);
   // where each of you braked, was slowest, and got back on the throttle: a short cross-tick on the
   // line, with the letter set off to the side away from the other line so it never covers them
@@ -664,6 +705,16 @@ function drawMap(x0, x1) {
     const side = Math.sign((x - other[0]) * n[0] + (y - other[1]) * n[1]) || (who === "run" ? 1 : -1);
     S.marks.push({who, mark, v, x, y, n, side});
   }
+  // the biggest sideways gap in the corner, in words, on the line map
+  if (T.line) {
+    let jm = null; for (const j of idx.filter(inC)) if (T.line[j] !== null && (jm === null || Math.abs(T.line[j]) > Math.abs(T.line[jm]))) jm = j;
+    if (jm !== null && Math.abs(T.line[jm]) >= 0.3) {
+      const [x, y] = M(P("run", jm)), n = normal("run", jm), o = M(P("ref", jm));
+      const side = Math.sign((x - o[0]) * n[0] + (y - o[1]) * n[1]) || 1;
+      S.marks.push({who:"run", kind:"gap", mark:`${Math.abs(T.line[jm]).toFixed(1)} m ${T.line[jm] > 0 ? "tighter" : "wider"}`,
+                    v:T.dist[jm] - c.start_m, x, y, n, side});
+    }
+  }
   out += `<g id="marks"></g>`;
   const s0 = M(P("ref", idx[0]));
   out += `<text x="${s0[0] + 5}" y="${s0[1] - 4}" font-size="10" fill="#6b7280">in</text>`;
@@ -673,8 +724,22 @@ function drawMap(x0, x1) {
   svg.innerHTML = out;
   S.mapBox = [0, 0, W, H]; S.mapHome = [0, 0, W, H];
   mapZoomSetup(svg);
+  applyMapShow();
+}
+// what the line map shows; each key item toggles its own layer, remembered between visits
+S.mapShow = JSON.parse(localStorage.getItem("mapShow") || "{}");
+function applyMapShow() {
+  document.querySelectorAll("#mapkey .k").forEach(el => el.classList.toggle("off", S.mapShow[el.dataset.k] === false));
+  for (const [id, k] of [["gapband", "gap"], ["gapticks", "ticks"]]) {
+    const g = document.getElementById(id); if (g) g.style.display = S.mapShow[k] === false ? "none" : "";
+  }
   drawMarks();
 }
+document.querySelectorAll("#mapkey .k").forEach(el => el.onclick = () => {
+  S.mapShow[el.dataset.k] = S.mapShow[el.dataset.k] === false;
+  localStorage.setItem("mapShow", JSON.stringify(S.mapShow));
+  applyMapShow();
+});
 function drawMarks() {
   // Sizes are in screen pixels at any zoom (k = map units per pixel). Letters sit beside the line,
   // on the side away from the other line; a letter that would touch another is pushed further out
@@ -682,20 +747,21 @@ function drawMarks() {
   const g = document.getElementById("marks"); if (!g || !S.marks) return;
   const k = S.mapBox[2] / S.mapHome[2], T = 7 * k, BASE = 16, STEP = 15, R = 9;
   const placed = [];       // label centers in screen pixels
-  const order = S.marks.slice().sort((a, b) => a.v - b.v);
+  const order = S.marks.filter(m => S.mapShow[m.kind === "gap" ? "gap" : m.mark] !== false).sort((a, b) => a.v - b.v);
   let out = "";
   for (const m of order) {
     let off = BASE, lx, ly;
     for (let tries = 0; tries < 8; tries++, off += STEP) {
       lx = m.x + m.n[0] * m.side * off * k; ly = m.y + m.n[1] * m.side * off * k;
-      const px = lx / k, py = ly / k, w = m.mark.length * 4 + 6;
+      const px = lx / k, py = ly / k, w = m.mark.length * 3.4 + 6;
       if (!placed.some(q => Math.abs(q[0] - px) < (q[2] + w) && Math.abs(q[1] - py) < 2 * R)) { placed.push([px, py, w]); break; }
     }
-    out += `<path d="M${m.x - m.n[0] * T},${m.y - m.n[1] * T}L${m.x + m.n[0] * T},${m.y + m.n[1] * T}" stroke="var(--${m.who})" stroke-width="2.4" stroke-linecap="round"/>`;
+    const col = m.kind === "gap" ? "#00441b" : `var(--${m.who})`;
+    if (m.kind !== "gap") out += `<path d="M${m.x - m.n[0] * T},${m.y - m.n[1] * T}L${m.x + m.n[0] * T},${m.y + m.n[1] * T}" stroke="${col}" stroke-width="2.4" stroke-linecap="round"/>`;
     if (off > BASE)
-      out += `<path d="M${m.x + m.n[0] * m.side * T},${m.y + m.n[1] * m.side * T}L${lx - m.n[0] * m.side * 7 * k},${ly - m.n[1] * m.side * 7 * k}" stroke="var(--${m.who})" stroke-width="1" opacity=".6"/>`;
-    out += `<text x="${lx}" y="${ly + 4 * k}" text-anchor="middle" font-size="${(m.mark.length > 1 ? 10.5 : 12) * k}" font-weight="700"
-      fill="var(--${m.who})" paint-order="stroke" stroke="#fff" stroke-width="${3 * k}">${m.mark}</text>`;
+      out += `<path d="M${m.x + m.n[0] * m.side * T},${m.y + m.n[1] * m.side * T}L${lx - m.n[0] * m.side * 7 * k},${ly - m.n[1] * m.side * 7 * k}" stroke="${col}" stroke-width="1" opacity=".6"/>`;
+    out += `<text x="${lx}" y="${ly + 4 * k}" text-anchor="middle" font-size="${(m.mark.length > 1 ? 10.5 : 12) * k}" ${m.kind === "gap" ? 'font-style="italic"' : ""} font-weight="700"
+      fill="${col}" paint-order="stroke" stroke="#fff" stroke-width="${3 * k}">${m.mark}</text>`;
   }
   g.innerHTML = out;
 }
@@ -716,7 +782,9 @@ function drawTrack() {
   let out = `<path d="${path(all)}Z" fill="none" stroke="#c9ced8" stroke-width="3" stroke-linejoin="round"/>`;
   if (inC.length) out += `<path d="${path(inC)}" fill="none" stroke="var(--run)" stroke-width="3" stroke-linecap="round"/>`;
   const s0 = M(P[0]);
-  out += `<rect x="${s0[0] - 1}" y="${s0[1] - 4}" width="3" height="8" fill="#1d2330"><title>Start/finish</title></rect>`;
+  const s1 = M(P[1]), sl = Math.hypot(s1[0] - s0[0], s1[1] - s0[1]) || 1;     // start/finish: across the track
+  const nx = -(s1[1] - s0[1]) / sl * 5, ny = (s1[0] - s0[0]) / sl * 5;
+  out += `<path d="M${s0[0] - nx},${s0[1] - ny}L${s0[0] + nx},${s0[1] + ny}" stroke="#1d2330" stroke-width="2.5"><title>Start/finish</title></path>`;
   for (const cr of o.corners) {          // turn numbers at each corner's middle
     const mid = (cr.start_m + cr.end_m) / 2;
     let j = 0; for (let q = 0; q < o.dist.length; q++) if (Math.abs(o.dist[q] - mid) < Math.abs(o.dist[j] - mid)) j = q;
@@ -746,7 +814,7 @@ function mapZoomSetup(svg) {
     S.mapBox = [x - (x - b[0]) * k, y - (y - b[1]) * k, w, b[3] * k]; set();
   };
   let drag = null;
-  svg.onmousedown = ev => { drag = pt(ev); svg.style.cursor = "grabbing"; };
+  svg.onmousedown = ev => { ev.preventDefault(); drag = pt(ev); svg.style.cursor = "grabbing"; };   // no text selection while dragging
   window.addEventListener("mouseup", () => { drag = null; svg.style.cursor = "grab"; });
   svg.onmousemove = ev => {
     const [x, y] = pt(ev);
@@ -778,7 +846,12 @@ function mapDot(j) {
   if (j === null || !S.mapXY) { g.innerHTML = ""; return; }
   const a = S.mapXY("run", j), b = S.mapXY("ref", j);
   const k = S.mapBox ? S.mapBox[2] / S.mapHome[2] : 1;
-  g.innerHTML = `<circle data-r="4" cx="${b[0]}" cy="${b[1]}" r="${4 * k}" fill="var(--ref)"/><circle data-r="4" cx="${a[0]}" cy="${a[1]}" r="${4 * k}" fill="var(--run)"/>`;
+  const ln = S.data.traces.line ? S.data.traces.line[j] : null;
+  const dx = a[0] - b[0], dy = a[1] - b[1], L = Math.hypot(dx, dy) || 1;          // label beyond your dot
+  const tx = a[0] + (L > 1e-6 ? dx / L : 0) * 14 * k, ty = a[1] + (L > 1e-6 ? dy / L : -1) * 14 * k;
+  g.innerHTML = `<circle data-r="4" cx="${b[0]}" cy="${b[1]}" r="${4 * k}" fill="var(--ref)"/><circle data-r="4" cx="${a[0]}" cy="${a[1]}" r="${4 * k}" fill="var(--run)"/>` +
+    (ln === null || ln === undefined ? "" : `<text x="${tx}" y="${ty + 4 * k}" text-anchor="${dx >= 0 ? "start" : "end"}" font-size="${11 * k}" font-weight="700"
+      fill="#00441b" paint-order="stroke" stroke="#fff" stroke-width="${3 * k}">${Math.abs(ln) < 0.05 ? "same line" : Math.abs(ln).toFixed(1) + " m " + (ln > 0 ? "tighter" : "wider")}</text>`);
 }
 
 // ------------------------------------------------------------ keys
