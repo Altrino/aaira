@@ -124,6 +124,9 @@
   tr.picked td.ck::before { content:"✓"; color:var(--accent); font-weight:700; }
   tr.picked td { font-weight:600; }
   #phases div::before { content:"☐ "; color:#9aa1ad; } #phases div.picked::before { content:"✓ "; color:var(--accent); font-weight:700; }
+#evParts { display:grid; gap:5px; }
+#evParts label { display:grid; grid-template-columns:84px 1fr; align-items:center; gap:6px; font-size:12px; color:#374151; }
+#evParts input { width:100%; box-sizing:border-box; }
 </style>
 </head>
 <body>
@@ -214,7 +217,12 @@
       <select id="cause2"></select>
       <h4>Evidence</h4>
       <div id="evlist"></div>
-      <textarea id="evidence" style="height:96px" placeholder="Click rows in the evidence table, or type here (Shift+Enter for a new line)"></textarea>
+      <div id="evParts">
+        <label>First fault<input type="text" id="evFault" placeholder="Braked ~10 m early, or 2 m wide at exit"></label>
+        <label>So<input type="text" id="evSo" placeholder="What the car did → time lost where"></label>
+        <label>Ruled out<input type="text" id="evOut" placeholder="Brakes same, so it's the line"></label>
+        <label>Fast run did<input type="text" id="evFast" placeholder="Released 15 m sooner, +6 km/h at min"></label>
+      </div>
       <h4>Note (anything that makes you want to change the rubric)</h4>
       <textarea id="notes"></textarea>
     </div>
@@ -272,6 +280,31 @@ function coachBar(h) {                   // milestones toward the AI coach (Albe
       <div class="bigbar"><i style="width:${pct}%;${pct >= 100 ? "background:var(--ok)" : ""}"></i></div></div>`;
   }).join("")}</div>`;
 }
+function coachChart() {                 // AI Coach growth: % of blind test corners where it picked your main cause (Albert, Dec 16)
+  const c = CFG.coach_scores || {}, vs = c.versions || [];
+  if (!vs.length) return "";
+  const W = 640, H = 190, L = 44, R = 150, T = 14, B = 30, step = Math.max(90, (W - L - R - 40) / Math.max(1, vs.length - 1));
+  const y = p => T + (H - T - B) * (1 - p / 100), x = i => L + 30 + i * step;
+  const pct = v => Math.round(100 * v.main_cause / v.items);
+  const grid = [0, 50, 100].map(p => `<line x1="${L}" x2="${W - R}" y1="${y(p)}" y2="${y(p)}" stroke="#e5e7eb"/>
+    <text x="${L - 8}" y="${y(p) + 4}" text-anchor="end" font-size="11" fill="#6b7280">${p}%</text>`).join("");
+  const ref = (p, name) => p == null ? "" : `<line x1="${L}" x2="${W - R}" y1="${y(p)}" y2="${y(p)}" stroke="#6b7280" stroke-dasharray="4 4"/>
+    <text x="${W - R + 6}" y="${y(p) + 4}" font-size="11" fill="#374151">${name}</text>`;
+  const pts = vs.map((v, i) => [x(i), y(pct(v)), v]);
+  const path = pts.length > 1 ? `<polyline points="${pts.map(p => p[0] + "," + p[1]).join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2"/>` : "";
+  const dots = pts.map(([px, py, v]) => `<g><title>${esc(v.version)} · ${v.date}
+Main cause matched: ${v.main_cause}/${v.items} (${pct(v)}%)
+Either cause matched: ${v.either_cause}/${v.items}
+${esc(v.note || "")}</title>
+    <circle cx="${px}" cy="${py}" r="11" fill="transparent"/>
+    <circle cx="${px}" cy="${py}" r="5" fill="var(--accent)" stroke="#fff" stroke-width="2"/>
+    <text x="${px + 10}" y="${py + 4}" font-size="12" font-weight="700" fill="#1d2330">${pct(v)}%</text>
+    <text x="${px}" y="${H - 10}" text-anchor="middle" font-size="11" fill="#374151">${esc(v.version)}</text></g>`).join("");
+  return `<div class="card"><b style="font-size:16px">AI Coach progress</b>
+    <span class="mute">· picked your main cause, on blind test corners. Hover a point for details.</span>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;display:block;margin-top:6px" role="img"
+      aria-label="AI Coach main-cause match by version">${grid}${ref(c.goal_pct, `Goal ${c.goal_pct}%`)}${ref(c.self_agreement_pct, `You vs yourself ${c.self_agreement_pct}%`)}${path}${dots}</svg></div>`;
+}
 function goldenList(g) {                 // every golden, grouped by idea, so weaker ones are easy to spot and remove
   if (!g.items || !g.items.length) return "";
   const name = Object.fromEntries(g.ideas.map(t => [t.id, t.short || t.idea]));
@@ -304,7 +337,7 @@ async function goHome() {
   const h = await api("/api/home");
   const bySess = {};
   h.sheets.forEach(s => (bySess[s.session || s.sheet] ||= []).push(s));
-  home.innerHTML = coachBar(h) + `<div class="card"><b>Label sheets</b> <span class="mute">· rubric ${h.rubric}. Open a sheet and label one item at a time. Labels save into the sheet as you go.</span></div>`;
+  home.innerHTML = coachBar(h) + coachChart() + `<div class="card"><b>Label sheets</b> <span class="mute">· rubric ${h.rubric}. Open a sheet and label one item at a time. Labels save into the sheet as you go.</span></div>`;
   if (h.golden && h.golden.ideas) {
     const g = h.golden, groups = {};
     g.ideas.forEach(t => (groups[t.group] ||= []).push(t));
@@ -413,7 +446,7 @@ function render() {
   // evidence: the rows you picked (each strong or weak) plus anything typed
   let EI = null; try { EI = L.evidence_items ? JSON.parse(L.evidence_items) : null; } catch (e) {}
   S.form.ev = EI ? EI.items || [] : [];
-  document.getElementById("evidence").value = EI ? EI.text || "" : L.evidence;
+  setEvText(EI ? EI.text || "" : L.evidence);
   drawEvidence();
   document.getElementById("notes").value = L.notes;
   document.getElementById("cause2").value = L.cause_2 || "";
@@ -510,9 +543,8 @@ async function save() {
   if (!dirsFor(S.form.cause_1).includes(S.form.direction)) { setMsg("Pick a direction.", "chip warn"); return false; }
   const labels = {cause_1:S.form.cause_1, direction:S.form.direction, cause_2:document.getElementById("cause2").value,
                   needed_video:S.form.video ? "yes" : "no",
-                  evidence:S.form.ev.map(e => e.says).concat(
-                    document.getElementById("evidence").value.trim() ? [document.getElementById("evidence").value.trim()] : []).join(", "),
-                  evidence_items:S.form.ev.length ? JSON.stringify({items:S.form.ev, text:document.getElementById("evidence").value.trim()}) : "",
+                  evidence:S.form.ev.map(e => e.says).concat(evText() ? [evText()] : []).join(", "),
+                  evidence_items:S.form.ev.length ? JSON.stringify({items:S.form.ev, text:evText()}) : "",
                   notes:document.getElementById("notes").value.trim()};
   if (S.form.golden) {
     if (!S.form.gIdeas.length) { setMsg("Tick at least one idea this golden example shows.", "chip warn"); return false; }
@@ -571,6 +603,21 @@ function evOf(key) { return S.form.ev.find(e => e.key === key); }
 function toggleEvidence(item) {
   if (evOf(item.key)) S.form.ev = S.form.ev.filter(e => e.key !== item.key); else S.form.ev.push(item);
   drawFeatures();
+}
+// Evidence written in 4 short parts (Albert, Dec 16), saved as one line: "First fault: ... | So: ... | ..."
+// so the sheet columns stay the same. Older free text that has no parts goes into First fault.
+const EV_PARTS = [["evFault", "First fault"], ["evSo", "So"], ["evOut", "Ruled out"], ["evFast", "Fast run did"]];
+function evText() {
+  return EV_PARTS.map(([id, name]) => [name, document.getElementById(id).value.trim()])
+    .filter(p => p[1]).map(p => p[0] + ": " + p[1]).join(" | ");
+}
+function setEvText(t) {
+  t = t || "";
+  const got = {};
+  if (EV_PARTS.some(p => t.startsWith(p[1] + ": ")))
+    t.split(" | ").forEach(seg => { const p = EV_PARTS.find(q => seg.startsWith(q[1] + ": ")); if (p) got[p[0]] = seg.slice(p[1].length + 2); });
+  else got.evFault = t;
+  EV_PARTS.forEach(([id]) => document.getElementById(id).value = got[id] || "");
 }
 function drawEvidence() { if (S.data) drawFeatures(); }
 function drawEvList() {               // what you picked, spelled out in the form's evidence box
@@ -1001,7 +1048,9 @@ document.addEventListener("keydown", e => {
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
   if (e.key === "Escape") { document.activeElement.blur(); return; }
   const inBox = document.activeElement.tagName === "TEXTAREA";
-  if (e.key === "Enter" && (!inBox || (document.activeElement.id === "evidence" && !e.shiftKey))) { e.preventDefault(); saveNext(); return; }
+  const evi = EV_PARTS.findIndex(p => p[0] === document.activeElement.id);   // Enter steps through the evidence fields
+  if (e.key === "Enter" && evi >= 0 && evi < EV_PARTS.length - 1) { e.preventDefault(); document.getElementById(EV_PARTS[evi + 1][0]).focus(); return; }
+  if (e.key === "Enter" && !inBox) { e.preventDefault(); saveNext(); return; }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase(), causes = Object.keys(CFG.labels);
   const ci = KEYS.indexOf(k);

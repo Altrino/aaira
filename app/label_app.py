@@ -30,6 +30,12 @@ APP = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP))
 
 from golden_examples import coverage, golden_items, load_targets  # noqa: E402
+
+
+def load_coach_scores() -> dict:
+    """AI Coach results per version (app/coach_scores.json), for the home page's progress chart."""
+    f = Path(__file__).resolve().parent / "coach_scores.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"versions": []}
 from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
 from make_third_review import disagreements, make as make_third, third_of  # noqa: E402
 from lap_tools import normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment  # noqa: E402
@@ -843,7 +849,8 @@ def make_handler(state: State):
                 if u.path == "/":
                     cfg = {"labels": LABELS, "directions": DIRECTIONS, "dir_by_cause": DIRECTIONS_BY_CAUSE,
                            "rubric": RUBRIC_VERSION,
-                           "invalid_reasons": INVALID_REASONS, "golden_targets": load_targets()["targets"]}
+                           "invalid_reasons": INVALID_REASONS, "golden_targets": load_targets()["targets"],
+                           "coach_scores": load_coach_scores()}
                     self._send(200, page.replace("/*CONFIG*/{}", json.dumps(cfg)).encode(), "text/html; charset=utf-8")
                 elif u.path == "/api/home":
                     self._json(state.home())
