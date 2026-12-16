@@ -42,7 +42,7 @@ DIRECTIONS_BY_CAUSE = {
     "brake_point": ["early", "late"], "brake_pressure": ["more", "less"], "brake_release": ["early", "late"],
     "rotation": ["more", "less"], "line": ["wider", "tighter"], "apex_position": ["early", "late"],
     "coasting": ["more", "less"], "throttle_pickup": ["early", "late"],
-    "throttle_commit": ["early", "late", "more", "less"], "lift": ["more", "less"], "gear": ["higher", "lower"],
+    "throttle_commit": ["early", "late", "more", "less"], "lift": ["early", "late", "more", "less"], "gear": ["higher", "lower"],
     "car_control": ["n/a"], "complex_setup": ["n/a"], "previous_corner": ["n/a"], "no_meaningful_loss": ["n/a"], "insufficient_evidence": ["n/a"],
 }
 # The sure/unsure column was dropped (Dec 14): all 60 first labels said "sure", so it carried no information.
