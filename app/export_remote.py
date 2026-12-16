@@ -31,7 +31,7 @@ def sheet_key(rel: str) -> str:
 def config() -> dict:
     return {"labels": L.LABELS, "directions": L.DIRECTIONS, "dir_by_cause": L.DIRECTIONS_BY_CAUSE,
             "rubric": L.RUBRIC_VERSION, "invalid_reasons": L.INVALID_REASONS, "label_cols": L.LABEL_COLS,
-            "golden_targets": L.load_targets()["targets"]}
+            "golden_targets": L.load_targets()["targets"], "coach_scores": L.load_coach_scores()}
 
 
 def export(root: Path, out: Path) -> dict:
