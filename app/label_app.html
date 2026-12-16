@@ -30,7 +30,8 @@
   #home { flex:1; min-height:0; overflow-y:auto; display:grid; gap:14px; align-content:start;
           padding:24px max(16px, calc((100% - 980px) / 2)) 72px; }
   .sess h3 { margin:0 0 8px; font-size:15px; }
-  .bigbar { height:16px; background:#eef1f6; border-radius:8px; overflow:hidden; margin-top:8px; border:1px solid #8a93a3; }
+  .ms { margin-top:10px; }
+  .bigbar { height:14px; background:#eef1f6; border-radius:7px; overflow:hidden; margin-top:4px; border:1px solid #8a93a3; }
   .bigbar i { display:block; height:100%; background:#e0a800; }
   table.gl { width:100%; border-collapse:collapse; margin-top:6px; font-size:13px; }
   table.gl th { text-align:left; font-weight:600; padding:8px 0 2px; border-bottom:1px solid var(--line); }
@@ -245,15 +246,28 @@ async function api(path, body) {
 }
 
 // ------------------------------------------------------------ home
-function coachBar(h) {                   // progress toward AI Coach V0: golden examples filled + a finished blind relabel
-  const ideas = (h.golden && h.golden.ideas) || [];
+function coachBar(h) {                   // milestones toward the AI coach (Albert, Dec 16), each with its own bar
+  const ideas = (h.golden && h.golden.ideas) || [], items = (h.golden && h.golden.items) || [];
+  const first = h.sheets.filter(s => !s.blind && s.round !== 3), blinds = h.sheets.filter(s => s.blind);
+  const labeled = first.reduce((a, s) => a + (s.done || 0), 0);
+  const top = ["brake_point", "brake_pressure", "brake_release", "line"];
+  const topHave = top.reduce((a, c) => a + Math.min(2, items.filter(it => it.cause === c).length), 0);
   const want = ideas.reduce((a, t) => a + t.want, 0), have = ideas.reduce((a, t) => a + Math.min(t.have, t.want), 0);
-  const blind = h.sheets.filter(s => s.blind && s.n && s.done >= s.n).length;
-  const gp = want ? have / want : 0, pct = Math.round(100 * (0.8 * gp + 0.2 * (blind ? 1 : 0)));
-  return `<div class="card coach"><div style="display:flex;align-items:baseline;gap:12px">
-      <b style="font-size:16px">AI Coach V0</b><span style="font-size:22px;font-weight:700">${pct}%</span>
-      <span class="mute" style="flex:1;text-align:right">Golden examples ${have}/${want} · Blind relabel ${blind ? "done ✓" : "not yet"}</span></div>
-    <div class="bigbar"><i style="width:${pct}%"></i></div></div>`;
+  const blindDone = blinds.reduce((a, s) => Math.max(a, s.done || 0), 0);
+  const ms = [
+    ["1. First look at the AI coach", (topHave / 8 + Math.min(labeled, 30) / 30) / 2,
+     `goldens for the 4 top causes ${topHave}/8 · labeled items ${Math.min(labeled, 30)}/30`],
+    ["2. Measure and tune", Math.min(blindDone, 30) / 30,
+     `blind relabel ${Math.min(blindDone, 30)}/30 labeled, then Check agreement: 27/30 or better`],
+    ["3. Live in the car", 0, "the AI beats the noise on held-out laps and gets the why mostly right"],
+    ["All golden examples", want ? have / want : 0, `${have}/${want} (16 ideas × 2)`],
+  ];
+  return `<div class="card coach"><b style="font-size:16px">Milestones</b>${ms.map(([name, f, how]) => {
+    const pct = Math.round(100 * f);
+    return `<div class="ms"><div style="display:flex;align-items:baseline;gap:10px"><b>${name}</b>
+      <span class="mute" style="flex:1">${how}</span><b>${pct}%</b></div>
+      <div class="bigbar"><i style="width:${pct}%;${pct >= 100 ? "background:var(--ok)" : ""}"></i></div></div>`;
+  }).join("")}</div>`;
 }
 function goldenList(g) {                 // every golden, grouped by idea, so weaker ones are easy to spot and remove
   if (!g.items || !g.items.length) return "";
