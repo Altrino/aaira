@@ -1,0 +1,47 @@
+{
+ "name": "Sebring International",
+ "trackId": "sebring international",
+ "note": "Albert's corners (Dec 16): T3 to T5 is one complex; T2 and T6 are not turns for him. Overrides the downloaded turns.",
+ "turn": [
+  {
+   "name": "T1",
+   "start": 0.052,
+   "end": 0.1352
+  },
+  {
+   "name": "T3-T5",
+   "start": 0.1352,
+   "end": 0.3116
+  },
+  {
+   "name": "T7-T9",
+   "start": 0.3116,
+   "end": 0.4485
+  },
+  {
+   "name": "T10-T11",
+   "start": 0.4485,
+   "end": 0.534
+  },
+  {
+   "name": "T12-T13",
+   "start": 0.534,
+   "end": 0.6638
+  },
+  {
+   "name": "T14-T15",
+   "start": 0.6638,
+   "end": 0.7068
+  },
+  {
+   "name": "T16",
+   "start": 0.7068,
+   "end": 0.8852
+  },
+  {
+   "name": "T17",
+   "start": 0.8852,
+   "end": 1.0
+  }
+ ]
+}
