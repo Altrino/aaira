@@ -650,7 +650,10 @@ class State:
             items.append(entry)
         try:
             gold = golden_items(self.root)
-            golden = {"total": len(gold), "ideas": coverage(gold)}
+            golden = {"total": len(gold), "ideas": coverage(gold),
+                      "items": [{k: g[k] for k in ("item_id", "sheet", "index", "corner", "size", "corner_delta_s", "ideas", "why")}
+                                | {"cause": g["labels"].get("cause_1", ""), "direction": g["labels"].get("direction", "")}
+                                for g in gold]}
         except Exception as e:  # noqa: BLE001
             golden = {"error": str(e)}
         return {"sheets": self._current(items), "rubric": RUBRIC_VERSION, "golden": golden}
@@ -726,6 +729,7 @@ class State:
             "phases": time_phases(run_c, ref_c, corner_features(ref_c)),
             "note": note,
             "status": [sh.is_done(r) for _, r in sh.df.iterrows()],
+            "golden_status": [sh.labels_of(r).get("golden") == "yes" for _, r in sh.df.iterrows()],
         }
 
     def save(self, rel: str, item_id: str, labels: dict) -> dict:
@@ -740,6 +744,16 @@ class State:
             raise ValueError("Tick at least one idea this golden example shows.")
         labels = {**labels, "labeled_on": where}
         return self.sheet(rel).save(item_id, labels)
+
+    def ungold(self, rel: str, item_id: str) -> dict:
+        """Take an item out of the golden examples (its cause label stays)."""
+        sh = self.sheet(rel)
+        row = sh.df[sh.df["item_id"] == item_id]
+        if row.empty:
+            raise ValueError("Item not found in that sheet.")
+        lab = {**sh.labels_of(row.iloc[0]), **sh.saved.get(item_id, {})}
+        lab.update({"golden": "", "golden_ideas": "", "golden_why": ""})
+        return sh.save(item_id, lab)
 
     # ---- after labeling
     def make_relabel(self, rel: str) -> dict:
@@ -845,6 +859,8 @@ def make_handler(state: State):
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 if u.path == "/api/save":
                     self._json(state.save(body["sheet"], body["item_id"], body["labels"]))
+                elif u.path == "/api/ungold":
+                    self._json(state.ungold(body["sheet"], body["item_id"]))
                 elif u.path == "/api/replay":
                     self._json({"msg": jump_replay(body.get("replay", ""), body.get("replay_file", ""))})
                 elif u.path == "/api/relabel":
