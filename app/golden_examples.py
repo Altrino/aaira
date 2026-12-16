@@ -56,7 +56,7 @@ def golden_items(root: Path) -> list[dict]:
             continue
         backup = p.with_suffix(".labels.json")
         saved = json.loads(backup.read_text()) if backup.exists() else {}
-        for _, row in df.iterrows():
+        for index, (_, row) in enumerate(df.iterrows()):
             lab = {c: str(_clean(row.get(c, ""))) for c in LABEL_COLS}
             lab.update({k: v for k, v in saved.get(row["item_id"], {}).items() if k in LABEL_COLS})
             if lab.get("golden") != "yes" or not lab.get("cause_1"):
@@ -64,7 +64,7 @@ def golden_items(root: Path) -> list[dict]:
             evidence = {k: _clean(v) for k, v in row.items()
                         if k.startswith(("d_", "run_", "ref_", "gap_")) and _clean(v) != ""}
             items.append({
-                "item_id": row["item_id"], "sheet": p.relative_to(root).as_posix(),
+                "item_id": row["item_id"], "sheet": p.relative_to(root).as_posix(), "index": index,
                 "corner": row.get("corner"), "size": _clean(row.get("size", "")),
                 "corner_delta_s": _clean(row.get("corner_delta_s", "")),
                 "ideas": [x for x in lab.get("golden_ideas", "").split(",") if x],
