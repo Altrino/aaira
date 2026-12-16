@@ -124,6 +124,9 @@
   tr.picked td.ck::before { content:"✓"; color:var(--accent); font-weight:700; }
   tr.picked td { font-weight:600; }
   #phases div::before { content:"☐ "; color:#9aa1ad; } #phases div.picked::before { content:"✓ "; color:var(--accent); font-weight:700; }
+#evParts { display:grid; gap:5px; }
+#evParts label { display:grid; grid-template-columns:84px 1fr; align-items:center; gap:6px; font-size:12px; color:#374151; }
+#evParts input { width:100%; box-sizing:border-box; }
 </style>
 </head>
 <body>
@@ -214,7 +217,12 @@
       <select id="cause2"></select>
       <h4>Evidence</h4>
       <div id="evlist"></div>
-      <textarea id="evidence" style="height:96px" placeholder="Click rows in the evidence table, or type here (Shift+Enter for a new line)"></textarea>
+      <div id="evParts">
+        <label>First fault<input type="text" id="evFault" placeholder="Braked ~10 m early, or 2 m wide at exit"></label>
+        <label>So<input type="text" id="evSo" placeholder="What the car did → time lost where"></label>
+        <label>Ruled out<input type="text" id="evOut" placeholder="Brakes same, so it's the line"></label>
+        <label>Fast run did<input type="text" id="evFast" placeholder="Released 15 m sooner, +6 km/h at min"></label>
+      </div>
       <h4>Note (anything that makes you want to change the rubric)</h4>
       <textarea id="notes"></textarea>
     </div>
@@ -413,7 +421,7 @@ function render() {
   // evidence: the rows you picked (each strong or weak) plus anything typed
   let EI = null; try { EI = L.evidence_items ? JSON.parse(L.evidence_items) : null; } catch (e) {}
   S.form.ev = EI ? EI.items || [] : [];
-  document.getElementById("evidence").value = EI ? EI.text || "" : L.evidence;
+  setEvText(EI ? EI.text || "" : L.evidence);
   drawEvidence();
   document.getElementById("notes").value = L.notes;
   document.getElementById("cause2").value = L.cause_2 || "";
@@ -510,9 +518,8 @@ async function save() {
   if (!dirsFor(S.form.cause_1).includes(S.form.direction)) { setMsg("Pick a direction.", "chip warn"); return false; }
   const labels = {cause_1:S.form.cause_1, direction:S.form.direction, cause_2:document.getElementById("cause2").value,
                   needed_video:S.form.video ? "yes" : "no",
-                  evidence:S.form.ev.map(e => e.says).concat(
-                    document.getElementById("evidence").value.trim() ? [document.getElementById("evidence").value.trim()] : []).join(", "),
-                  evidence_items:S.form.ev.length ? JSON.stringify({items:S.form.ev, text:document.getElementById("evidence").value.trim()}) : "",
+                  evidence:S.form.ev.map(e => e.says).concat(evText() ? [evText()] : []).join(", "),
+                  evidence_items:S.form.ev.length ? JSON.stringify({items:S.form.ev, text:evText()}) : "",
                   notes:document.getElementById("notes").value.trim()};
   if (S.form.golden) {
     if (!S.form.gIdeas.length) { setMsg("Tick at least one idea this golden example shows.", "chip warn"); return false; }
@@ -571,6 +578,21 @@ function evOf(key) { return S.form.ev.find(e => e.key === key); }
 function toggleEvidence(item) {
   if (evOf(item.key)) S.form.ev = S.form.ev.filter(e => e.key !== item.key); else S.form.ev.push(item);
   drawFeatures();
+}
+// Evidence written in 4 short parts (Albert, Dec 16), saved as one line: "First fault: ... | So: ... | ..."
+// so the sheet columns stay the same. Older free text that has no parts goes into First fault.
+const EV_PARTS = [["evFault", "First fault"], ["evSo", "So"], ["evOut", "Ruled out"], ["evFast", "Fast run did"]];
+function evText() {
+  return EV_PARTS.map(([id, name]) => [name, document.getElementById(id).value.trim()])
+    .filter(p => p[1]).map(p => p[0] + ": " + p[1]).join(" | ");
+}
+function setEvText(t) {
+  t = t || "";
+  const got = {};
+  if (EV_PARTS.some(p => t.startsWith(p[1] + ": ")))
+    t.split(" | ").forEach(seg => { const p = EV_PARTS.find(q => seg.startsWith(q[1] + ": ")); if (p) got[p[0]] = seg.slice(p[1].length + 2); });
+  else got.evFault = t;
+  EV_PARTS.forEach(([id]) => document.getElementById(id).value = got[id] || "");
 }
 function drawEvidence() { if (S.data) drawFeatures(); }
 function drawEvList() {               // what you picked, spelled out in the form's evidence box
@@ -1001,7 +1023,9 @@ document.addEventListener("keydown", e => {
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
   if (e.key === "Escape") { document.activeElement.blur(); return; }
   const inBox = document.activeElement.tagName === "TEXTAREA";
-  if (e.key === "Enter" && (!inBox || (document.activeElement.id === "evidence" && !e.shiftKey))) { e.preventDefault(); saveNext(); return; }
+  const evi = EV_PARTS.findIndex(p => p[0] === document.activeElement.id);   // Enter steps through the evidence fields
+  if (e.key === "Enter" && evi >= 0 && evi < EV_PARTS.length - 1) { e.preventDefault(); document.getElementById(EV_PARTS[evi + 1][0]).focus(); return; }
+  if (e.key === "Enter" && !inBox) { e.preventDefault(); saveNext(); return; }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase(), causes = Object.keys(CFG.labels);
   const ci = KEYS.indexOf(k);
