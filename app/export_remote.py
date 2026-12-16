@@ -65,7 +65,8 @@ def export(root: Path, out: Path) -> dict:
     except Exception:  # noqa: BLE001
         golden = []
     index = {"built_at": datetime.now().isoformat(timespec="seconds"), "rubric": home["rubric"],
-             "sheets": sheets, "cfg": config(), "golden": golden}
+             "sheets": sheets, "cfg": config(), "golden": golden,
+             "label_days": home.get("label_days", [])}
     (out / "index.json").write_text(json.dumps(index, default=L._clean, indent=1))
     return {"sheets": len(sheets), "skipped": skipped}
 

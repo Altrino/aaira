@@ -53,8 +53,9 @@ async function remoteLabels(sheet) {     // {item_id: labels} saved on this page
   if (!REMOTE.labels[sheet]) {
     const q = await REMOTE.db.collection("labels").where("sheet", "==", sheet).get();
     const out = {};
-    q.docs.forEach(s => { const v = s.data(); out[v.item_id] = v.labels; });
-    REMOTE.labels[sheet] = out;
+    const when = {};
+    q.docs.forEach(s => { const v = s.data(); out[v.item_id] = v.labels; when[v.item_id] = v.saved_at || ""; });
+    REMOTE.labels[sheet] = out; (REMOTE.saved = REMOTE.saved || {})[sheet] = when;
   }
   return REMOTE.labels[sheet];
 }
@@ -97,7 +98,7 @@ async function remoteSave(body) {
   const saved_at = new Date().toISOString().slice(0, 19);
   await REMOTE.db.doc("labels/" + remoteDocId(body.sheet, body.item_id))
     .set({sheet: body.sheet, item_id: body.item_id, labels, saved_at});
-  (await remoteLabels(body.sheet))[body.item_id] = labels;
+  (await remoteLabels(body.sheet))[body.item_id] = labels; REMOTE.saved[body.sheet][body.item_id] = saved_at;
   return {in_sheet: true, pending: false};
 }
 
@@ -140,9 +141,21 @@ async function remoteHome() {
     const extra = s.ids.filter((id, j) => !s.status[j] && remoteDone(mine[id])).length;
     sheets.push({...s, done: s.done + extra, pending: false});
   }
+  const days = {};                    // "Your labels" chart: home's days plus labels made here and not yet home
+  (REMOTE.ix.label_days || []).forEach(d => days[d.day] = {...d});
+  for (const s of REMOTE.ix.sheets) {
+    if (s.blind || s.round === 3) continue;
+    const mine = REMOTE.labels[s.sheet] || {}, when = (REMOTE.saved || {})[s.sheet] || {};
+    s.ids.forEach((id, j) => {
+      if (s.status[j] || !remoteDone(mine[id])) return;
+      const day = (when[id] || "").slice(0, 10) || "earlier", d = days[day] || (days[day] = {day, valid: 0, invalid: 0});
+      d[mine[id].invalid_reason ? "invalid" : "valid"] += 1;
+    });
+  }
+  const label_days = Object.values(days).sort((a, b) => a.day === "earlier" ? -1 : b.day === "earlier" ? 1 : a.day < b.day ? -1 : 1);
   let golden = null;
   try { golden = await remoteGolden(); } catch (e) { golden = null; }
-  return {sheets, rubric: REMOTE.ix.rubric, golden};
+  return {sheets, rubric: REMOTE.ix.rubric, golden, label_days};
 }
 
 async function api(path, body) {
