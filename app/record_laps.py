@@ -182,6 +182,8 @@ class Session:
         self.pending_experiment: dict | None = None   # staged mistake for the lap being driven
         self.next_experiment: dict | None = None      # announced for the lap after
         self.normal_at_last_exp = -self.T["experiment_every"]   # first suggestion right after the baseline
+        self.focus: dict | None = None     # last lap's one insight, counted down to on this lap
+        self.slow_hits: dict[str, set] = {}   # corner -> laps that were clearly slow there (never shrinks)
         self.norm_from = 0                  # 'your usual' uses laps saved from here on (Reset usual button)
         self._feat_cache: dict = {}
         self.gaps: dict[str, list] = {}    # per lap: (from_m, to_m) where samples went missing > 0.5 s
@@ -415,7 +417,14 @@ class Session:
             rows.append(row)
         # outside your usual first (biggest first), then the rest in track order
         rows.sort(key=lambda r: (not r["out"], -r["x"] if r["out"] else r["i"]))
-        return {"rows": rows, "n_base": len(base)}
+        # The one thing to work on next lap: the corner that lost the most time beyond normal
+        # AND has a pedal input that clearly differed (brake, throttle, lift, coasting), so you
+        # know what to change. Corners where only speeds differed aren't shown live.
+        focus = next((r for r in rows if r["out"] and r["d"] > 0 and r.get("inputs")), None)
+        if focus:
+            c = next(c for c in self.corners(self._counted()) if c["name"] == focus["corner"])
+            focus = {**focus, "start_m": c["start_m"], "end_m": c["end_m"]}
+        return {"rows": rows, "n_base": len(base), "focus": focus}
 
     def _why_vs_usual(self, name: str, base: list[str], a: float, b: float, S: dict, edge: float) -> tuple[str, list]:
         """The inputs that differ most from usual, in words, and their keys (for ratings)."""
@@ -444,10 +453,9 @@ class Session:
     def log_insights(self, name: str, recap: dict) -> None:
         """Keep each corner note the window showed, so you can rate it useful or useless at
         the Finish panel (insights.json). Ratings tell us which inputs and thresholds to keep."""
-        shown = [r for r in recap.get("rows", []) if r["out"]][:int(variance_settings().get("live_max_corners", 3))]
+        self.focus = recap.get("focus")     # counted down to on the next lap (see cue)
+        shown = [recap["focus"]] if recap.get("focus") else []
         for r in shown:
-            if not r.get("inputs"):          # experiment or data-gap notes aren't variance insights
-                continue
             self.insights[f"{name}|{r['corner']}"] = {
                 "lap": name, "corner": r["corner"], "d_s": r["d"], "x": r["x"], "why": r["why"],
                 "inputs": r["inputs"], "rating": None}
@@ -500,9 +508,17 @@ class Session:
         return f"{sec} ({inside[0]})" if len(inside) == 1 else f"{sec} ({inside[0]}-{inside[-1]})"
 
     def cue(self, dist: float, speed_kmh: float) -> None:
-        """While a staged lap is driven: count down to its corner, then say NOW."""
+        """While a staged lap is driven: count down to its corner, then say NOW. Otherwise
+        count down to the corner of last lap's insight (focus_m: meters to go, shown as a bar)."""
         e = self.pending_experiment
         if not e or "start_m" not in e:
+            f = getattr(self, "focus", None)
+            if f:
+                window = max(150.0, speed_kmh / 3.6 * 6)               # about 6 s before the corner
+                to_go = f["start_m"] - dist
+                left = int(to_go // 25 + 1) * 25 if 0 < to_go <= window else (0 if f["start_m"] <= dist <= f["end_m"] else None)
+                if left != self.state.get("focus_m"):
+                    self.state = {**self.state, "focus_m": left, "focus_window": int(window)}
             return
         to_go = e["start_m"] - dist
         if 0 < to_go <= max(150.0, speed_kmh / 3.6 * 6):     # about 6 s before the corner
@@ -560,17 +576,21 @@ class Session:
 
         # Measured checklist values.
         length = float(self.laps[best_id]["dist"].iloc[-1])
+        # Slow laps per corner: laps where a corner was slower than your usual by more than
+        # normal (the same test as the corner recap), experiment laps included. Counted once
+        # and kept, so the count never drops when your best or your usual moves (it used to
+        # be recounted every lap against iRacing sectors, which looked like a reset).
+        recap = self.recap(name, clean)
+        for r in recap.get("rows", []):
+            if r["out"] and r["d"] > 0:
+                self.slow_hits.setdefault(r["corner"], set()).add(name)
         sections, weak = [], []
-        if len(clean) >= 3:
-            for sec, a, b, _ in self.sections(length):
-                ts = np.array([segment_time(normal[k], a, b) for k in clean])
-                spread = 1.4826 * float(np.median(np.abs(ts - np.median(ts))))
-                gate = max(T["min_gate_s"], 2 * spread)
-                # Real loss = slower than your MEDIAN clean lap by more than the gate.
-                losses = sum(1 for k in normal if segment_time(normal[k], a, b) - float(np.median(ts)) > gate)
-                sections.append((self.section_label(sec, a, b), losses))
-                if losses < T["slow_laps_per_section"]:
-                    weak.append((losses, self.section_label(sec, a, b)))
+        if "rows" in recap or self.slow_hits:
+            for c in self.corners(self._counted()):
+                n = len(self.slow_hits.get(c["name"], ()))
+                sections.append((c["name"], n))
+                if n < T["slow_laps_per_section"]:
+                    weak.append((n, c["name"]))
         temps = [c.get("TrackTempCrew_start") for c in (self.ctx.get(k, {}) for k in normal)
                  if c.get("TrackTempCrew_start") is not None]
         drift = (max(temps) - min(temps)) if temps else 0.0
@@ -636,7 +656,6 @@ class Session:
         now, soon = self.pending_experiment or {}, self.next_experiment or {}
         experiment = now.get("instruction", "")
 
-        recap = self.recap(name, clean)
         self.log_insights(name, recap)
         # What the window's big status word says: warming up until "usual" exists, a blue
         # EXPERIMENTING while a staged lap is driven, otherwise green.
