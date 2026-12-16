@@ -59,7 +59,9 @@ def export(root: Path, out: Path) -> dict:
                        "ids": [str(x) for x in sh.df["item_id"]],
                        "status": [sh.is_done(r) for _, r in sh.df.iterrows()]})
     try:      # golden examples so far: the remote page adds its own on top for the home card
-        golden = [{"sheet": g["sheet"], "item_id": g["item_id"], "ideas": g["ideas"]} for g in golden_items(root.resolve())]
+        golden = [{k: g[k] for k in ("item_id", "sheet", "index", "corner", "size", "corner_delta_s", "ideas", "why")}
+                  | {"cause": g["labels"].get("cause_1", ""), "direction": g["labels"].get("direction", "")}
+                  for g in golden_items(root.resolve())]
     except Exception:  # noqa: BLE001
         golden = []
     index = {"built_at": datetime.now().isoformat(timespec="seconds"), "rubric": home["rubric"],

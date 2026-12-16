@@ -75,6 +75,10 @@ async function remoteItem(sheet, i) {
   if (mine[d.info.item_id]) d.labels = {...d.labels, ...mine[d.info.item_id]};
   d.status = d.status.slice();
   s.ids.forEach((id, j) => { if (remoteDone(mine[id])) d.status[j] = true; });
+  if (d.golden_status) {
+    d.golden_status = d.golden_status.slice();
+    s.ids.forEach((id, j) => { if (mine[id]) d.golden_status[j] = mine[id].golden === "yes"; });
+  }
   d.done = d.status.filter(Boolean).length;
   d.pending = false;
   d.staged = remoteDone(d.labels) ? d.staged_real : (d.staged_real ? "hidden" : "");
@@ -85,6 +89,8 @@ async function remoteSave(body) {
   let lab = body.labels || {};
   if (lab.invalid_reason) lab = {invalid_reason: lab.invalid_reason, notes: lab.notes || ""};
   else if (!(lab.cause_1 in CFG.labels)) throw new Error("Pick a cause first.");
+  if (lab.golden === "yes" && remoteSheet(body.sheet).round > 1) lab = {...lab, golden: "", golden_ideas: "", golden_why: ""};
+  if (lab.golden === "yes" && !lab.golden_ideas) throw new Error("Tick at least one idea this golden example shows.");
   const labels = {};
   CFG.label_cols.forEach(c => labels[c] = String(lab[c] ?? ""));
   labels.labeled_on = "remote";
@@ -95,17 +101,36 @@ async function remoteSave(body) {
   return {in_sheet: true, pending: false};
 }
 
-async function remoteGolden() {      // the "Examples the prompt needs" card: home's examples plus remote ones
-  const all = await REMOTE.db.collection("labels").get();
+async function remoteGolden() {      // golden list, idea counts and milestones: home's goldens plus remote ones
+  let all = {docs: []};
+  try { all = await REMOTE.db.collection("labels").get(); } catch (e) { remoteBanner("Remote goldens didn't load; showing home ones"); }
   const gold = {};
-  (REMOTE.ix.golden || []).forEach(g => gold[g.sheet + "~" + g.item_id] = g.ideas);
+  (REMOTE.ix.golden || []).forEach(g => gold[g.sheet + "~" + g.item_id] = {...g, home: true});
   all.docs.forEach(d => {          // home labels win at sync, so remote ones only add
     const v = d.data(), k = v.sheet + "~" + v.item_id, L = v.labels || {};
-    if (!(k in gold) && L.golden === "yes" && L.cause_1) gold[k] = String(L.golden_ideas || "").split(",").filter(Boolean);
+    if (k in gold || L.golden !== "yes" || !L.cause_1) return;
+    const s = REMOTE.ix.sheets.find(x => x.sheet === v.sheet);
+    const parts = v.item_id.split("|");
+    gold[k] = {item_id: v.item_id, sheet: v.sheet, index: s ? s.ids.indexOf(v.item_id) : 0, corner: parts[1] || "",
+               size: "", corner_delta_s: "", ideas: String(L.golden_ideas || "").split(",").filter(Boolean),
+               why: L.golden_why || "", cause: L.cause_1, direction: L.direction || ""};
   });
   const items = Object.values(gold), targets = CFG.golden_targets || [];
-  return {total: items.length,
-          ideas: targets.map(t => ({...t, want: t.want || 2, have: items.filter(i => i.includes(t.id)).length}))};
+  return {total: items.length, items,
+          ideas: targets.map(t => ({...t, want: t.want || 2, have: items.filter(i => i.ideas.includes(t.id)).length}))};
+}
+
+async function remoteUngold(body) {   // only goldens marked on this page can be removed here
+  const mine = await remoteLabels(body.sheet), lab = mine[body.item_id];
+  if (!lab || lab.golden !== "yes") {
+    remoteBanner("Goldens marked at home are removed at home (label.bat)");
+    return {};
+  }
+  const labels = {...lab, golden: "", golden_ideas: "", golden_why: ""};
+  await REMOTE.db.doc("labels/" + remoteDocId(body.sheet, body.item_id))
+    .set({sheet: body.sheet, item_id: body.item_id, labels, saved_at: new Date().toISOString().slice(0, 19)});
+  mine[body.item_id] = labels;
+  return {};
 }
 
 async function remoteHome() {
@@ -133,5 +158,6 @@ async function api(path, body) {
   if (u.pathname === "/api/home") return remoteHome();
   if (u.pathname === "/api/item") return remoteItem(u.searchParams.get("sheet"), +(u.searchParams.get("i") || 0));
   if (u.pathname === "/api/save") return remoteSave(body);
+  if (u.pathname === "/api/ungold") return remoteUngold(body);
   return {msg: "This one works at home only (label.bat). Your remote labels reach your sheets at the next sync."};
 }
