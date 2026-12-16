@@ -17,7 +17,6 @@ import time
 import tkinter as tk
 from pathlib import Path
 
-from lap_tools import variance_settings
 
 BG, FG, DIM, OK, TODO, ACCENT = "#151515", "#eeeeee", "#9a9a9a", "#4cc26b", "#e0a33a", "#5aa0ff"
 # Checklist window colours by purpose: amber = warming up only; green = good or done (and faster);
@@ -212,7 +211,7 @@ class Overlay:
                     _label(self.frame, f"{it['label']}: {it['value']}", color)
             if state.get("next") and not state["next"].startswith("Keep driving normally"):   # only real actions
                 _label(self.frame, "Next: " + state["next"], FG, bold=True)
-            self._recap(state.get("recap"))
+            self._recap(state.get("recap"), state)
             if state.get("cue", "").endswith(" m") and state.get("experiment"):
                 say = "Heads up: " + state["experiment"]       # spoken once, about 6 s before the corner
             elif state.get("experiment_next"):
@@ -224,10 +223,11 @@ class Overlay:
                 speak(say)
         self.root.after(500, self.refresh)
 
-    def _recap(self, recap):
-        """Last lap vs your usual, readable at a glance: only corners outside your usual (at
-        most live_max_corners, biggest first), big, each with one short reason. Red = slower,
-        green = faster. Everything else stays in the terminal."""
+    def _recap(self, recap, state=None):
+        """One insight per lap, readable at a glance: the corner that lost most beyond normal
+        with a clear pedal difference, and on the next lap a countdown bar to that corner.
+        Everything else stays in the terminal."""
+        state = state or {}
         if not recap:
             return
         tk.Frame(self.frame, bg="#444444", height=1).pack(fill="x", pady=(8, 4))
@@ -237,16 +237,24 @@ class Overlay:
         if "waiting" in recap:
             _label(self.frame, recap["waiting"], DIM, font=SMALL)
             return
-        out = [r for r in recap.get("rows", []) if r["out"]]
-        if not out:
-            _label(self.frame, "Last lap: every corner as usual.", DIM)
+        f = recap.get("focus")
+        if not f:
+            _label(self.frame, "Last lap: nothing clear to fix.", DIM)
             return
-        _label(self.frame, "LAST LAP vs USUAL", DIM, bold=True, font=SMALL)
-        for r in out[:int(variance_settings().get("live_max_corners", 3))]:
-            color = SLOW if r["d"] > 0 else OK
-            _label(self.frame, f"{r['corner']}  {r['d']:+.2f} s", color, bold=True, font=("Segoe UI", 18))
-            if r.get("why"):
-                _label(self.frame, r["why"], FG, font=FONT)
+        _label(self.frame, "WORK ON", DIM, bold=True, font=SMALL)
+        _label(self.frame, f"{f['corner']}  {f['d']:+.2f} s", SLOW, bold=True, font=("Segoe UI", 18))
+        _label(self.frame, f["why"], FG, font=("Segoe UI", 14))
+        left = state.get("focus_m")
+        if left is not None:            # this lap, approaching that corner: a bar that empties
+            window = max(int(state.get("focus_window") or 150), 1)
+            row = tk.Frame(self.frame, bg=BG)
+            row.pack(fill="x", anchor="w", pady=(4, 0))
+            W, H = 260, 18
+            c = tk.Canvas(row, width=W, height=H, bg=EMPTY_PILL, highlightthickness=0, bd=0)
+            c.pack(side="left")
+            c.create_rectangle(0, 0, W * min(left / window, 1.0), H, fill=OK if left else SLOW, outline="")
+            _txt = f"IN {left} m" if left else "NOW"
+            tk.Label(row, text=_txt, fg=OK if left else SLOW, bg=BG, font=("Segoe UI", 18, "bold")).pack(side="left", padx=(10, 0))
 
     def reset_usual(self):
         self.session.reset_norm()
