@@ -620,6 +620,7 @@ class State:
             try:
                 sh = self.sheet(rel)
                 n, done = len(sh.df), sh.done()
+                invalid = sum(bool(sh.labels_of(r).get("invalid_reason")) for _, r in sh.df.iterrows())
                 missing = self.missing(sh)
             except Exception as e:  # noqa: BLE001
                 items.append({"sheet": rel, "error": f"Can't read: {e}"})
@@ -629,7 +630,7 @@ class State:
             ref_kind = refs.mode().iloc[0] if len(refs) else "best_lap"
             sessions = sorted({str(x).rsplit("_lap", 1)[0] for x in sh.df["lap"]})
             entry = {"sheet": rel, "session": p.parent.name, "name": p.stem, "blind": blind, "round": round_of(p),
-                     "n": n, "done": done, "ready": not missing, "missing": missing, "pending": sh.pending,
+                     "n": n, "done": done, "invalid": invalid, "ready": not missing, "missing": missing, "pending": sh.pending,
                      "mixed": len(sessions) > 1, "n_sessions": len(sessions), "ref_kind": ref_kind,
                      "mtime": p.stat().st_mtime, "old": ref_kind != CURRENT_REFERENCE}
             if not blind:

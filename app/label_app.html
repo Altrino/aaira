@@ -262,7 +262,10 @@ function coachBar(h) {                   // milestones toward the AI coach (Albe
     ["3. Live in the car", 0, "the AI beats the noise on held-out laps and gets the why mostly right"],
     ["All golden examples", want ? have / want : 0, `${have}/${want} (16 ideas × 2)`],
   ];
-  return `<div class="card coach"><b style="font-size:16px">Milestones</b>${ms.map(([name, f, how]) => {
+  const inv = first.reduce((a, s) => a + (s.invalid || 0), 0);
+  return `<div class="card coach"><div style="display:flex;align-items:baseline;gap:12px"><b style="font-size:16px">Milestones</b>
+    <span style="flex:1;text-align:right">Total labels <b style="font-size:18px">${labeled}</b>
+    <span class="mute">· ${labeled - inv} valid · ${inv} invalid</span></span></div>${ms.map(([name, f, how]) => {
     const pct = Math.round(100 * f);
     return `<div class="ms"><div style="display:flex;align-items:baseline;gap:10px"><b>${name}</b>
       <span class="mute" style="flex:1">${how}</span><b>${pct}%</b></div>
