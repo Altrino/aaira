@@ -663,7 +663,29 @@ class State:
                                 for g in gold]}
         except Exception as e:  # noqa: BLE001
             golden = {"error": str(e)}
-        return {"sheets": self._current(items), "rubric": RUBRIC_VERSION, "golden": golden}
+        cur = self._current(items)
+        return {"sheets": cur, "rubric": RUBRIC_VERSION, "golden": golden, "label_days": self.label_days(cur)}
+
+    def label_days(self, sheets: list[dict]) -> list[dict]:
+        """Labels per day on first-pass sheets, for the home page's progress chart (Albert, Dec 16).
+        The day comes from saved_at in the sheet's backup; labels without one (older or synced) count as "earlier"."""
+        days: dict[str, list[int]] = {}
+        for e in sheets:
+            if e["blind"] or e.get("round") == 3:
+                continue
+            try:
+                sh = self.sheet(e["sheet"])
+            except Exception:  # noqa: BLE001
+                continue
+            for _, r in sh.df.iterrows():
+                lab = sh.labels_of(r)
+                if not (lab.get("cause_1") or lab.get("invalid_reason")):
+                    continue
+                day = (sh.saved.get(str(r["item_id"]), {}).get("saved_at") or "")[:10] or "earlier"
+                d = days.setdefault(day, [0, 0])
+                d[1 if lab.get("invalid_reason") else 0] += 1
+        order = sorted(days, key=lambda k: "" if k == "earlier" else k)
+        return [{"day": k, "valid": days[k][0], "invalid": days[k][1]} for k in order]
 
     @staticmethod
     def _current(items: list[dict]) -> list[dict]:
