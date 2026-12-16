@@ -2,7 +2,7 @@
 
 Goal: label 30 corner runs with rubric v1.1, to see whether the labels are decidable before building more. Tonight's data is dev data only; the test set comes from a later, fresh session.
 
-Rubric v1.2 adds `car_control` (lockup, snap or slide correction).
+Rubric v1.2 adds `car_control` (lockup, snap or slide correction). v1.3 adds tie-breakers (line, rotation, car_control, throttle), a `previous_corner` cause (Y key) and "big mistake: label the first fault".
 
 Pass/fail (proposed, confirm before labeling):
 1. At least 24 of 30 rows get a real cause (not insufficient_evidence).

@@ -10,26 +10,31 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
-RUBRIC_VERSION = "v1.2"
+RUBRIC_VERSION = "v1.3"
 
 # label -> input signature (same wording as the rubric in the project doc)
 LABELS = {
     "brake_point": "Brake onset meters earlier or later",
     "brake_pressure": "Peak brake lower, or reached over more meters",
     "brake_release": "Trail release ends earlier/later or tapers differently into the corner",
-    "rotation": "More steering for the same yaw (understeer), or corrections and yaw spikes (oversteer)",
-    "line": "Car placed differently on track (entry, apex or exit), from GPS: d_line_* columns",
+    "rotation": "Same path, but the car turns differently for the steering: more steering for the same yaw (push), or a slide held over many meters. Pushed wide = rotation, not line",
+    "line": "A different path (entry, apex or exit on the map) with normal steering for the yaw: where you chose to put the car. Pushed wide = rotation",
     "apex_position": "Apex (closest to the inside of the turn) earlier or later: judge it on the line map. The slowest point is not the apex",
     "coasting": "More meters with both pedals off between brake release and throttle",
-    "throttle_pickup": "First throttle meters later",
+    "throttle_pickup": "First throttle meters later while the car already points like your reference. Later because it wasn't pointed yet = rotation or line",
     "throttle_commit": "Slower ramp to full, partial throttle, or a lift after pickup",
     "lift": "Fast corner, no braking: throttle eased more or for longer (d_min_throttle, d_lift_m)",
     "gear": "Different gear at minimum speed, or a shift at a different point",
-    "car_control": "Lockup, snap or slide correction (brake or steering spike, or yaw rate that doesn't match the steering) that no earlier input explains; after a late brake or sudden throttle, label that input instead",
+    "car_control": "A sudden lockup, snap or catch (brake or steering spike, yaw that jumps) that no earlier input explains. A slow, held slide = rotation; after a late brake or sudden throttle, label that input",
     "complex_setup": "Corner gains or matches, but the complex exit loses more",
     "no_meaningful_loss": "Corner time vs your typical run is under the gate (over_gate is FALSE)",
     "insufficient_evidence": "No input differs by more than 2x its normal spread (see the spread tab)",
+    # last, so the keys of the causes above stay the same (Y)
+    "previous_corner": "Already slower at this corner's start, because the corner before went wrong",
 }
+# Tie-breakers (v1.3, from Albert's repeat labels, Dec 15): where line, rotation, car_control and
+# throttle overlap, the texts above say which wins. A big mistake with several things wrong:
+# label the first fault (shown in the form's hint line).
 DIRECTIONS = ["early", "late", "more", "less", "wider", "tighter", "higher", "lower", "n/a"]
 # Which directions fit each cause (Albert's labels, Dec 14: line needs wider/tighter, and a
 # direction that doesn't fit its cause, like "late" brake pressure, should not be possible).
@@ -37,8 +42,8 @@ DIRECTIONS_BY_CAUSE = {
     "brake_point": ["early", "late"], "brake_pressure": ["more", "less"], "brake_release": ["early", "late"],
     "rotation": ["more", "less"], "line": ["wider", "tighter"], "apex_position": ["early", "late"],
     "coasting": ["more", "less"], "throttle_pickup": ["early", "late"],
-    "throttle_commit": ["early", "late", "more", "less"], "lift": ["more", "less"], "gear": ["higher", "lower"],
-    "car_control": ["n/a"], "complex_setup": ["n/a"], "no_meaningful_loss": ["n/a"], "insufficient_evidence": ["n/a"],
+    "throttle_commit": ["early", "late", "more", "less"], "lift": ["early", "late", "more", "less"], "gear": ["higher", "lower"],
+    "car_control": ["n/a"], "complex_setup": ["n/a"], "previous_corner": ["n/a"], "no_meaningful_loss": ["n/a"], "insufficient_evidence": ["n/a"],
 }
 # The sure/unsure column was dropped (Dec 14): all 60 first labels said "sure", so it carried no information.
 # d_line_* columns: meters, + = closer to the inside than the reference.
