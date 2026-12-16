@@ -365,22 +365,15 @@ def auto_track(laps: dict, folder: Path) -> dict:
 LEAD_M = 30          # a corner starts this far before its brake or lift point
 SLOW_GAP_M = 10      # brake released for less than this still counts as one braking zone
 MIN_CORNER_M = 60    # a corner starting closer than this to the previous one shares its braking zone
-FLAT_M = 40          # two corners are separate only with at least this much full throttle between them
+BACK_ON = 0.5        # two corners are one if the throttle never got past this between them
 
 
-def flat_between(best, a: float, b: float) -> float:
-    """Longest stretch (m) of full throttle and no brake on the reference lap between a and b."""
+def max_throttle_between(best, a: float, b: float) -> float:
+    """Most throttle on the reference lap between a and b (m), off the brake (a downshift
+    blip while braking is not being back on the throttle)."""
     d = best["dist"].values
-    m = (d >= a) & (d <= b)
-    flat = (best["throttle"].values >= 0.9) & (best["brake"].values <= 0.1) & m
-    longest, run_start = 0.0, None
-    for i in range(len(d)):
-        if flat[i] and run_start is None:
-            run_start = d[i]
-        if run_start is not None and (not flat[i] or i == len(d) - 1):
-            longest = max(longest, float(d[i] - run_start))
-            run_start = None
-    return longest
+    m = (d >= a) & (d <= b) & (best["brake"].values <= 0.1)
+    return float(best["throttle"].values[m].max()) if m.any() else 0.0
 
 
 def brake_to_brake(corners: list[dict], best, length: float) -> list[dict]:
@@ -412,10 +405,11 @@ def brake_to_brake(corners: list[dict], best, length: float) -> list[dict]:
             start = max(float(d[i]) - LEAD_M, 0.0)
         else:
             start = float(c["start_m"])
-        # same braking zone as the one before, or no full throttle since it (a chicane:
-        # Fuji's T5 braking runs straight into the right-hander, so it is one corner)
+        # same braking zone as the one before, or never back on the throttle since it (a chicane:
+        # Fuji's T5 braking runs straight into the right-hander, so it is one corner). Any real
+        # throttle between them keeps linked turns apart (Sebring T3, T4, T5).
         if out and (start < out[-1]["start_m"] + MIN_CORNER_M
-                    or flat_between(best, out[-1]["start_m"] + LEAD_M, start + LEAD_M) < FLAT_M):
+                    or max_throttle_between(best, out[-1]["start_m"] + 2 * LEAD_M, start + LEAD_M) < BACK_ON):
             out[-1]["name"] = f"{out[-1]['name'].split('-')[0]}-{c['name'].split('-')[-1]}"
             out[-1]["brakes"] = out[-1]["brakes"] or brakes
             continue
