@@ -46,7 +46,13 @@ function remoteBanner(text) {
   b.textContent = text;
 }
 
-const remoteDocId = (sheet, item) => (sheet + "~" + item).replace(/[^A-Za-z0-9_.~-]+/g, "_");
+function remoteDocId(sheet, item) {   // db ids are at most 200 bytes: long ones keep their end plus a hash of the whole
+  const id = (sheet + "~" + item).replace(/[^A-Za-z0-9_.~-]+/g, "_");
+  if (id.length <= 200) return id;          // short ids stay as before, so earlier saves are overwritten in place
+  let h1 = 0x811c9dc5, h2 = 5381;
+  for (const c of id) { h1 = Math.imul(h1 ^ c.charCodeAt(0), 16777619) >>> 0; h2 = (Math.imul(h2, 33) + c.charCodeAt(0)) >>> 0; }
+  return "h" + h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0") + "_" + id.slice(-150);
+}
 const remoteDone = lab => !!(lab && (lab.cause_1 || lab.invalid_reason));
 
 async function remoteLabels(sheet) {     // {item_id: labels} saved on this page for one sheet
