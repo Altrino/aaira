@@ -680,7 +680,34 @@ class State:
         except Exception as e:  # noqa: BLE001
             golden = {"error": str(e)}
         cur = self._current(items)
-        return {"sheets": cur, "rubric": RUBRIC_VERSION, "golden": golden, "label_days": self.label_days(cur)}
+        return {"sheets": cur, "rubric": RUBRIC_VERSION, "golden": golden, "label_days": self.label_days(cur),
+                "next_coach": self.next_coach(cur)}
+
+    def next_coach(self, sheets: list[dict]) -> dict:
+        """What the next AI Coach version needs from Albert (coach_scores.json "next", Dec 17): fresh first-pass
+        labels made under the current rubric with the 4-field evidence, not golden, not the mixed set."""
+        need = load_coach_scores().get("next") or {}
+        out = {"fresh": 0, "fine_tune": 0, "easy_win": 0}
+        if not need.get("since_local"):
+            return {}
+        for e in sheets:
+            if e["blind"] or e.get("round") == 3 or e.get("mixed"):
+                continue
+            try:
+                sh = self.sheet(e["sheet"])
+            except Exception:  # noqa: BLE001
+                continue
+            for _, r in sh.df.iterrows():
+                lab, item = sh.labels_of(r), str(r["item_id"])
+                # labels synced from the remote page keep its UTC time; labels made here use local time
+                since = need.get("since_utc", "") if lab.get("labeled_on") == "remote" else need["since_local"]
+                if (not lab.get("cause_1") or lab.get("golden") == "yes" or "First fault:" not in lab.get("evidence", "")
+                        or (sh.saved.get(item, {}).get("saved_at") or "") < since):
+                    continue
+                out["fresh"] += 1
+                if str(r.get("size")) in ("fine_tune", "easy_win"):
+                    out[str(r.get("size"))] += 1
+        return out
 
     def label_days(self, sheets: list[dict]) -> list[dict]:
         """Labels per day on first-pass sheets, for the home page's progress chart (Albert, Dec 16).

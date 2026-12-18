@@ -19,6 +19,8 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
+import pandas as pd
+
 import label_app as L
 from golden_examples import golden_items
 
@@ -57,7 +59,8 @@ def export(root: Path, out: Path) -> dict:
             (folder / f"{i}.json").write_text(json.dumps(d, default=L._clean, separators=(",", ":")))
         sheets.append({**{k: v for k, v in e.items() if k != "mtime"}, "key": key,
                        "ids": [str(x) for x in sh.df["item_id"]],
-                       "status": [sh.is_done(r) for _, r in sh.df.iterrows()]})
+                       "status": [sh.is_done(r) for _, r in sh.df.iterrows()],
+                       "sizes": [str(x) for x in sh.df.get("size", pd.Series([""] * len(sh.df)))]})
     try:      # golden examples so far: the remote page adds its own on top for the home card
         golden = [{k: g[k] for k in ("item_id", "sheet", "index", "corner", "size", "corner_delta_s", "ideas", "why")}
                   | {"cause": g["labels"].get("cause_1", ""), "direction": g["labels"].get("direction", "")}
@@ -66,7 +69,8 @@ def export(root: Path, out: Path) -> dict:
         golden = []
     index = {"built_at": datetime.now().isoformat(timespec="seconds"), "rubric": home["rubric"],
              "sheets": sheets, "cfg": config(), "golden": golden,
-             "label_days": home.get("label_days", [])}
+             "label_days": home.get("label_days", []),
+             "next_coach": home.get("next_coach", {})}
     (out / "index.json").write_text(json.dumps(index, default=L._clean, indent=1))
     return {"sheets": len(sheets), "skipped": skipped}
 
