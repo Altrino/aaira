@@ -264,11 +264,13 @@ function coachBar(h) {                   // milestones toward the AI coach (Albe
   const topHave = top.reduce((a, c) => a + Math.min(2, items.filter(it => it.cause === c).length), 0);
   const want = ideas.reduce((a, t) => a + t.want, 0), have = ideas.reduce((a, t) => a + Math.min(t.have, t.want), 0);
   const blindDone = blinds.reduce((a, s) => Math.max(a, s.done || 0), 0);
+  const agree = (CFG.coach_scores || {}).self_agreement_pct || 0;   // last blind relabel score (coach_scores.json)
   const ms = [
     ["1. First look at the AI coach", (topHave / 8 + Math.min(labeled, 30) / 30) / 2,
      `goldens for the 4 top causes ${topHave}/8 · labeled items ${Math.min(labeled, 30)}/30`],
-    ["2. Measure and tune", Math.min(blindDone, 30) / 30,
-     `blind relabel ${Math.min(blindDone, 30)}/30 labeled, then Check agreement: 27/30 or better`],
+    ["2. Measure and tune", blindDone ? (Math.min(blindDone, 30) / 30 + Math.min(1, agree / 90)) / 2 : 0,   // half labeling, half agreement
+     agree ? `last blind relabel ${agree}% agreement, need 90% · next: a fresh blind relabel`
+           : `blind relabel ${Math.min(blindDone, 30)}/30 labeled, then Check agreement: 27/30 or better`],
     ["3. Live in the car", 0, "the AI beats the noise on held-out laps and gets the why mostly right"],
     ["All golden examples", want ? have / want : 0, `${have}/${want} (16 ideas × 2)`],
   ];
