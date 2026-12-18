@@ -797,7 +797,7 @@ function drawPlots() {
           if (val === null || fl[idx[j]] !== 1) { pen = false; return; }
           path += (pen ? "L" : "M") + X(T.dist[idx[j]]).toFixed(1) + "," + Y(val).toFixed(1); pen = true; any = true;
         });
-        if (path) out += `<path d="${path}" fill="none" stroke="var(--${flagKey})" stroke-width="${who === "run" ? 3 : 2.4}" stroke-linecap="round" opacity="${who === "run" ? 1 : .6}"/>`;
+        if (path) out += `<path d="${path}" fill="none" stroke="var(--${flagKey})" stroke-width="${who === "run" ? 1.6 : 1.4}" opacity="${who === "run" ? 1 : .55}"/>`;   // same width as the line it recolours; reference paler
       }
       const what = flagKey === "abs" ? "ABS" : "spin or slide (est.)";
       const has = flagKey === "abs" ? (T.run.abs || T.ref.abs) : true;
