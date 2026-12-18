@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>aaira labeling</title>
 <style>
-  :root { --run:#d6453d; --ref:#3b6fd8; --abs:#7e22ce; --grip:#0f766e; --ink:#1d2330; --mute:#6b7280; --line:#e5e7eb; --bg:#f6f7f9;
+  :root { --run:#d6453d; --ref:#3b6fd8; --flag-run:#f59e0b; --flag-ref:#7c3aed; --ink:#1d2330; --mute:#6b7280; --line:#e5e7eb; --bg:#f6f7f9;
           --hi:#fff4d6; --ok:#1f9d55; --accent:#2f5bd3; }
   * { box-sizing:border-box; }
   html, body { height:100%; }
@@ -797,12 +797,12 @@ function drawPlots() {
           if (val === null || fl[idx[j]] !== 1) { pen = false; return; }
           path += (pen ? "L" : "M") + X(T.dist[idx[j]]).toFixed(1) + "," + Y(val).toFixed(1); pen = true; any = true;
         });
-        if (path) out += `<path d="${path}" fill="none" stroke="var(--${flagKey})" stroke-width="${who === "run" ? 1.6 : 1.4}" opacity="${who === "run" ? 1 : .55}"/>`;   // same width as the line it recolours; reference paler
+        if (path) out += `<path d="${path}" fill="none" stroke="var(--flag-${who})" stroke-width="${who === "run" ? 1.6 : 1.4}"/>`;   // same width as the line it recolours: orange on your red line, purple on the blue reference
       }
       const what = flagKey === "abs" ? "ABS" : "spin or slide (est.)";
       const has = flagKey === "abs" ? (T.run.abs || T.ref.abs) : true;
       const nameW = p.name.length * 6.6 + 14;
-      out += `<text x="${L + 6 + nameW}" y="${y + 13}" font-size="11" font-weight="600" fill="${has ? `var(--${flagKey})` : "#6b7280"}" paint-order="stroke" stroke="#fff" stroke-width="3">${has ? `<tspan font-size="13">━</tspan> ${what}${any ? "" : ": none here"}` : "ABS: not recorded for this lap"}</text>`;
+      out += `<text x="${L + 6 + nameW}" y="${y + 13}" font-size="11" font-weight="600" fill="#6b7280" paint-order="stroke" stroke="#fff" stroke-width="3">${has ? `${what}${any ? "" : ": none here"} <tspan fill="var(--flag-run)">━</tspan><tspan fill="#b45309"> you</tspan> <tspan fill="var(--flag-ref)">━ ref</tspan>` : "ABS: not recorded for this lap"}</text>`;
     }
     if (p.k === "steer" && lo < 0 && hi > 0) {   // zero line: above it you steer left, below it right
       out += `<line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" stroke="#9aa1ad" stroke-width="1" stroke-dasharray="3 3"/>`;
