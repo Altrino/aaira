@@ -30,8 +30,8 @@ import numpy as np
 import pandas as pd
 
 STD_COLS = ["t", "dist", "speed", "brake", "throttle", "gear", "steer", "lat_g", "long_g", "yaw_rate"]
-OPTIONAL_COLS = ["rpm", "lat", "lon", "surface", "surface_material", "incidents"]
-STEP_COLS = {"gear", "surface", "surface_material", "incidents"}   # whole-number values: never interpolate
+OPTIONAL_COLS = ["rpm", "lat", "lon", "surface", "surface_material", "incidents", "abs"]   # abs: 1 while ABS cuts brake pressure
+STEP_COLS = {"gear", "surface", "surface_material", "incidents", "abs"}   # whole-number values: never interpolate
 # iRacing PlayerTrackSurface: 0 = off track (all wheels off), 3 = on track.
 OFF_TRACK = 0
 MATERIALS = {**{i: "rumble strip" for i in (11, 12, 13, 14)}, **{i: "grass" for i in (15, 16, 17, 18)},

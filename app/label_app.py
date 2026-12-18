@@ -387,6 +387,35 @@ def _clean(x):
     return x
 
 
+SPIN_SLIP = 0.05        # engine turning 5% faster than this gear's no-spin speed = rear wheels spinning
+SLIDE_DPS = 6.0         # turning this much faster (deg/s) than sideways grip explains = sliding
+SLIDE_SHARE = 0.20      # ... and by at least this share of the expected turn rate
+
+
+def grip_flags(lap: pd.DataFrame) -> np.ndarray:
+    """1 where the car spins its rear wheels or slides while you're on the throttle, else 0.
+    iRacing has no "TC active" channel, so this is estimated:
+      wheelspin: rpm vs speed above this gear's normal ratio (its 10th percentile on throttle);
+      slide: yaw rate above what sideways g explains at this speed (yaw = lat accel / speed)."""
+    v = np.maximum(lap["speed"].values / 3.6, 0.1)
+    thr = lap["throttle"].values
+    on = (thr > 0.2) & (v > 40 / 3.6)
+    flag = np.zeros(len(lap), dtype=bool)
+    if "rpm" in lap and not np.isnan(lap["rpm"].values).all():
+        ratio, gear = lap["rpm"].values / v, lap["gear"].values
+        for g in np.unique(gear[on & (gear > 0)]):
+            m = on & (gear == g)
+            if m.sum() >= 30:
+                flag |= m & (ratio > np.nanpercentile(ratio[m], 10) * (1 + SPIN_SLIP))
+    expect = np.abs(lap["lat_g"].values * 9.80665 / v * 180 / np.pi)
+    excess = np.abs(lap["yaw_rate"].values) - expect
+    flag |= on & (excess > SLIDE_DPS) & (excess > SLIDE_SHARE * expect)
+    # ignore single-meter blips: keep runs of 3 m or more
+    k = np.convolve(flag.astype(float), np.ones(3), "same")
+    keep = np.convolve((k >= 3).astype(float), np.ones(3), "same") > 0
+    return (flag & keep).astype(int)
+
+
 def traces(run: pd.DataFrame, ref: pd.DataFrame, a: float, b: float) -> dict:
     grid = np.arange(math.ceil(max(a, run["dist"].iloc[0], ref["dist"].iloc[0])),
                      math.floor(min(b, run["dist"].iloc[-1], ref["dist"].iloc[-1])) + 1, STEP_M)
@@ -394,9 +423,16 @@ def traces(run: pd.DataFrame, ref: pd.DataFrame, a: float, b: float) -> dict:
     for name, lap in (("run", run), ("ref", ref)):
         d = lap["dist"].values
         tr = {}
-        for col in ["speed", "throttle", "brake", "steer", "yaw_rate", "gear", "lat", "lon"]:
-            v = lap[col].values
+        lap = lap.assign(grip=grip_flags(lap))
+        for col in ["speed", "throttle", "brake", "steer", "yaw_rate", "gear", "lat", "lon", "abs", "grip"]:
+            if col not in lap:
+                continue
+            v = lap[col].values.astype(float)
             if np.isnan(v).all():
+                continue
+            if col in ("abs", "grip"):   # on/off flags: nearest meter, 0 or 1
+                idx = np.clip(np.searchsorted(d, grid, side="right") - 1, 0, len(d) - 1)
+                tr[col] = [None if math.isnan(x) else int(x > 0.5) for x in v[idx]]
                 continue
             if col == "gear":
                 idx = np.clip(np.searchsorted(d, grid, side="right") - 1, 0, len(d) - 1)
