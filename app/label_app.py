@@ -69,6 +69,7 @@ FEATURES = {
     "throttle_off_m": ("Off throttle", "m"), "speed_at_ref_brake_kmh": ("Speed at ref's brake point", "km/h"),
     "speed_lost_kmh": ("Speed scrubbed", "km/h"), "throttle_after_apex": ("Throttle used after slowest point", "%"),
     "pickup_to_full_m": ("Pickup to full throttle", "m"), "turn_in_m": ("Turn-in", "m"),
+    "steer_unwind_m": ("Steering unwind", "m"),
     # grip use: share of the most grip this car showed in this corner at that speed and direction (lap_tools.grip_limit)
     "grip_entry_pct": ("Grip used, entry", "%"), "grip_exit_pct": ("Grip used, exit", "%"),
     "grip_low_pct": ("Grip used, weakest 20 m", "%"),
@@ -105,6 +106,7 @@ PHRASES = {
     "throttle_after_apex": ("{a}% more throttle after slowest point", "{a}% less throttle after slowest point"),
     "pickup_to_full_m": ("took {a} m longer to reach full throttle", "reached full throttle {a} m sooner"),
     "turn_in_m": ("turned in {a} m later", "turned in {a} m earlier"),
+    "steer_unwind_m": ("unwound the steering {a} m later", "unwound the steering {a} m earlier"),
     "gear_apex": ("{a} gear higher at slowest point", "{a} gear lower at slowest point"),
     "upshift_m": ("upshifted {a} m later", "upshifted {a} m earlier"),
     "min_throttle": ("{a}% more minimum throttle", "{a}% less minimum throttle"),
@@ -438,10 +440,24 @@ def extra_features(seg: pd.DataFrame, ref_f: dict) -> dict:
         ti = turn_in(d, st, seg["yaw_rate"].values, int(np.argmin(v)))
         if ti is not None:
             f["turn_in_m"] = ti
+        un = steer_unwind(d, st)
+        if un is not None:
+            f["steer_unwind_m"] = un
     cf = corner_features(seg)
     if cf.get("full_throttle_m") == cf.get("full_throttle_m") and cf.get("throttle_on_m") == cf.get("throttle_on_m"):
         f["pickup_to_full_m"] = float(cf["full_throttle_m"] - cf["throttle_on_m"])
     return f
+
+
+def steer_unwind(d: np.ndarray, steer: np.ndarray, keep: float = 0.8) -> float | None:
+    """Where you start opening your hands: first point after peak steering where the wheel
+    (smoothed over ~5 m) is back below 80% of that peak. None if it never unwinds here."""
+    a = np.abs(pd.Series(steer).rolling(5, center=True, min_periods=1).mean().values)
+    if np.isnan(a).all() or np.nanmax(a) < TURN_IN_MIN_DEG:
+        return None
+    i = int(np.nanargmax(a))
+    after = np.flatnonzero(a[i:] < keep * a[i])
+    return float(d[i + after[0]]) if after.size else None
 
 
 def turn_in(d: np.ndarray, steer: np.ndarray, yaw: np.ndarray, i_min: int) -> float | None:
