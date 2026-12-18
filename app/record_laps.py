@@ -61,11 +61,12 @@ CHANNELS = {   # iRacing variable -> (our column, scale), same as import_laps.py
     "RPM": ("rpm", 1.0), "Lat": ("lat", 1.0), "Lon": ("lon", 1.0),
     "PlayerTrackSurface": ("surface", 1.0), "PlayerTrackSurfaceMaterial": ("surface_material", 1.0),
     "PlayerCarMyIncidentCount": ("incidents", 1.0),
+    "BrakeABSactive": ("abs", 1.0),   # 1 while ABS cuts brake pressure
 }
 CONTEXT = ["FuelLevel", "TrackTempCrew", "AirTemp", "LFwearM", "RFwearM", "LRwearM", "RRwearM",
            "LFtempCM", "RFtempCM", "LRtempCM", "RRtempCM"]
 COLS = ["t", "dist", "speed", "brake", "throttle", "gear", "steer", "lat_g", "long_g", "yaw_rate", "rpm", "lat", "lon",
-        "surface", "surface_material", "incidents"]
+        "surface", "surface_material", "incidents", "abs"]
 
 # Data targets live in checklist.json, so they can change without touching code.
 DEFAULT_CHECKLIST = {

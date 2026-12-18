@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>aaira labeling</title>
 <style>
-  :root { --run:#d6453d; --ref:#3b6fd8; --ink:#1d2330; --mute:#6b7280; --line:#e5e7eb; --bg:#f6f7f9;
+  :root { --run:#d6453d; --ref:#3b6fd8; --abs:#7e22ce; --grip:#0f766e; --ink:#1d2330; --mute:#6b7280; --line:#e5e7eb; --bg:#f6f7f9;
           --hi:#fff4d6; --ok:#1f9d55; --accent:#2f5bd3; }
   * { box-sizing:border-box; }
   html, body { height:100%; }
@@ -70,6 +70,7 @@
   #title { font-size:16px; font-weight:600; margin-bottom:4px; }
   #map { width:100%; flex:1; min-height:0; display:block; }
   #map { cursor:grab; user-select:none; -webkit-user-select:none; } #map path { vector-effect:non-scaling-stroke; }
+  #plot { cursor:crosshair; }
   #map text, #track text, #plot text { user-select:none; -webkit-user-select:none; pointer-events:none; }
   #phases { display:flex; gap:4px; margin:6px 0 8px; }
   #phases div { flex:1; border-radius:6px; padding:4px 6px; font-size:12px; cursor:pointer; background:#f1f3f7; line-height:1.25; }
@@ -469,6 +470,7 @@ async function load(i) {
   }
   setMsg("");
   S.data = await api(`/api/item?sheet=${encodeURIComponent(S.sheet)}&i=${i}`);
+  S.meas = null;
   S.i = S.data.i;
   location.hash = `${S.sheet}|${S.i}`;
   render();
@@ -783,6 +785,30 @@ function drawPlots() {
       });
       out += `<path d="${path}" fill="none" stroke="var(--${who})" stroke-width="${who === "run" ? 1.6 : 1.4}" ${p.k === "gear" ? 'stroke-linejoin="miter"' : ""}/>`;
     }
+    // ABS on the brake line, wheelspin or slide on the throttle line: the same line, recoloured where it happens
+    const flagKey = p.k === "brake" ? "abs" : p.k === "throttle" ? "grip" : null;
+    if (flagKey) {
+      let any = false;
+      for (const [who, v] of series) {
+        const fl = T[who] && T[who][flagKey];
+        if (!v || !fl) continue;
+        let path = "", pen = false;
+        v.forEach((val, j) => {
+          if (val === null || fl[idx[j]] !== 1) { pen = false; return; }
+          path += (pen ? "L" : "M") + X(T.dist[idx[j]]).toFixed(1) + "," + Y(val).toFixed(1); pen = true; any = true;
+        });
+        if (path) out += `<path d="${path}" fill="none" stroke="var(--${flagKey})" stroke-width="${who === "run" ? 3 : 2.4}" stroke-linecap="round" opacity="${who === "run" ? 1 : .6}"/>`;
+      }
+      const what = flagKey === "abs" ? "ABS" : "spin or slide (est.)";
+      const has = flagKey === "abs" ? (T.run.abs || T.ref.abs) : true;
+      const nameW = p.name.length * 6.6 + 14;
+      out += `<text x="${L + 6 + nameW}" y="${y + 13}" font-size="11" font-weight="600" fill="${has ? `var(--${flagKey})` : "#6b7280"}" paint-order="stroke" stroke="#fff" stroke-width="3">${has ? `<tspan font-size="13">━</tspan> ${what}${any ? "" : ": none here"}` : "ABS: not recorded for this lap"}</text>`;
+    }
+    if (p.k === "steer" && lo < 0 && hi > 0) {   // zero line: above it you steer left, below it right
+      out += `<line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" stroke="#9aa1ad" stroke-width="1" stroke-dasharray="3 3"/>`;
+      out += `<text x="${W - R - 6}" y="${Y(0) - 4}" text-anchor="end" font-size="10" fill="#6b7280">▲ left</text>`;
+      out += `<text x="${W - R - 6}" y="${Y(0) + 12}" text-anchor="end" font-size="10" fill="#6b7280">▼ right</text>`;
+    }
     y += p.h + gapY;
   }
   // distance axis
@@ -791,8 +817,12 @@ function drawPlots() {
   for (let t = Math.ceil(x0 / step) * step; t <= x1; t += step)
     out += `<text x="${X(t)}" y="${y + 10}" text-anchor="middle" font-size="10" fill="#6b7280">${t} m</text>`;
   out += `<line id="cursor" x1="0" x2="0" y1="4" y2="${y - gapY}" stroke="#1d2330" stroke-width="1" opacity="0"/>`;
+  out += `<g id="meas"></g>`;
+  S.geo.bottom = y - gapY;
   svg.innerHTML = out;
   svg.onmousemove = hover; svg.onmouseleave = unhover;
+  svg.onmousedown = measureStart;
+  drawMeasure();
   drawMap(c.start_m - 40, c.end_m + 40);
   drawTrack();
 }
@@ -812,20 +842,73 @@ function hover(ev) {
   const v = (who, k) => T[who][k] ? T[who][k][j] : null;
   const f = (a, dp) => a === null ? "–" : a.toFixed(dp);
   const fromCorner = Math.round(T.dist[j] - S.data.corner.start_m);
+  // You, Ref and You minus Ref; pedals in %. Diff is blank when either side is missing.
+  const row = (name, k, dp, unit, mul = 1) => {
+    const a = v("run", k), b = v("ref", k);
+    const fa = a === null ? "–" : (a * mul).toFixed(dp), fb = b === null ? "–" : (b * mul).toFixed(dp);
+    let df = "–";
+    if (a !== null && b !== null) { const x = (a - b) * mul; df = (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(dp) + unit; }
+    return `<tr><td>${name}</td><td class="n">${fa}</td><td class="n">${fb}</td><td class="n"><b>${df}</b></td></tr>`;
+  };
   const tip = document.getElementById("tip");
   tip.innerHTML = `<b>${T.dist[j]} m</b> <span class="mute">(${fromCorner >= 0 ? "+" : ""}${fromCorner} m from corner start)</span><table style="margin-top:3px">
-    <tr><th></th><th class="n" style="color:var(--run)">You</th><th class="n" style="color:var(--ref)">Ref</th></tr>
-    <tr><td>Speed</td><td class="n">${f(v("run","speed"),0)}</td><td class="n">${f(v("ref","speed"),0)}</td></tr>
-    <tr><td>Throttle</td><td class="n">${f(v("run","throttle"),2)}</td><td class="n">${f(v("ref","throttle"),2)}</td></tr>
-    <tr><td>Brake</td><td class="n">${f(v("run","brake"),2)}</td><td class="n">${f(v("ref","brake"),2)}</td></tr>
-    <tr><td>Steering</td><td class="n">${f(v("run","steer"),0)}</td><td class="n">${f(v("ref","steer"),0)}</td></tr>
-    <tr><td>Yaw rate</td><td class="n">${f(v("run","yaw_rate"),1)}</td><td class="n">${f(v("ref","yaw_rate"),1)}</td></tr>
-    <tr><td>Gear</td><td class="n">${f(v("run","gear"),0)}</td><td class="n">${f(v("ref","gear"),0)}</td></tr>
-    ${T.line && T.line[j] !== null ? `<tr><td>Line</td><td class="n" colspan="2">${Math.abs(T.line[j]).toFixed(1)} m ${T.line[j] >= 0 ? "tighter" : "wider"}</td></tr>` : ""}
-    <tr><td>Gap</td><td class="n" colspan="2">${T.gap[j] > 0 ? "+" : ""}${T.gap[j].toFixed(3)} s</td></tr></table>`;
+    <tr><th></th><th class="n" style="color:var(--run)">You</th><th class="n" style="color:var(--ref)">Ref</th><th class="n">Diff</th></tr>
+    ${row("Speed", "speed", 0, " km/h")}${row("Throttle", "throttle", 0, "%", 100)}${row("Brake", "brake", 0, "%", 100)}
+    ${row("Steering", "steer", 0, "°")}${row("Yaw rate", "yaw_rate", 1, "")}${row("Gear", "gear", 0, "")}
+    ${flagRow(j)}
+    ${T.line && T.line[j] !== null ? `<tr><td>Line</td><td class="n" colspan="3">${Math.abs(T.line[j]).toFixed(1)} m ${T.line[j] >= 0 ? "tighter" : "wider"}</td></tr>` : ""}
+    <tr><td>Gap</td><td class="n" colspan="3">${T.gap[j] > 0 ? "+" : ""}${T.gap[j].toFixed(3)} s</td></tr></table>
+    ${S.drag ? "" : `<div class="mute" style="margin-top:3px">Drag across the chart to measure a stretch</div>`}`;
   tip.style.display = "block";
-  tip.style.left = Math.min(ev.clientX + 14, innerWidth - 220) + "px"; tip.style.top = (ev.clientY + 14) + "px";
+  // keep the whole tip on screen: flip left of / above the cursor when there's no room
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = (ev.clientX + 14 + tw > innerWidth - 8 ? Math.max(8, ev.clientX - 14 - tw) : ev.clientX + 14) + "px";
+  tip.style.top = Math.max(8, Math.min(ev.clientY + 14, innerHeight - th - 8)) + "px";
   mapDot(j);
+}
+function flagRow(j) {
+  const T = S.data.traces, on = (who, k) => T[who][k] && T[who][k][j] === 1;
+  const cell = who => [on(who, "abs") ? "ABS" : "", on(who, "grip") ? "spin/slide" : ""].filter(Boolean).join(", ") || "–";
+  if (cell("run") === "–" && cell("ref") === "–") return "";
+  return `<tr><td>Grip</td><td class="n">${cell("run")}</td><td class="n">${cell("ref")}</td><td></td></tr>`;
+}
+// ---- drag across the chart to measure a stretch: its length and how much time you lost or gained on it
+function measureStart(ev) {
+  if (ev.button !== 0) return;
+  const svg = ev.currentTarget, r = svg.getBoundingClientRect();
+  const xpix = (ev.clientX - r.left) * (S.geo.W / r.width);
+  if (xpix < S.geo.L) return;
+  ev.preventDefault();
+  const j0 = nearest(xpix);
+  S.drag = {j0, j1: j0, moved: false};
+  const move = e => {
+    const xp = (e.clientX - r.left) * (S.geo.W / r.width);
+    const j1 = nearest(Math.max(S.geo.L, xp));
+    if (j1 !== S.drag.j1) { S.drag.j1 = j1; S.drag.moved = true; S.meas = [S.drag.j0, j1]; drawMeasure(); }
+  };
+  const up = () => {
+    removeEventListener("mousemove", move); removeEventListener("mouseup", up);
+    if (!S.drag.moved) S.meas = null;    // a plain click clears the measurement
+    S.drag = null; drawMeasure();
+  };
+  addEventListener("mousemove", move); addEventListener("mouseup", up);
+}
+function drawMeasure() {
+  const g = document.getElementById("meas"); if (!g) return;
+  const T = S.data.traces, G = S.geo;
+  if (!S.meas || S.meas[0] === S.meas[1]) { g.innerHTML = ""; return; }
+  let [a, b] = S.meas; if (T.dist[a] > T.dist[b]) [a, b] = [b, a];
+  if (!G.idx.includes(a) && !G.idx.includes(b)) { g.innerHTML = ""; return; }
+  const xa = G.X(Math.max(T.dist[a], G.x0)), xb = G.X(Math.min(T.dist[b], G.x1));
+  const len = T.dist[b] - T.dist[a], dt = T.gap[b] - T.gap[a];
+  const txt = `${len} m · you ${dt > 0.0005 ? "lost" : dt < -0.0005 ? "gained" : "matched"}${Math.abs(dt) > 0.0005 ? " " + Math.abs(dt).toFixed(3) + " s" : ""}`;
+  const tw = txt.length * 6.4 + 16, mid = (xa + xb) / 2;
+  const tx = Math.min(Math.max(mid - tw / 2, G.L + 2), G.W - G.R - tw - 2);
+  g.innerHTML = `<rect x="${xa}" y="4" width="${Math.max(1, xb - xa)}" height="${G.bottom - 4}" fill="#1d2330" opacity=".07"/>
+    <line x1="${xa}" x2="${xa}" y1="4" y2="${G.bottom}" stroke="#1d2330" stroke-width="1"/>
+    <line x1="${xb}" x2="${xb}" y1="4" y2="${G.bottom}" stroke="#1d2330" stroke-width="1"/>
+    <rect x="${tx}" y="6" width="${tw}" height="20" rx="5" fill="#1d2330"/>
+    <text x="${tx + tw / 2}" y="20" text-anchor="middle" font-size="12" font-weight="600" fill="#fff">${txt}</text>`;
 }
 function unhover() {
   document.getElementById("tip").style.display = "none";
@@ -1109,7 +1192,7 @@ function mapDot(j) {
 document.addEventListener("keydown", e => {
   if (!S.sheet || !S.data) return;
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
-  if (e.key === "Escape") { document.activeElement.blur(); return; }
+  if (e.key === "Escape") { document.activeElement.blur(); if (S.meas) { S.meas = null; drawMeasure(); } return; }
   const inBox = document.activeElement.tagName === "TEXTAREA";
   const evi = EV_PARTS.findIndex(p => p[0] === document.activeElement.id);   // Enter steps through the evidence fields
   if (e.key === "Enter" && evi >= 0 && evi < EV_PARTS.length - 1) { e.preventDefault(); document.getElementById(EV_PARTS[evi + 1][0]).focus(); return; }

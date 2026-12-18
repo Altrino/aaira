@@ -53,6 +53,7 @@ IBT_OPTIONAL = {
     "PlayerTrackSurface": ("surface", 1.0),
     "PlayerTrackSurfaceMaterial": ("surface_material", 1.0),
     "PlayerCarMyIncidentCount": ("incidents", 1.0),
+    "BrakeABSactive": ("abs", 1.0),
 }
 # Slow-changing conditions: saved once per lap (start and end) in lap_context.json.
 IBT_CONTEXT = [
