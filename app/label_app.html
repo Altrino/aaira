@@ -32,6 +32,9 @@
   .sess h3 { margin:0 0 8px; font-size:15px; }
   .ms { margin-top:10px; }
   .bigbar { height:14px; background:#eef1f6; border-radius:7px; overflow:hidden; margin-top:4px; border:1px solid #8a93a3; }
+  table.need { width:100%; border-collapse:collapse; margin-top:8px; font-size:13px; }
+  table.need td { padding:4px 8px 4px 0; vertical-align:middle; }
+  table.need td.n { text-align:right; white-space:nowrap; }
   .bigbar i { display:block; height:100%; background:#e0a800; }
   table.gl { width:100%; border-collapse:collapse; margin-top:6px; font-size:13px; }
   table.gl th { text-align:left; font-weight:600; padding:8px 0 2px; border-bottom:1px solid var(--line); }
@@ -284,6 +287,28 @@ function coachBar(h) {                   // milestones toward the AI coach (Albe
       <div class="bigbar"><i style="width:${pct}%;${pct >= 100 ? "background:var(--ok)" : ""}"></i></div></div>`;
   }).join("")}</div>`;
 }
+function nextCard(h) {                   // what the next AI Coach version needs from you (coach_scores.json "next", Dec 17)
+  const n = (CFG.coach_scores || {}).next, got = h.next_coach;
+  if (!n || !got) return "";
+  const items = (h.golden && h.golden.items) || [];
+  const topHave = ["brake_point", "brake_pressure", "brake_release", "line"]
+    .reduce((a, c) => a + Math.min(2, items.filter(it => it.cause === c).length), 0);
+  const rows = [
+    ["Fresh test labels", got.fresh, n.test_items, "labeled from now on, v1.4, First fault filled in, not golden, not the mixed 30"],
+    ["… of them fine-tune", got.fine_tune, n.min_fine_tune, "under 0.1 s, so the score is honest on small losses"],
+    ["… of them easy wins", got.easy_win, n.min_easy_win, "over 0.3 s, big mistakes: label the first fault"],
+    ["Goldens, 4 top causes", topHave, n.top_goldens, "brake point, pressure, release, line × 2: its worked examples"],
+  ];
+  const ready = rows.every(([, have, want]) => have >= want);
+  return `<div class="card"><b style="font-size:16px">AI Coach ${n.version}: what it needs from you</b>
+    <span class="mute">· ${ready ? "all set: ask Claude to run it" : "when every row is full, ask Claude to run it. No setup, it runs in chat"}</span>
+    <table class="need">${rows.map(([name, have, want, how]) => {
+      const pct = Math.round(100 * Math.min(1, have / want));
+      return `<tr><td><b>${name}</b></td><td class="n"><b>${Math.min(have, want)}/${want}</b></td>
+        <td style="width:28%"><div class="bigbar" style="height:10px;margin:0"><i style="width:${pct}%;${pct >= 100 ? "background:var(--ok)" : ""}"></i></div></td>
+        <td class="mute">${how}</td></tr>`;
+    }).join("")}</table></div>`;
+}
 function labelChart(h) {                 // labels over time, to keep the momentum visible (Albert, Dec 16)
   const ds = h.label_days || [];
   if (!ds.length) return "";
@@ -369,7 +394,7 @@ async function goHome() {
   const h = await api("/api/home");
   const bySess = {};
   h.sheets.forEach(s => (bySess[s.session || s.sheet] ||= []).push(s));
-  home.innerHTML = coachBar(h) + `<div class="charts">${labelChart(h)}${coachChart()}</div>` + `<div class="card"><b>Label sheets</b> <span class="mute">· rubric ${h.rubric}. Open a sheet and label one item at a time. Labels save into the sheet as you go.</span></div>`;
+  home.innerHTML = coachBar(h) + nextCard(h) + `<div class="charts">${labelChart(h)}${coachChart()}</div>` + `<div class="card"><b>Label sheets</b> <span class="mute">· rubric ${h.rubric}. Open a sheet and label one item at a time. Labels save into the sheet as you go.</span></div>`;
   if (h.golden && h.golden.ideas) {
     const g = h.golden, groups = {};
     g.ideas.forEach(t => (groups[t.group] ||= []).push(t));

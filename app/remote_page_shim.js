@@ -161,7 +161,21 @@ async function remoteHome() {
   const label_days = Object.values(days).sort((a, b) => a.day === "earlier" ? -1 : b.day === "earlier" ? 1 : a.day < b.day ? -1 : 1);
   let golden = null;
   try { golden = await remoteGolden(); } catch (e) { golden = null; }
-  return {sheets, rubric: REMOTE.ix.rubric, golden, label_days};
+  // next coach version: home's fresh labels plus fresh ones made here and not yet home
+  const need = (CFG.coach_scores || {}).next || {}, next_coach = {...(REMOTE.ix.next_coach || {})};
+  if (need.since_utc && REMOTE.ix.next_coach) for (const s of REMOTE.ix.sheets) {
+    if (s.blind || s.round === 3 || s.mixed) continue;
+    const mine = REMOTE.labels[s.sheet] || {}, when = (REMOTE.saved || {})[s.sheet] || {};
+    s.ids.forEach((id, j) => {
+      const L = mine[id];
+      if (s.status[j] || !L || !L.cause_1 || L.golden === "yes" || !String(L.evidence || "").includes("First fault:")
+          || (when[id] || "") < need.since_utc) return;
+      next_coach.fresh = (next_coach.fresh || 0) + 1;
+      const z = (s.sizes || [])[j];
+      if (z === "fine_tune" || z === "easy_win") next_coach[z] = (next_coach[z] || 0) + 1;
+    });
+  }
+  return {sheets, rubric: REMOTE.ix.rubric, golden, label_days, next_coach};
 }
 
 async function api(path, body) {

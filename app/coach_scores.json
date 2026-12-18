@@ -12,5 +12,15 @@
       "either_cause": 16,
       "note": "First blind look. No tuning, one run, no line map. Misses: brake point vs release vs pressure, line, tiny losses."
     }
-  ]
+  ],
+  "next": {
+    "version": "v0.1",
+    "since_local": "2026-12-17T16:25",
+    "since_utc": "2026-12-18T00:25",
+    "test_items": 30,
+    "min_fine_tune": 5,
+    "min_easy_win": 5,
+    "top_goldens": 8,
+    "note": "Fresh labels made under rubric v1.4 with the 4-field evidence (First fault filled in), not golden, not the mixed 30. They are the coach's blind test set. Goldens for the 4 top causes become its worked examples."
+  }
 }
