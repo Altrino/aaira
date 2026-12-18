@@ -10,28 +10,31 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
-RUBRIC_VERSION = "v1.3"
+RUBRIC_VERSION = "v1.4"
 
 # label -> input signature (same wording as the rubric in the project doc)
 LABELS = {
-    "brake_point": "Brake onset meters earlier or later",
-    "brake_pressure": "Peak brake lower, or reached over more meters",
-    "brake_release": "Trail release ends earlier/later or tapers differently into the corner",
+    "brake_point": "Brake onset meters earlier or later. Check the brakes in order: point, then pressure, then release; the first one outside your usual is cause 1, the next goes in cause 2",
+    "brake_pressure": "Peak brake lower or higher, or reached over more meters, with the brake point inside your usual",
+    "brake_release": "Trail release ends earlier/later or tapers differently into the corner, with brake point and pressure inside your usual",
     "rotation": "Same path, but the car turns differently for the steering: more steering for the same yaw (push), or a slide held over many meters. Pushed wide = rotation, not line",
-    "line": "A different path (entry, apex or exit on the map) with normal steering for the yaw: where you chose to put the car. Pushed wide = rotation",
+    "line": "A different path (entry, apex or exit on the map) with normal steering for the yaw: where you chose to put the car. Only when no brake or lift input differs first; a line change after a brake difference is its result (write it in So). Pushed wide = rotation",
     "apex_position": "Apex (closest to the inside of the turn) earlier or later: judge it on the line map. The slowest point is not the apex",
     "coasting": "More meters with both pedals off between brake release and throttle",
     "throttle_pickup": "First throttle meters later while the car already points like your reference. Later because it wasn't pointed yet = rotation or line",
     "throttle_commit": "Slower ramp to full, partial throttle, or a lift after pickup",
-    "lift": "Fast corner, no braking: throttle eased more or for longer (d_min_throttle, d_lift_m)",
+    "lift": "Lift point or length differs (throttle eased earlier, later, more or longer). An entry input: check it right after the brakes, before line",
     "gear": "Different gear at minimum speed, or a shift at a different point",
-    "car_control": "A sudden lockup, snap or catch (brake or steering spike, yaw that jumps) that no earlier input explains. A slow, held slide = rotation; after a late brake or sudden throttle, label that input",
+    "car_control": "A sudden lockup, snap or catch (brake or steering spike, yaw that jumps) that no earlier input explains. If an input before it is outside your usual (e.g. less brake pressure into a slide), label that input and put car_control in cause 2. A slow, held slide = rotation",
     "complex_setup": "Corner gains or matches, but the complex exit loses more",
-    "no_meaningful_loss": "Corner time vs your typical run is under the gate (over_gate is FALSE)",
-    "insufficient_evidence": "No input differs by more than 2x its normal spread (see the spread tab)",
+    "no_meaningful_loss": "Corner time vs your typical run is inside your usual variation (under the gate, over_gate is FALSE)",
+    "insufficient_evidence": "No input is outside your usual, or the loss came from the track (hit a bump or curb, ran into something): tick needed video, never label it line",
     # last, so the keys of the causes above stay the same (Y)
     "previous_corner": "Already slower at this corner's start, because the corner before went wrong",
 }
+# v1.4 (Dec 17, from the mixed 30 three-round review): fixed check order (brake point, pressure,
+# release, lift, then line), "outside your usual" as the threshold, car_control only with no earlier
+# input, bumps = insufficient_evidence + video, tiny losses = no_meaningful_loss.
 # Tie-breakers (v1.3, from Albert's repeat labels, Dec 15): where line, rotation, car_control and
 # throttle overlap, the texts above say which wins. A big mistake with several things wrong:
 # label the first fault (shown in the form's hint line).

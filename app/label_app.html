@@ -193,7 +193,7 @@
   <div class="card" id="form">
     <div id="formBody">
       <h4>Cause <span style="text-transform:none;font-weight:400">· first input that differs before the loss grows</span></h4>
-      <div class="mute" style="font-size:12px;margin:-2px 0 6px">A later difference is usually its result (over the limit after a late brake or sudden throttle = that input). Big mistake: label the first fault. Judge the time to the next brake zone.</div>
+      <div class="mute" style="font-size:12px;margin:-2px 0 6px">Check in order: brake point, pressure, release, lift, then line. The first one outside your usual is cause 1; later differences are its result. Big mistake: label the first fault. Judge the time to the next brake zone.</div>
       <div id="causes"></div>
       <div id="sig"></div>
       <h4>Direction</h4>
@@ -264,11 +264,13 @@ function coachBar(h) {                   // milestones toward the AI coach (Albe
   const topHave = top.reduce((a, c) => a + Math.min(2, items.filter(it => it.cause === c).length), 0);
   const want = ideas.reduce((a, t) => a + t.want, 0), have = ideas.reduce((a, t) => a + Math.min(t.have, t.want), 0);
   const blindDone = blinds.reduce((a, s) => Math.max(a, s.done || 0), 0);
+  const agree = (CFG.coach_scores || {}).self_agreement_pct || 0;   // last blind relabel score (coach_scores.json)
   const ms = [
     ["1. First look at the AI coach", (topHave / 8 + Math.min(labeled, 30) / 30) / 2,
      `goldens for the 4 top causes ${topHave}/8 · labeled items ${Math.min(labeled, 30)}/30`],
-    ["2. Measure and tune", Math.min(blindDone, 30) / 30,
-     `blind relabel ${Math.min(blindDone, 30)}/30 labeled, then Check agreement: 27/30 or better`],
+    ["2. Measure and tune", blindDone ? (Math.min(blindDone, 30) / 30 + Math.min(1, agree / 90)) / 2 : 0,   // half labeling, half agreement
+     agree ? `last blind relabel ${agree}% agreement, need 90% · next: a fresh blind relabel`
+           : `blind relabel ${Math.min(blindDone, 30)}/30 labeled, then Check agreement: 27/30 or better`],
     ["3. Live in the car", 0, "the AI beats the noise on held-out laps and gets the why mostly right"],
     ["All golden examples", want ? have / want : 0, `${have}/${want} (16 ideas × 2)`],
   ];
@@ -617,6 +619,10 @@ function drawStrip() {
 }
 
 // ------------------------------------------------------------ inputs table
+const CHECK_ORDER = ["brake_on_m", "peak_brake", "brake_build_m", "brake_release_m", "brake_off_m",
+  "throttle_off_m", "lift_m", "min_throttle", "turn_in_m", "line_entry_m", "steer_peak_deg", "steer_per_g_apex",
+  "steer_corrections", "yaw_peak_dps", "line_apex_m", "apex_m", "coast_m", "throttle_on_m", "throttle_after_apex",
+  "pickup_to_full_m", "full_throttle_m", "throttle_lift", "gear_apex", "upshift_m", "line_exit_m", "line_max_m"];
 function toggleAll() { S.showAll = !S.showAll; drawFeatures(); }
 const PCT = ["peak_brake", "min_throttle", "throttle_lift"], WHOLE = ["steer_corrections", "gear_apex"];
 function fmt(v, unit, key) {          // values as a driver reads them: pedals in %, counts and gears whole
@@ -676,12 +682,14 @@ function drawFeatures() {
       title="${p.from_m} to ${p.to_m} m from the corner start. Click to mark as evidence">${pretty(p.name)}<b>${p.s > 0 ? "+" : ""}${p.s.toFixed(2)} s</b></div>`).join("");
   pe.querySelectorAll("div[data-j]").forEach(el => el.onclick = () => toggleEvidence(phItem(ph[+el.dataset.j])));
   // inputs: the ones that differ more than usual, topped up with the next biggest
-  let rows = S.data.features.slice().sort((a, b) => (b.clear - a.clear) || (b.score - a.score));
+  // in rubric check order (v1.4): inputs as they happen in the corner, results (speeds, grip) last
+  const rank = k => { const i = CHECK_ORDER.indexOf(k); return i < 0 ? CHECK_ORDER.length : i; };
+  let rows = S.data.features.slice().sort((a, b) => (b.clear - a.clear) || (rank(a.key) - rank(b.key)) || (b.score - a.score));
   const nClear = rows.filter(r => r.clear).length;
   if (!S.showAll) rows = rows.filter((r, n) => n < Math.max(nClear, 6) || evOf(r.key));   // rated rows always show
   document.getElementById("allToggle").textContent = S.showAll ? "show fewer" : `show all ${S.data.features.length}`;
   const t = document.getElementById("feat");
-  t.innerHTML = `<tr><th></th><th>What differs</th><th class="n">You</th><th class="n">Ref</th><th class="n" title="This difference compared with how much it normally changes lap to lap here">vs your usual</th></tr>` +
+  t.innerHTML = `<tr><th></th><th title="Inputs in rubric check order, top to bottom; speeds and grip (results) last">What differs, in check order</th><th class="n">You</th><th class="n">Ref</th><th class="n" title="This difference compared with how much it normally changes lap to lap here">vs your usual</th></tr>` +
     rows.map(r => `<tr class="f ${r.clear ? "clear" : "dim"} ${evOf(r.key) ? "picked" : ""}" data-k="${r.key}" title="${esc(r.label)}">
       <td class="ck"></td><td>${esc(r.says)}</td><td class="n">${fmt(r.run, r.unit, r.key)}</td><td class="n">${fmt(r.ref, r.unit, r.key)}</td>
       <td class="n">${usual(r)}</td></tr>`).join("");

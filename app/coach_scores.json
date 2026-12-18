@@ -1,10 +1,16 @@
 {
   "about": "AI Coach scores on blind test corners (his labels never shown to the coach first). One entry per coach version. Shown as a line chart on the labeling home page.",
-  "self_agreement_pct": 58,
-  "self_agreement_note": "you vs your own repeat labels (Dec 15)",
+  "self_agreement_pct": 57,
+  "self_agreement_note": "you vs your own blind relabel of the mixed 30: 16/28 (Dec 17)",
   "goal_pct": 90,
   "versions": [
-    {"version": "v0.0", "date": "2026-12-16", "items": 30, "main_cause": 12, "either_cause": 16,
-     "note": "First blind look. No tuning, one run, no line map. Misses: brake point vs release vs pressure, line, tiny losses."}
+    {
+      "version": "v0.0",
+      "date": "2026-12-16",
+      "items": 30,
+      "main_cause": 12,
+      "either_cause": 16,
+      "note": "First blind look. No tuning, one run, no line map. Misses: brake point vs release vs pressure, line, tiny losses."
+    }
   ]
 }
