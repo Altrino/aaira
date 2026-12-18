@@ -379,7 +379,14 @@ class Session:
         key = (k, a, b)
         if key not in self._feat_cache:
             try:
-                self._feat_cache[key] = corner_features(segment(self.laps[k], a, b))
+                seg = segment(self.laps[k], a, b)
+                f = corner_features(seg)
+                try:                                   # turn-in, lift, unwind, pickup to full
+                    from label_app import extra_features
+                    f.update(extra_features(seg, {}))
+                except Exception:
+                    pass
+                self._feat_cache[key] = f
             except Exception:
                 self._feat_cache[key] = {}
         return self._feat_cache[key]
@@ -442,7 +449,7 @@ class Session:
             if v is None or v != v or sp is None:
                 continue
             d = float(v) - float(np.median(vals))
-            if abs(d) < float(floor):
+            if abs(d) < float(floor) or abs(d) > float((S.get("live_max_diff") or {}).get(f, np.inf)):
                 continue
             x = abs(d) / max(sp, 1e-9)
             if x > edge and f in FEATURES:
