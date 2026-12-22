@@ -70,6 +70,10 @@ def load_lap(path: Path) -> pd.DataFrame:
     return df[ALL_COLS]
 
 
+# A video lap's clock is exact only at the lines the screen shows (lap and sector times). Between them its
+# position is estimated, so a corner's time is no better than this, whatever the lap's own file says. Measured
+# Dec 22 by placing the pro's car from the scenery: corner gaps moved 0.03 s typically, 0.06 s at worst.
+VIDEO_TIME_ERROR_S = 0.03
 TOO_CLOSE_X = 2.0      # +/- this many times a video lap's typical error = its rough 95% range; a difference
                        # counts only when that range leaves out zero
 
@@ -85,6 +89,13 @@ def lap_source(path: Path | None) -> dict:
     if p is None or not p.exists():
         return {"source": "telemetry"}
     return json.loads(p.read_text(encoding="utf-8"))
+
+
+def time_error(source: dict, key: str = "time_error_s") -> float:
+    """Typical error (s) of a corner's time, or of a part of it (key "phase_error_s"), from a video lap. 0 for telemetry."""
+    if source.get("source") != "video":
+        return 0.0
+    return max(float(source.get(key) or source.get("time_error_s") or 0), VIDEO_TIME_ERROR_S)
 
 
 def line_error(source: dict, start_m: float, end_m: float) -> float | None:
@@ -121,7 +132,7 @@ def video_score(source: dict, corners: list[dict]) -> dict:
     err = source.get("error") or {}
     return {"line_pct": round(100 * sum(x <= LINE_GOOD_M for x in e) / len(e)) if e else None,
             "rough": [n for n, x in per.items() if x is None or x > LINE_ROUGH_M],
-            "time_s": source.get("time_error_s"),
+            "time_s": time_error(source),
             "brake_m": err.get("brake_on_m"), "throttle_m": err.get("throttle_on_m"), "min_kmh": err.get("min_kmh"),
             "tested_on": source.get("tested_on", "")}
 

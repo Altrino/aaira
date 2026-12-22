@@ -39,7 +39,7 @@ def load_coach_scores() -> dict:
 from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
 import case_study as cs  # noqa: E402
 from make_third_review import disagreements, make as make_third, third_of  # noqa: E402
-from lap_tools import LINE_ROUGH_M, TOO_CLOSE_X, lap_source, line_error, line_feature_errors, video_score, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment, segment_time  # noqa: E402
+from lap_tools import LINE_ROUGH_M, TOO_CLOSE_X, lap_source, line_error, line_feature_errors, video_score, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment, segment_time, time_error  # noqa: E402
 
 PORT = 8765
 MARGIN_M = 60          # traces show a little before and after the complex
@@ -365,8 +365,8 @@ class Session:
         return cache[key]
 
     def length(self) -> float:
-        """The lap length in meters, from this session's own fastest runs."""
-        return max(float(self.lap(c["ref_lap"])["dist"].max()) for _, c in cs.corner_list(self.corners))
+        """The lap length in meters: iRacing's own, else the furthest this session's fastest runs got."""
+        return cs.track_info(self.folder)[0] or max(float(self.lap(c["ref_lap"])["dist"].max()) for _, c in cs.corner_list(self.corners))
 
     def usual(self, c: dict) -> dict:
         """Your normal spread in one corner when the other lap isn't from this session (case study)."""
@@ -609,15 +609,13 @@ def video_ranges(source: dict, a: float, b: float) -> dict:
     along the shown stretch. Empty for telemetry."""
     if source.get("source") != "video":
         return {}
-    t = source.get("time_error_s")
-    p = source.get("phase_error_s", t)
-    return {"time_ci": t and TOO_CLOSE_X * t, "phase_ci": p and TOO_CLOSE_X * p,
+    return {"time_ci": TOO_CLOSE_X * time_error(source), "phase_ci": TOO_CLOSE_X * time_error(source, "phase_error_s"),
             "line_ci": [[d, round(TOO_CLOSE_X * e, 2)] for d, e in source.get("line_error") or [] if a - 25 <= d <= b + 25]}
 
 
 def too_close(source: dict, delta_s: float) -> bool:
     """A time gap a video lap can't tell from its own reading error."""
-    return source.get("source") == "video" and abs(delta_s) <= TOO_CLOSE_X * float(source.get("time_error_s") or 0)
+    return source.get("source") == "video" and abs(delta_s) <= TOO_CLOSE_X * time_error(source)
 
 
 def ref_info(source: dict, c: dict, delta_s: float, a: float, b: float) -> dict:
@@ -958,7 +956,7 @@ class State:
         best = []
         for se in sessions:
             if getattr(se, "_normal", None) is None:
-                se._normal = cs.normal_laps(se.folder)
+                se._normal = cs.normal_laps(se.folder, se.length())
             best += [(t, i, k) for i, k, t in ((sessions.index(se), k, t) for k, t in se._normal.items())]
         if not best:
             raise ValueError("No clean lap in this session yet.")
@@ -1013,9 +1011,16 @@ class State:
         if q.get("mode") == "lap":                  # the stretch before the first corner, so the gaps add up to the lap
             run = k["runs"][0][0].lap(k["runs"][0][1])
             out["start"] = {"you_s": segment_time(run, 0, first), "ref_s": segment_time(k["ref"], 0, first)}
-            se, lap_id = k["runs"][0]
-            out["you_s"], out["ref_s"] = se._normal[lap_id], k["ref_time"]      # the real lap times, as iRacing shows them
+            se, lap_id = k["runs"][0]                # lap and sector times to the line, as iRacing shows them
+            length, starts = k["base"].length(), cs.track_info(k["base"].folder)[1]
+            out["you_s"], out["ref_s"] = se._normal[lap_id], k["ref_time"]
+            mine = cs.sector_times(load_lap(se.folder / f"{lap_id}.csv"), starts, length)
+            theirs = cs.sector_times(load_lap(self.root / q["ref"]), starts, length)
+            out["sectors"] = [{"you_s": a, "ref_s": b} for a, b in zip(mine, theirs)]
+        else:                                       # best runs from many laps are no lap you drove: no total
+            del out["you_s"], out["ref_s"]
         if k["source"]["source"] == "video":
+            out["time_ci"] = TOO_CLOSE_X * time_error(k["source"])
             out["score"] = video_score(k["source"], [c for _, c in k["corners"]])
         return out
 
