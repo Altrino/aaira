@@ -428,7 +428,7 @@ async function goHome() {
       if (!s.blind && s.has_blind) act += ` <button onclick="check('${s.sheet}', this)">Check agreement</button>`;
       if (!s.blind && s.third_ready) act += ` <button onclick="third('${s.sheet}', this)" title="A blind third look at the items you disagreed on. Your agreement score stays round 1 vs 2.">Third review (${s.third_ready})</button>`;
       const from = s.pro ? `<span class="chip" title="Labels here stay apart: they never count toward the AI Coach test set, goldens or label totals">Pro reference</span>`
-        + ((s.source || {}).source === "video" ? `<span class="chip" title="The pro's lap was read from a video, so differences within its measured error are marked too close to call">From video</span>` : "") : "";
+        + ((s.source || {}).source === "video" ? `<span class="chip" title="${videoScore(s.source.score)}">From video${s.source.score && s.source.score.line_pct != null ? ` · line accuracy ${s.source.score.line_pct}%` : ""}</span>` : "") : "";
       row.innerHTML = `${kind}${from}<span style="flex:1">${s.pro && (s.source || {}).name ? "vs " + esc(s.source.name) : refName(s.ref_kind)}${s.mixed ? ` <span class="mute">· ${s.n_sessions} sessions</span>` : ""}</span>
         <div class="bar"><i style="width:${pct}%"></i></div><span class="mute" style="width:56px">${s.done}/${s.n}</span>
         ${s.pending ? '<span class="chip warn" title="The sheet is open in another program; labels are kept in the backup file meanwhile">Sheet locked</span>' : ""}${act}`;
@@ -443,6 +443,15 @@ function sessName(s) {
   if (s.startsWith("mixed_")) return "Mixed sessions · " + s.slice(6);
   if (!m) return s;
   return `${pretty(m[1].replace(/-/g, " "))} · ${m[2].replace(/-/g, " ")} · ${m[3]} ${m[4]}:${m[5]}`;
+}
+// Accuracy score of a lap read from video, in words, for the home page tooltip
+function videoScore(q) {
+  if (!q) return "Read from a video";
+  const typ = [q.time_s && `corner time ${q.time_s} s`, q.brake_m && `brake point ${q.brake_m.toFixed(1)} m`,
+    q.throttle_m && `throttle pickup ${q.throttle_m.toFixed(1)} m`, q.min_kmh && `slowest speed ${q.min_kmh.toFixed(1)} km/h`].filter(Boolean);
+  return esc([q.line_pct != null ? `The pro's line is placed within 0.5 m on ${q.line_pct}% of the lap.` : "The pro's line is unknown.",
+    (q.rough || []).length ? `Don't judge the line in ${q.rough.join(", ")}.` : "The line is usable in every corner.",
+    typ.length ? `Typical input errors: ${typ.join(", ")}.` : "", q.tested_on ? `Tested on ${q.tested_on}.` : ""].join(" "));
 }
 function refName(k) { return {corner_best:"vs your fastest run per corner", stitched:"vs your best run of each section",
   external:"vs a pro's lap", best_lap:"vs your best lap"}[k] || "vs " + k; }
@@ -496,8 +505,8 @@ function render() {
   chips.push(`<span class="chip">Section ${sign(f.complex_delta_s)} s</span>`);
   const rs = f.ref_source || {};
   if (rs.source === "video") {
-    chips.push(`<span class="chip" title="Read from a video, not recorded telemetry. Differences within its measured error are marked too close.">Pro lap from video${rs.line_error != null ? ` · ± is a rough 95% range · line ±${(2 * rs.line_error).toFixed(1)} m here` : " · line unknown"}</span>`);
-    if (rs.line_error > 1) chips.push(`<span class="chip warn" title="Too little matching scenery in the video here to place the pro's car well">Pro's line is a rough guess here: don't judge the line</span>`);
+    chips.push(`<span class="chip" title="Read from a video, not recorded telemetry. Differences within its measured error are marked too close.">Pro lap from video${rs.line_error != null ? ` · ± is a rough 95% range · line ±${(2 * rs.line_error).toFixed(1)} m typical` : " · line unknown"}</span>`);
+    if (rs.line_error != null && rs.line_rough) chips.push(`<span class="chip warn" title="Too little matching scenery in the video here to place the pro's car well">Pro's line is a rough guess here: don't judge the line</span>`);
     if (rs.too_close) chips.push(`<span class="chip warn">Too close to call: the gap is within the video's error</span>`);
   }
   document.getElementById("chips").innerHTML = chips.join("");

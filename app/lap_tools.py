@@ -78,7 +78,8 @@ def lap_source(path: Path | None) -> dict:
     """Where a lap's numbers come from. Laps read from a video carry <lap>.source.json next to
     the csv: {"source": "video", "name", "error": {input: typical error}, "time_error_s",
     "phase_error_s" (part of a corner),
-    "line_error": [[dist_m, error_m], ...], "not_measured": [inputs the video can't show]}.
+    "line_error": [[dist_m, error_m], ...], "not_measured": [inputs the video can't show],
+    "tested_on": "3 of your laps with telemetry"}.
     No such file = recorded telemetry."""
     p = Path(path).with_suffix(".source.json") if path else None
     if p is None or not p.exists():
@@ -87,9 +88,42 @@ def lap_source(path: Path | None) -> dict:
 
 
 def line_error(source: dict, start_m: float, end_m: float) -> float | None:
-    """Typical sideways error (m) of a video lap's line in one corner; None = the line isn't known."""
+    """Typical (median) sideways error (m) of a video lap's line in one corner, so a long straight after
+    the corner with nothing to match doesn't count against it; None = the line isn't known."""
     e = [x[1] for x in source.get("line_error") or [] if start_m <= x[0] <= end_m]
-    return float(np.sqrt(np.mean(np.square(e)))) if e else None
+    return float(np.median(e)) if e else None
+
+
+def line_feature_errors(source: dict, start_m: float, end_m: float, ref_apex_m: float | None) -> dict:
+    """The line error where each line_* feature is measured: entry, slowest point, exit (see
+    line_features), and the worst in the corner for the biggest gap. Empty = not known."""
+    pts = [x for x in source.get("line_error") or [] if start_m - 25 <= x[0] <= end_m + 25]
+    if not pts:
+        return {}
+    d, e = [x[0] for x in pts], [x[1] for x in pts]
+    at = lambda m: float(np.interp(m, d, e))
+    apex = start_m + (ref_apex_m if ref_apex_m is not None and ref_apex_m == ref_apex_m else (end_m - start_m) / 2)
+    return {"line_entry_m": at(start_m + 0.15 * (end_m - start_m)), "line_apex_m": at(apex),
+            "line_exit_m": at(end_m), "line_max_m": float(max(e))}
+
+
+LINE_GOOD_M = 0.5      # accuracy score: the share of the lap whose line is placed this well
+LINE_ROUGH_M = 1.0     # a corner whose line error is above this is not worth judging the line in
+
+
+def video_score(source: dict, corners: list[dict]) -> dict:
+    """How far to trust a lap read from video: % of the lap with the line within LINE_GOOD_M, the
+    corners where the line is rough, and the typical input errors. Empty for telemetry."""
+    if source.get("source") != "video":
+        return {}
+    e = [x[1] for x in source.get("line_error") or []]
+    per = {c["name"]: line_error(source, c["start_m"], c["end_m"]) for c in corners}
+    err = source.get("error") or {}
+    return {"line_pct": round(100 * sum(x <= LINE_GOOD_M for x in e) / len(e)) if e else None,
+            "rough": [n for n, x in per.items() if x is None or x > LINE_ROUGH_M],
+            "time_s": source.get("time_error_s"),
+            "brake_m": err.get("brake_on_m"), "throttle_m": err.get("throttle_on_m"), "min_kmh": err.get("min_kmh"),
+            "tested_on": source.get("tested_on", "")}
 
 
 def load_laps(folder: Path) -> dict[str, pd.DataFrame]:

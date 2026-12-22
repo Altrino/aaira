@@ -38,7 +38,7 @@ def load_coach_scores() -> dict:
     return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"versions": []}
 from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
 from make_third_review import disagreements, make as make_third, third_of  # noqa: E402
-from lap_tools import TOO_CLOSE_X, lap_source, line_error, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment  # noqa: E402
+from lap_tools import LINE_ROUGH_M, TOO_CLOSE_X, lap_source, line_error, line_feature_errors, video_score, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment  # noqa: E402
 
 PORT = 8765
 MARGIN_M = 60          # traces show a little before and after the complex
@@ -603,7 +603,7 @@ def video_ranges(source: dict, a: float, b: float) -> dict:
 
 
 def feature_table(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, row: pd.Series, spread: dict,
-                  grip: dict | None = None, source: dict | None = None, line_err: float | None = None) -> list[dict]:
+                  grip: dict | None = None, source: dict | None = None, span: tuple[float, float] | None = None) -> list[dict]:
     """Every input: your run, the reference, the difference. Against a lap read from video, inputs it
     can't show are left out, and a difference within its error is marked too_close (never highlighted)."""
     video = (source or {}).get("source") == "video"
@@ -611,6 +611,8 @@ def feature_table(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, row: pd.Series, 
     rf, ff = corner_features(run_seg, grip), corner_features(ref_seg, grip)
     rf.update(extra_features(run_seg, ff))
     ff.update(extra_features(ref_seg, ff))
+    if video and span:
+        errors = {**errors, **line_feature_errors(source, *span, ff.get("apex_m"))}
     rows = []
     for k, (label, unit) in FEATURES.items():
         if video and k in blind:
@@ -625,7 +627,7 @@ def feature_table(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, row: pd.Series, 
             continue
         normal = _clean(spread.get(k)) if spread else None
         edge = float(variance_settings()["outside_usual_x"])
-        err = (line_err if k.startswith("line_") else errors.get(k)) if video else None
+        err = errors.get(k) if video else None
         close = bool(err) and 0 < abs(d) <= TOO_CLOSE_X * err
         clear = normal is not None and abs(d) > max(edge * normal, 1e-9) and not close
         rows.append({"key": k, "label": label, "unit": unit, "run": run_v, "ref": ref_v, "diff": d,
@@ -748,8 +750,10 @@ class State:
     def _pro_source(self, sh: Sheet) -> dict:
         """Who the outside reference is and whether it was read from video, for the home page."""
         try:
-            s = self.session_of(sh.df.iloc[0]).ref_source()
-            return {"source": s.get("source"), "name": s.get("name", "")}
+            se = self.session_of(sh.df.iloc[0])
+            s = se.ref_source()
+            corners = [c for cx in se.corners["complexes"] for c in cx["corners"]]
+            return {"source": s.get("source"), "name": s.get("name", ""), "score": video_score(s, corners)}
         except Exception:  # noqa: BLE001
             return {}
 
@@ -854,6 +858,7 @@ class State:
         source = se.ref_source() if ref_id == "external" else {"source": "telemetry"}
         line_err = line_error(source, c["start_m"], c["end_m"])
         info["ref_source"] = {"source": source["source"], "name": source.get("name", ""), "line_error": line_err,
+                              "line_rough": line_err is None or line_err > LINE_ROUGH_M,
                               "too_close": source["source"] == "video" and
                               abs(float(row["corner_delta_s"])) <= TOO_CLOSE_X * float(source.get("time_error_s") or 0),
                               **video_ranges(source, a, b)}
@@ -877,7 +882,7 @@ class State:
             "complex_span": {"start_m": cx["start_m"], "end_m": cx["end_m"]},
             "traces": traces(run, ref, a, b),
             "track": se.outline(ref),
-            "features": feature_table(run_c, ref_c, row, {**spread, **se.input_spread(c, ref_id)}, se.grip(c["name"]), source, line_err),
+            "features": feature_table(run_c, ref_c, row, {**spread, **se.input_spread(c, ref_id)}, se.grip(c["name"]), source, (c["start_m"], c["end_m"])),
             "phases": time_phases(run_c, ref_c, corner_features(ref_c)),
             "note": note,
             "status": [sh.is_done(r) for _, r in sh.df.iterrows()],
