@@ -29,7 +29,7 @@ import pandas as pd
 APP = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP))
 
-from golden_examples import coverage, golden_items, load_targets  # noqa: E402
+from golden_examples import coverage, golden_items, is_pro_sheet, load_targets  # noqa: E402
 
 
 def load_coach_scores() -> dict:
@@ -38,7 +38,7 @@ def load_coach_scores() -> dict:
     return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"versions": []}
 from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
 from make_third_review import disagreements, make as make_third, third_of  # noqa: E402
-from lap_tools import normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment  # noqa: E402
+from lap_tools import LINE_ROUGH_M, TOO_CLOSE_X, lap_source, line_error, line_feature_errors, video_score, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment  # noqa: E402
 
 PORT = 8765
 MARGIN_M = 60          # traces show a little before and after the complex
@@ -331,6 +331,10 @@ class Session:
         built before per-corner limits; None for sheets built before grip use."""
         return (self.corners.get("grip_limit_by_corner") or {}).get(corner) or self.corners.get("grip_limit") or None
 
+    def ref_source(self) -> dict:
+        """Telemetry, or video with its measured error (only an outside reference can be video)."""
+        return self.corners.get("ref_source") or lap_source(self.corners.get("ref_lap_file"))
+
     def spread(self, corner: str) -> dict:
         return (self.corners.get("spread") or {}).get(corner, {})
 
@@ -587,13 +591,32 @@ def line_offset(run: dict, ref: dict) -> list | None:
     return [None if x != x else round(float(x), 2) for x in inside]
 
 
+def video_ranges(source: dict, a: float, b: float) -> dict:
+    """Rough 95% ranges (+/-) for a lap read from video: corner time, part of a corner, and the line
+    along the shown stretch. Empty for telemetry."""
+    if source.get("source") != "video":
+        return {}
+    t = source.get("time_error_s")
+    p = source.get("phase_error_s", t)
+    return {"time_ci": t and TOO_CLOSE_X * t, "phase_ci": p and TOO_CLOSE_X * p,
+            "line_ci": [[d, round(TOO_CLOSE_X * e, 2)] for d, e in source.get("line_error") or [] if a - 25 <= d <= b + 25]}
+
+
 def feature_table(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, row: pd.Series, spread: dict,
-                  grip: dict | None = None) -> list[dict]:
+                  grip: dict | None = None, source: dict | None = None, span: tuple[float, float] | None = None) -> list[dict]:
+    """Every input: your run, the reference, the difference. Against a lap read from video, inputs it
+    can't show are left out, and a difference within its error is marked too_close (never highlighted)."""
+    video = (source or {}).get("source") == "video"
+    errors, blind = (source or {}).get("error") or {}, set((source or {}).get("not_measured") or [])
     rf, ff = corner_features(run_seg, grip), corner_features(ref_seg, grip)
     rf.update(extra_features(run_seg, ff))
     ff.update(extra_features(ref_seg, ff))
+    if video and span:
+        errors = {**errors, **line_feature_errors(source, *span, ff.get("apex_m"))}
     rows = []
     for k, (label, unit) in FEATURES.items():
+        if video and k in blind:
+            continue
         if k.startswith("line_"):
             d = _clean(row.get(f"d_{k}"))
             run_v = ref_v = None
@@ -604,11 +627,13 @@ def feature_table(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, row: pd.Series, 
             continue
         normal = _clean(spread.get(k)) if spread else None
         edge = float(variance_settings()["outside_usual_x"])
-        clear = normal is not None and abs(d) > max(edge * normal, 1e-9)
+        err = errors.get(k) if video else None
+        close = bool(err) and 0 < abs(d) <= TOO_CLOSE_X * err
+        clear = normal is not None and abs(d) > max(edge * normal, 1e-9) and not close
         rows.append({"key": k, "label": label, "unit": unit, "run": run_v, "ref": ref_v, "diff": d,
                      "says": phrase(k, d, unit) if d else "same",
                      "normal": normal, "clear": bool(clear), "edge": edge,
-                     "score": abs(d) / normal if normal else 0.0})
+                     "too_close": close, "ci": TOO_CLOSE_X * err if err is not None else None, "score": abs(d) / normal if normal else 0.0})
     return rows
 
 
@@ -690,7 +715,10 @@ class State:
             entry = {"sheet": rel, "session": p.parent.name, "name": p.stem, "blind": blind, "round": round_of(p),
                      "n": n, "done": done, "invalid": invalid, "ready": not missing, "missing": missing, "pending": sh.pending,
                      "mixed": len(sessions) > 1, "n_sessions": len(sessions), "ref_kind": ref_kind,
-                     "mtime": p.stat().st_mtime, "old": ref_kind != CURRENT_REFERENCE}
+                     "mtime": p.stat().st_mtime, "pro": is_pro_sheet(p),
+                     "old": ref_kind != CURRENT_REFERENCE and not is_pro_sheet(p)}
+            if entry["pro"]:
+                entry["source"] = self._pro_source(sh)
             if not blind:
                 bp = blind_of(p)
                 entry["has_blind"] = bp.exists()
@@ -719,6 +747,16 @@ class State:
         return {"sheets": cur, "rubric": RUBRIC_VERSION, "golden": golden, "label_days": self.label_days(cur),
                 "next_coach": self.next_coach(cur)}
 
+    def _pro_source(self, sh: Sheet) -> dict:
+        """Who the outside reference is and whether it was read from video, for the home page."""
+        try:
+            se = self.session_of(sh.df.iloc[0])
+            s = se.ref_source()
+            corners = [c for cx in se.corners["complexes"] for c in cx["corners"]]
+            return {"source": s.get("source"), "name": s.get("name", ""), "score": video_score(s, corners)}
+        except Exception:  # noqa: BLE001
+            return {}
+
     def next_coach(self, sheets: list[dict]) -> dict:
         """What the next AI Coach version needs from Albert (coach_scores.json "next", Dec 17): fresh first-pass
         labels made under the current rubric with the 4-field evidence, not golden, not the mixed set."""
@@ -727,7 +765,7 @@ class State:
         if not need.get("since_local"):
             return {}
         for e in sheets:
-            if e["blind"] or e.get("round") == 3 or e.get("mixed"):
+            if e["blind"] or e.get("round") == 3 or e.get("mixed") or e.get("pro"):   # pro labels stay apart
                 continue
             try:
                 sh = self.sheet(e["sheet"])
@@ -750,7 +788,7 @@ class State:
         The day comes from saved_at in the sheet's backup; labels without one (older or synced) count as "earlier"."""
         days: dict[str, list[int]] = {}
         for e in sheets:
-            if e["blind"] or e.get("round") == 3:
+            if e["blind"] or e.get("round") == 3 or e.get("pro"):
                 continue
             try:
                 sh = self.sheet(e["sheet"])
@@ -773,7 +811,10 @@ class State:
         firsts = [e for e in items if "error" not in e and not e["blind"]]
         keep = set()
         for folder in {e["session"] for e in firsts}:
-            mine = [e for e in firsts if e["session"] == folder]
+            pro = [e for e in firsts if e["session"] == folder and e.get("pro")]
+            if pro:                          # laps vs another driver: listed beside your own sheet, never replacing it
+                keep |= {max(pro, key=lambda e: e["mtime"])["sheet"], *(e["sheet"] for e in pro if e["done"])}
+            mine = [e for e in firsts if e["session"] == folder and not e.get("pro")]
             cur = [e for e in mine if not e["old"]]
             if cur:
                 newest = max(cur, key=lambda e: e["mtime"])
@@ -793,7 +834,7 @@ class State:
                 if e["blind"]:
                     e["old"] = next((f["old"] for f in firsts if f["sheet"] == parent), False)
                 out.append(e)
-        out.sort(key=lambda e: (e["old"], not e["mixed"], e["session"], e.get("round", 1)))   # current first, the mixed set on top
+        out.sort(key=lambda e: (e["old"], not e["mixed"], e["session"], bool(e.get("pro")), e.get("round", 1)))   # current first, the mixed set on top
         return out
 
     # ---- one item
@@ -814,6 +855,14 @@ class State:
         info["lap_no"] = str(row["lap"]).rsplit("_lap", 1)[-1].lstrip("0") or "0"
         info["ref_lap_no"] = ref_id.rsplit("_lap", 1)[-1].lstrip("0") if "_lap" in ref_id else ref_id
         info["session"] = se.folder.name
+        source = se.ref_source() if ref_id == "external" else {"source": "telemetry"}
+        line_err = line_error(source, c["start_m"], c["end_m"])
+        info["ref_source"] = {"source": source["source"], "name": source.get("name", ""), "line_error": line_err,
+                              "line_rough": line_err is None or line_err > LINE_ROUGH_M,
+                              "too_close": source["source"] == "video" and
+                              abs(float(row["corner_delta_s"])) <= TOO_CLOSE_X * float(source.get("time_error_s") or 0),
+                              **video_ranges(source, a, b)}
+        info["pro"] = is_pro_sheet(sh.path)
         info["replay_file"] = se.replay_file
         staged = row.get("experiment_cause")
         staged = "" if staged is None or (isinstance(staged, float) and math.isnan(staged)) else str(staged)
@@ -833,7 +882,7 @@ class State:
             "complex_span": {"start_m": cx["start_m"], "end_m": cx["end_m"]},
             "traces": traces(run, ref, a, b),
             "track": se.outline(ref),
-            "features": feature_table(run_c, ref_c, row, {**spread, **se.input_spread(c, ref_id)}, se.grip(c["name"])),
+            "features": feature_table(run_c, ref_c, row, {**spread, **se.input_spread(c, ref_id)}, se.grip(c["name"]), source, (c["start_m"], c["end_m"])),
             "phases": time_phases(run_c, ref_c, corner_features(ref_c)),
             "note": note,
             "status": [sh.is_done(r) for _, r in sh.df.iterrows()],
@@ -846,8 +895,8 @@ class State:
             labels = {"invalid_reason": labels["invalid_reason"], "notes": labels.get("notes", "")}
         elif labels.get("cause_1") not in LABELS:
             raise ValueError("Pick a cause first.")
-        if labels.get("golden") == "yes" and round_of(self.path_of(rel)) > 1:
-            labels = {**labels, "golden": "", "golden_ideas": "", "golden_why": ""}   # golden is marked on the first pass only
+        if labels.get("golden") == "yes" and (round_of(self.path_of(rel)) > 1 or is_pro_sheet(self.path_of(rel))):
+            labels = {**labels, "golden": "", "golden_ideas": "", "golden_why": ""}   # golden is marked on the first pass only, on your own sheets
         if labels.get("golden") == "yes" and not labels.get("golden_ideas"):
             raise ValueError("Tick at least one idea this golden example shows.")
         labels = {**labels, "labeled_on": where}
