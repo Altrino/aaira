@@ -119,7 +119,7 @@ async function remoteGolden() {      // golden list, idea counts and milestones:
     const s = REMOTE.ix.sheets.find(x => x.sheet === v.sheet);
     const parts = v.item_id.split("|");
     gold[k] = {item_id: v.item_id, sheet: v.sheet, index: s ? s.ids.indexOf(v.item_id) : 0, corner: parts[1] || "",
-               size: "", corner_delta_s: "", ideas: String(L.golden_ideas || "").split(",").filter(Boolean),
+               size: "", corner_delta_s: "", pro: v.item_id.endsWith("|external"), ideas: String(L.golden_ideas || "").split(",").filter(Boolean),
                why: L.golden_why || "", cause: L.cause_1, direction: L.direction || ""};
   });
   const items = Object.values(gold), targets = CFG.golden_targets || [];
@@ -163,12 +163,14 @@ async function remoteHome() {
   try { golden = await remoteGolden(); } catch (e) { golden = null; }
   // next coach version: home's fresh labels plus fresh ones made here and not yet home
   const need = (CFG.coach_scores || {}).next || {}, next_coach = {...(REMOTE.ix.next_coach || {})};
+  const runOf = id => id.split("|").slice(0, 2).join("|");   // a golden run can't be a test item in another sheet either
+  const taught = new Set(((golden || {}).items || []).map(g => runOf(g.item_id)));
   if (need.since_utc && REMOTE.ix.next_coach) for (const s of REMOTE.ix.sheets) {
-    if (s.blind || s.round === 3 || s.mixed) continue;
+    if (s.blind || s.round === 3 || s.mixed || s.pro) continue;
     const mine = REMOTE.labels[s.sheet] || {}, when = (REMOTE.saved || {})[s.sheet] || {};
     s.ids.forEach((id, j) => {
       const L = mine[id];
-      if (s.status[j] || !L || !L.cause_1 || L.golden === "yes" || !String(L.evidence || "").includes("First fault:")
+      if (s.status[j] || !L || !L.cause_1 || taught.has(runOf(id)) || L.golden === "yes" || !String(L.evidence || "").includes("First fault:")
           || (when[id] || "") < need.since_utc) return;
       next_coach.fresh = (next_coach.fresh || 0) + 1;
       const z = (s.sizes || [])[j];

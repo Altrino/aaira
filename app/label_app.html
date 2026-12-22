@@ -34,6 +34,9 @@
   table.case tr.go { cursor:pointer; } table.case tr.go:hover td { background:#eef3ff; }
   table.case td, table.case th { padding:7px 8px; } table.case th.n { text-align:right; }
   table.case td:first-child { font-weight:600; white-space:nowrap; } table.case td.n { white-space:nowrap; }
+  .sectors { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+  .sectors div { flex:1; min-width:190px; display:flex; align-items:baseline; gap:8px; white-space:nowrap; background:#f3f4f6; border-radius:7px; padding:6px 10px; font-size:12.5px; }
+  .sectors b { font-size:15px; }
   .gapbar { position:relative; display:block; width:150px; height:10px; background:#f1f3f7; border-radius:3px; }
   .gapbar i { position:absolute; top:0; bottom:0; border-radius:2px; }
   .gapbar b { position:absolute; left:50%; top:-3px; bottom:-3px; width:1px; background:#6b7280; }
@@ -288,7 +291,7 @@ async function api(path, body) {
 // ------------------------------------------------------------ home
 function coachBar(h) {                   // milestones toward the AI coach (Albert, Dec 16), each with its own bar
   const ideas = (h.golden && h.golden.ideas) || [], items = (h.golden && h.golden.items) || [];
-  const first = h.sheets.filter(s => !s.blind && s.round !== 3), blinds = h.sheets.filter(s => s.blind);
+  const first = h.sheets.filter(s => !s.blind && s.round !== 3 && !s.pro), blinds = h.sheets.filter(s => s.blind);
   const labeled = first.reduce((a, s) => a + (s.done || 0), 0);
   const top = ["brake_point", "brake_pressure", "brake_release", "line"];
   const topHave = top.reduce((a, c) => a + Math.min(2, items.filter(it => it.cause === c).length), 0);
@@ -400,7 +403,7 @@ function goldenList(g) {                 // every golden, grouped by idea, so we
       <span class="mute">· compare within an idea and remove the weaker ones</span></summary>
     <table class="gl">${Object.entries(byIdea).map(([id, its]) =>
       `<tr><th colspan="4">${esc(name[id] || id)} <span class="mute">(${its.length})</span></th></tr>` +
-      its.map(it => `<tr><td><a href="#" onclick="openSheet('${it.sheet}', ${it.index});return false">${esc(sess(it))} · lap ${lap(it)} · ${esc(it.corner)}</a></td>
+      its.map(it => `<tr><td><a href="#" onclick="openSheet('${it.sheet}', ${it.index});return false">${esc(sess(it))} · lap ${lap(it)} · ${esc(it.corner)}</a>${it.pro ? ` <span class="chip" title="Compared with a pro's lap">vs pro</span>` : ""}</td>
         <td>${esc(pretty(it.cause))}${it.direction && it.direction !== "n/a" ? " " + esc(it.direction) : ""}
           <span class="mute">${it.corner_delta_s !== "" ? "+" + Number(it.corner_delta_s).toFixed(2) + " s" : ""}</span></td>
         <td class="mute">${esc(it.why || "")}</td>
@@ -421,7 +424,7 @@ function showPage(page, tab) {          // page: home, case or item; tab: which 
 
 // ------------------------------------------------------------ case study (Albert, Dec 22)
 // Your fastest corners or lap vs an outside lap: a pro's lap from video, or a Garage 61 export. Read-only.
-const CASE = {groups:null, group:"", session:"all", mode:"corner", ref:"", note:""};
+const CASE = {groups:null, group:"", session:"all", mode:"lap", ref:"", note:""};
 if (typeof REMOTE !== "undefined") document.getElementById("caseLink").classList.add("hidden");   // home only: needs your lap files
 const caseQuery = more => new URLSearchParams({group:CASE.group, session:CASE.session, mode:CASE.mode, ref:CASE.ref, ...more});
 const lapTime = s => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000); return (m ? m + ":" + ((ms % 60000) / 1000).toFixed(3).padStart(6, "0") : (ms / 1000).toFixed(3)); };
@@ -429,13 +432,14 @@ const signed = (v, dp) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFix
 const sessWhen = s => (m => m ? `${new Date(m[1] + "T12:00").toLocaleDateString(undefined, {month:"short", day:"numeric"})}${m[2] ? ` ${m[2].slice(0, 2)}:${m[2].slice(2)}` : ""}` : s)(s.match(/_(\d{4}-\d{2}-\d{2})(?:_(\d{4}))?$/));
 function caseGroup() { return CASE.groups.find(g => g.group === CASE.group); }
 function caseDefaults() {               // keep the choice if it still exists, else the sensible one
-  const G = CASE.groups;
+  const G = CASE.groups, fits = r => CASE.mode === "corner" || !r.stitched;      // a stitched lap is no real lap to race
   if (!caseGroup()) CASE.group = (G.find(g => g.refs.length) || G[0]).group;
   const g = caseGroup();
   if (CASE.session !== "all" && !g.sessions.includes(CASE.session)) CASE.session = "all";
-  if (!g.refs.some(r => r.id === CASE.ref)) CASE.ref = "";
+  const refs = CASE.refs = g.refs.filter(fits);
+  if (!refs.some(r => r.id === CASE.ref)) CASE.ref = "";
   // corners compare best with the pro's best corners, a whole lap with one real lap
-  if (!CASE.ref && g.refs.length) CASE.ref = (g.refs.filter(r => r.stitched === (CASE.mode === "corner")).pop() || g.refs[0]).id;
+  if (!CASE.ref && refs.length) CASE.ref = (refs.filter(r => r.stitched === (CASE.mode === "corner")).pop() || refs[0]).id;
   try { localStorage.setItem("case", JSON.stringify({...CASE, groups:null, note:""})); } catch (e) {}
 }
 async function goCase() {
@@ -465,13 +469,13 @@ async function drawCase() {
     <div id="casePick">
       <label>Track and car<select onchange="caseSet('group', this.value)">${CASE.groups.map(x => opt(x.group, gName(x.group) + (x.refs.length ? "" : " (no outside lap yet)"), CASE.group)).join("")}</select></label>
       <label>Your laps<select onchange="caseSet('session', this.value)">${opt("all", `All sessions (${g.sessions.length})`, CASE.session)}${g.sessions.map(s => opt(s, sessWhen(s), CASE.session)).join("")}</select></label>
-      <label>Compare my<span class="seg"><button class="${CASE.mode === "corner" ? "on" : ""}" onclick="caseSet('mode', 'corner')" title="Your fastest run through each corner, from any lap">Fastest corners</button><button class="${CASE.mode === "lap" ? "on" : ""}" onclick="caseSet('mode', 'lap')" title="Every corner from your one fastest lap">Fastest lap</button></span></label>
-      ${g.refs.length ? `<label>Against<select onchange="caseSet('ref', this.value)">${g.refs.map(r => opt(r.id, r.name + (r.source === "video" ? ", from video" : ""), CASE.ref)).join("")}</select></label>` : ""}
+      <label>Compare my<span class="seg"><button class="${CASE.mode === "lap" ? "on" : ""}" onclick="caseSet('mode', 'lap')" title="Every corner from your one fastest lap: your real gap">Fastest lap</button><button class="${CASE.mode === "corner" ? "on" : ""}" onclick="caseSet('mode', 'corner')" title="Your fastest run through each corner, from any lap: where you have already matched them">Fastest corners</button></span></label>
+      ${CASE.refs.length ? `<label>Against<select onchange="caseSet('ref', this.value)">${CASE.refs.map(r => opt(r.id, r.name + (r.source === "video" ? ", from video" : ""), CASE.ref)).join("")}</select></label>` : ""}
     </div><div id="caseNote" class="mute" style="margin-top:10px;font-size:13px">${esc(CASE.note)}</div></div>
-    <div class="card" id="caseTable">${g.refs.length ? `<span class="mute">Comparing...</span>`
+    <div class="card" id="caseTable">${CASE.refs.length ? `<span class="mute">Comparing...</span>`
       : `No outside lap for this track and car yet. Export a fast lap from Garage 61 as CSV, then add it with the button above.`}</div>`;
   document.getElementById("caseNote").classList.toggle("hidden", !CASE.note);
-  if (!g.refs.length) return;
+  if (!CASE.refs.length) return;
   const asked = String(caseQuery());
   let c;
   try { c = await api("/api/case?" + asked); }
@@ -479,7 +483,7 @@ async function drawCase() {
   if (asked !== String(caseQuery()) || !document.getElementById("caseTable")) return;      // you picked something else meanwhile
   const top = Math.max(0.1, ...c.rows.map(r => Math.abs(r.gap_s)));
   const real = c.rows.filter(r => !r.too_close && r.gap_s > 0).sort((a, b) => b.gap_s - a.gap_s).slice(0, 3);
-  const total = c.you_s - c.ref_s, L = CASE.mode === "lap", multi = CASE.session === "all" && g.sessions.length > 1;
+  const L = CASE.mode === "lap", multi = CASE.session === "all" && g.sessions.length > 1;
   const bar = r => { const w = Math.abs(r.gap_s) / top * 50, col = r.too_close ? "#aab1be" : r.gap_s > 0 ? "var(--run)" : "var(--ok)";
     return `<span class="gapbar"><i style="${r.gap_s > 0 ? "left:50%" : `right:50%`};width:${w}%;background:${col}"></i><b></b></span>`; };
   const src = c.source, s = c.score;
@@ -487,10 +491,15 @@ async function drawCase() {
     : `<span class="chip" title="${src.every_m ? `One sample every ${src.every_m} m: brake and throttle points can't be finer than that` : ""}">Recorded telemetry${src.car ? " · " + esc(src.car) : ""}${src.every_m ? ` · a sample every ${src.every_m} m` : ""}</span>`;
   document.getElementById("caseTable").innerHTML = `
     <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-bottom:8px">
-      <b style="font-size:20px">${signed(total, 2)} s</b>
-      <span>${L ? `your fastest lap (${sessWhen(c.rows[0].session)}, lap ${c.rows[0].lap_no}) <b>${lapTime(c.you_s)}</b>` : `your fastest corners, best of ${c.n_laps} laps, added up <b>${lapTime(c.you_s)}</b>`} vs ${esc(src.name || "the outside lap")} <b>${lapTime(c.ref_s)}</b></span>${trust}</div>
-    <div style="margin-bottom:8px">${real.length ? `Most to learn in ${real.map(r => `<b>${esc(r.corner)}</b> (${signed(r.gap_s, 2)} s)`).join(", ")}.` : "You're level or faster in every corner."}
-      <span class="mute">Click a corner to see the traces and the line.</span></div>
+      ${L ? `<b style="font-size:20px">${signed(c.you_s - c.ref_s, 2)} s</b>
+      <span>your fastest lap (${sessWhen(c.rows[0].session)}, lap ${c.rows[0].lap_no}) <b>${lapTime(c.you_s)}</b> vs ${esc(src.name || "the outside lap")}${/\d:\d\d\.\d/.test(src.name) ? "" : ` <b>${lapTime(c.ref_s)}</b>`}</span>`
+      : `<span><b style="font-size:16px">Your best of ${c.n_laps} laps</b> vs ${esc(src.name || "the outside lap")}</span>`}${trust}</div>
+    ${L && (c.sectors || []).length ? `<div class="sectors">${c.sectors.map((x, i) => { const d = x.you_s - x.ref_s;
+      return `<div><span class="mute">Sector ${i + 1}</span><b style="color:${Math.abs(d) < 0.005 ? "var(--ink)" : d > 0 ? "#b42318" : "#17663a"}">${signed(d, 2)} s</b><span class="mute">you ${x.you_s.toFixed(3)} · them ${x.ref_s.toFixed(3)}</span></div>`; }).join("")}</div>` : ""}
+    ${L ? "" : `<div class="note" style="margin:0 0 8px">Not your real gap: you get the pick of ${c.n_laps} laps. Use it to see where you've already matched them. Your real gap is under Fastest lap.</div>`}
+    <div style="margin-bottom:8px">${!real.length ? (L ? "You're level or faster in every corner." : "Your best run matches or beats theirs in every corner.")
+      : `${L ? "Most to learn in" : "Even your best run is slower in"} ${real.map(r => `<b>${esc(r.corner)}</b> (${signed(r.gap_s, 2)} s)`).join(", ")}.`}
+      <span class="mute">Click a corner to see the traces and the line.${c.time_ci ? ` ${L ? "Lap and sector times match the pro's screen; each" : "Each"} corner's gap is good to about ±${c.time_ci.toFixed(2)} s.` : ""}</span></div>
     <table class="case"><tr><th>Corner</th><th>Your run</th><th class="n">You</th><th class="n">Them</th><th class="n">Gap</th>
       <th title="Red to the right: you lose time. Green to the left: you gain.">◂ faster · slower ▸</th><th>What you did differently</th></tr>
     ${c.start ? `<tr><td>Start to ${esc(c.rows[0].corner)}</td><td class="mute">lap ${c.rows[0].lap_no}</td><td class="n">${c.start.you_s.toFixed(3)}</td><td class="n">${c.start.ref_s.toFixed(3)}</td><td class="n">${signed(c.start.you_s - c.start.ref_s, 2)}</td><td>${bar({gap_s:c.start.you_s - c.start.ref_s})}</td><td class="mute">Straight</td></tr>` : ""}
@@ -574,7 +583,7 @@ async function goHome() {
                 <span class="mute" style="font-size:12px">${s.relabel_from ? "best from " + s.relabel_from : ""}</span>`;
       if (!s.blind && s.has_blind) act += ` <button onclick="check('${s.sheet}', this)">Check agreement</button>`;
       if (!s.blind && s.third_ready) act += ` <button onclick="third('${s.sheet}', this)" title="A blind third look at the items you disagreed on. Your agreement score stays round 1 vs 2.">Third review (${s.third_ready})</button>`;
-      const from = s.pro ? `<span class="chip" title="Labels here stay apart: they never count toward the AI Coach test set, goldens or label totals">Pro reference</span>`
+      const from = s.pro ? `<span class="chip" title="Labels here stay apart: they never count toward the AI Coach test set or label totals. Goldens do count">Pro reference</span>`
         + ((s.source || {}).source === "video" ? `<span class="chip" title="${videoScore(s.source.score)}">From video${s.source.score && s.source.score.line_pct != null ? ` · line accuracy ${s.source.score.line_pct}%` : ""}</span>` : "") : "";
       row.innerHTML = `${kind}${from}<span style="flex:1">${s.pro && (s.source || {}).name ? "vs " + esc(s.source.name) : refName(s.ref_kind)}${s.mixed ? ` <span class="mute">· ${s.n_sessions} sessions</span>` : ""}</span>
         <div class="bar"><i style="width:${pct}%"></i></div><span class="mute" style="width:56px">${s.done}/${s.n}</span>
@@ -727,7 +736,7 @@ function drawForm() {
   document.getElementById("causes").style.opacity = S.form.invalid ? .35 : 1;
   document.getElementById("dirs").style.opacity = S.form.invalid ? .35 : 1;
   document.getElementById("video").className = S.form.video ? "on" : "";
-  const firstPass = !(S.data.blind || S.data.round === 3) && !S.data.info.pro;      // golden: first pass only, own sheets only
+  const firstPass = !(S.data.blind || S.data.round === 3);      // golden: first pass only
   document.getElementById("goldenBtn").classList.toggle("hidden", !firstPass);
   document.getElementById("goldenBtn").className = (S.form.golden ? "on" : "") + (firstPass ? "" : " hidden");
   document.getElementById("goldenBox").classList.toggle("hidden", !(firstPass && S.form.golden && !S.form.invalid));
@@ -1397,7 +1406,7 @@ document.addEventListener("keydown", e => {
   if (di >= 0 && di < opts.length && (k === "n" || opts[di] !== "n/a")) { S.form.direction = opts[di]; return drawForm(); }
   if (k === "v") return toggle("video");
   if (k === "i") return toggleInvalid();
-  if (k === "o" && !(S.data.blind || S.data.round === 3 || S.data.info.pro)) return toggle("golden");
+  if (k === "o" && !(S.data.blind || S.data.round === 3)) return toggle("golden");
   if (k === "p") return replay();
   if (k === "s") return togglePanel("steer");
   if (k === "g") return togglePanel("gear");
@@ -1413,7 +1422,7 @@ document.getElementById("cause2").innerHTML = `<option value="">(none)</option>`
 
 // start: reopen where you were
 const h = decodeURIComponent(location.hash.slice(1));
-try { const c = JSON.parse(localStorage.getItem("case") || "{}"); ["group", "session", "mode", "ref"].forEach(k => { if (c[k]) CASE[k] = c[k]; }); } catch (e) {}
+try { const c = JSON.parse(localStorage.getItem("case") || "{}"); (h.startsWith("case") ? ["group", "session", "mode", "ref"] : ["group", "session"]).forEach(k => { if (c[k]) CASE[k] = c[k]; }); } catch (e) {}
 if (h.startsWith("case|") && CASE.ref) openCase(+h.split("|")[1]);
 else if (h.startsWith("case")) goCase();
 else if (h.includes("|")) { const [s, i] = h.split("|"); openSheet(s, +i).catch(goHome); } else goHome();

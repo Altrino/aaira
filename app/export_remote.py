@@ -62,7 +62,7 @@ def export(root: Path, out: Path) -> dict:
                        "status": [sh.is_done(r) for _, r in sh.df.iterrows()],
                        "sizes": [str(x) for x in sh.df.get("size", pd.Series([""] * len(sh.df)))]})
     try:      # golden examples so far: the remote page adds its own on top for the home card
-        golden = [{k: g[k] for k in ("item_id", "sheet", "index", "corner", "size", "corner_delta_s", "ideas", "why")}
+        golden = [{k: g[k] for k in ("item_id", "sheet", "index", "corner", "size", "corner_delta_s", "ideas", "why", "pro")}
                   | {"cause": g["labels"].get("cause_1", ""), "direction": g["labels"].get("direction", "")}
                   for g in golden_items(root.resolve())]
     except Exception:  # noqa: BLE001

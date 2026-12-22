@@ -48,7 +48,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from lap_tools import (TOO_CLOSE_X, lap_source, normal_spread, grip_limit, grip_limits_by_corner, staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_policy, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
+from lap_tools import (TOO_CLOSE_X, lap_source, time_error, normal_spread, grip_limit, grip_limits_by_corner, staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_policy, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
                     load_laps, load_track, resample_by_distance, segment, segment_time)
 from plot_run_vs_reference import plot_item
 from excel_sheet import write_sheet
@@ -215,7 +215,7 @@ def clear_of_video_error(items: pd.DataFrame, source: dict) -> pd.DataFrame:
     error (TOO_CLOSE_X times it), or the label would explain noise. Telemetry references: all runs."""
     if source.get("source") != "video":
         return items
-    keep = items["corner_delta_s"].abs() > TOO_CLOSE_X * float(source.get("time_error_s") or 0)
+    keep = items["corner_delta_s"].abs() > TOO_CLOSE_X * time_error(source)
     if (~keep).any():
         print(f"{int((~keep).sum())} runs are too close to the video lap to tell apart: left out of the label sheet.")
     return items[keep]
