@@ -29,7 +29,7 @@ import pandas as pd
 APP = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP))
 
-from golden_examples import coverage, golden_items, is_pro_sheet, load_targets  # noqa: E402
+from golden_examples import coverage, golden_items, golden_runs, is_pro_sheet, load_targets, run_of  # noqa: E402
 
 
 def load_coach_scores() -> dict:
@@ -763,7 +763,7 @@ class State:
         try:
             gold = golden_items(self.root)
             golden = {"total": len(gold), "ideas": coverage(gold),
-                      "items": [{k: g[k] for k in ("item_id", "sheet", "index", "corner", "size", "corner_delta_s", "ideas", "why")}
+                      "items": [{k: g[k] for k in ("item_id", "sheet", "index", "corner", "size", "corner_delta_s", "ideas", "why", "pro")}
                                 | {"cause": g["labels"].get("cause_1", ""), "direction": g["labels"].get("direction", "")}
                                 for g in gold]}
         except Exception as e:  # noqa: BLE001
@@ -789,6 +789,7 @@ class State:
         out = {"fresh": 0, "fine_tune": 0, "easy_win": 0}
         if not need.get("since_local"):
             return {}
+        taught = golden_runs(self.root)       # a run the coach learns from can't test it, even in another sheet
         for e in sheets:
             if e["blind"] or e.get("round") == 3 or e.get("mixed") or e.get("pro"):   # pro labels stay apart
                 continue
@@ -800,7 +801,7 @@ class State:
                 lab, item = sh.labels_of(r), str(r["item_id"])
                 # labels synced from the remote page keep its UTC time; labels made here use local time
                 since = need.get("since_utc", "") if lab.get("labeled_on") == "remote" else need["since_local"]
-                if (not lab.get("cause_1") or lab.get("golden") == "yes" or "First fault:" not in lab.get("evidence", "")
+                if (not lab.get("cause_1") or run_of(item) in taught or "First fault:" not in lab.get("evidence", "")
                         or (sh.saved.get(item, {}).get("saved_at") or "") < since):
                     continue
                 out["fresh"] += 1
@@ -917,8 +918,8 @@ class State:
             labels = {"invalid_reason": labels["invalid_reason"], "notes": labels.get("notes", "")}
         elif labels.get("cause_1") not in LABELS:
             raise ValueError("Pick a cause first.")
-        if labels.get("golden") == "yes" and (round_of(self.path_of(rel)) > 1 or is_pro_sheet(self.path_of(rel))):
-            labels = {**labels, "golden": "", "golden_ideas": "", "golden_why": ""}   # golden is marked on the first pass only, on your own sheets
+        if labels.get("golden") == "yes" and round_of(self.path_of(rel)) > 1:
+            labels = {**labels, "golden": "", "golden_ideas": "", "golden_why": ""}   # golden is marked on the first pass only
         if labels.get("golden") == "yes" and not labels.get("golden_ideas"):
             raise ValueError("Tick at least one idea this golden example shows.")
         labels = {**labels, "labeled_on": where}

@@ -291,7 +291,7 @@ async function api(path, body) {
 // ------------------------------------------------------------ home
 function coachBar(h) {                   // milestones toward the AI coach (Albert, Dec 16), each with its own bar
   const ideas = (h.golden && h.golden.ideas) || [], items = (h.golden && h.golden.items) || [];
-  const first = h.sheets.filter(s => !s.blind && s.round !== 3), blinds = h.sheets.filter(s => s.blind);
+  const first = h.sheets.filter(s => !s.blind && s.round !== 3 && !s.pro), blinds = h.sheets.filter(s => s.blind);
   const labeled = first.reduce((a, s) => a + (s.done || 0), 0);
   const top = ["brake_point", "brake_pressure", "brake_release", "line"];
   const topHave = top.reduce((a, c) => a + Math.min(2, items.filter(it => it.cause === c).length), 0);
@@ -403,7 +403,7 @@ function goldenList(g) {                 // every golden, grouped by idea, so we
       <span class="mute">· compare within an idea and remove the weaker ones</span></summary>
     <table class="gl">${Object.entries(byIdea).map(([id, its]) =>
       `<tr><th colspan="4">${esc(name[id] || id)} <span class="mute">(${its.length})</span></th></tr>` +
-      its.map(it => `<tr><td><a href="#" onclick="openSheet('${it.sheet}', ${it.index});return false">${esc(sess(it))} · lap ${lap(it)} · ${esc(it.corner)}</a></td>
+      its.map(it => `<tr><td><a href="#" onclick="openSheet('${it.sheet}', ${it.index});return false">${esc(sess(it))} · lap ${lap(it)} · ${esc(it.corner)}</a>${it.pro ? ` <span class="chip" title="Compared with a pro's lap">vs pro</span>` : ""}</td>
         <td>${esc(pretty(it.cause))}${it.direction && it.direction !== "n/a" ? " " + esc(it.direction) : ""}
           <span class="mute">${it.corner_delta_s !== "" ? "+" + Number(it.corner_delta_s).toFixed(2) + " s" : ""}</span></td>
         <td class="mute">${esc(it.why || "")}</td>
@@ -583,7 +583,7 @@ async function goHome() {
                 <span class="mute" style="font-size:12px">${s.relabel_from ? "best from " + s.relabel_from : ""}</span>`;
       if (!s.blind && s.has_blind) act += ` <button onclick="check('${s.sheet}', this)">Check agreement</button>`;
       if (!s.blind && s.third_ready) act += ` <button onclick="third('${s.sheet}', this)" title="A blind third look at the items you disagreed on. Your agreement score stays round 1 vs 2.">Third review (${s.third_ready})</button>`;
-      const from = s.pro ? `<span class="chip" title="Labels here stay apart: they never count toward the AI Coach test set, goldens or label totals">Pro reference</span>`
+      const from = s.pro ? `<span class="chip" title="Labels here stay apart: they never count toward the AI Coach test set or label totals. Goldens do count">Pro reference</span>`
         + ((s.source || {}).source === "video" ? `<span class="chip" title="${videoScore(s.source.score)}">From video${s.source.score && s.source.score.line_pct != null ? ` · line accuracy ${s.source.score.line_pct}%` : ""}</span>` : "") : "";
       row.innerHTML = `${kind}${from}<span style="flex:1">${s.pro && (s.source || {}).name ? "vs " + esc(s.source.name) : refName(s.ref_kind)}${s.mixed ? ` <span class="mute">· ${s.n_sessions} sessions</span>` : ""}</span>
         <div class="bar"><i style="width:${pct}%"></i></div><span class="mute" style="width:56px">${s.done}/${s.n}</span>
@@ -736,7 +736,7 @@ function drawForm() {
   document.getElementById("causes").style.opacity = S.form.invalid ? .35 : 1;
   document.getElementById("dirs").style.opacity = S.form.invalid ? .35 : 1;
   document.getElementById("video").className = S.form.video ? "on" : "";
-  const firstPass = !(S.data.blind || S.data.round === 3) && !S.data.info.pro;      // golden: first pass only, own sheets only
+  const firstPass = !(S.data.blind || S.data.round === 3);      // golden: first pass only
   document.getElementById("goldenBtn").classList.toggle("hidden", !firstPass);
   document.getElementById("goldenBtn").className = (S.form.golden ? "on" : "") + (firstPass ? "" : " hidden");
   document.getElementById("goldenBox").classList.toggle("hidden", !(firstPass && S.form.golden && !S.form.invalid));
@@ -1406,7 +1406,7 @@ document.addEventListener("keydown", e => {
   if (di >= 0 && di < opts.length && (k === "n" || opts[di] !== "n/a")) { S.form.direction = opts[di]; return drawForm(); }
   if (k === "v") return toggle("video");
   if (k === "i") return toggleInvalid();
-  if (k === "o" && !(S.data.blind || S.data.round === 3 || S.data.info.pro)) return toggle("golden");
+  if (k === "o" && !(S.data.blind || S.data.round === 3)) return toggle("golden");
   if (k === "p") return replay();
   if (k === "s") return togglePanel("steer");
   if (k === "g") return togglePanel("gear");

@@ -5,11 +5,13 @@
 Reads every first-pass label sheet under pilot\\ (blind relabels and third reviews are
 skipped: golden is marked on the first pass), and writes pilot\\golden_examples.json:
 each golden item with its labels, the Driving Ethos ideas it shows, your reason, and the
-evidence the sheet measured. Prints how many examples each idea has against its target
+evidence the sheet measured. Items against a pro's lap count too (Albert, Dec 22); they carry
+"reference" = who, and for a lap read from video which differences its error could explain. Prints how many examples each idea has against its target
 (golden_targets.json).
 
 Golden items go into the prompt as examples, so they must never be scored as test items:
-whatever builds the test set must drop the item_ids in golden_examples.json (golden_ids()).
+whatever builds the test set must drop the runs in golden_examples.json (golden_runs(): the
+same lap and corner can sit in two sheets, one against your own best and one against a pro).
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from pathlib import Path
 APP = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP))
 from excel_sheet import LABEL_COLS, read_sheet  # noqa: E402
+from lap_tools import TOO_CLOSE_X, line_feature_errors, time_error  # noqa: E402
 
 TARGETS = APP / "golden_targets.json"
 
@@ -40,8 +43,6 @@ def first_pass_sheets(root: Path) -> list[Path]:
     for p in sorted([*(root / "pilot").glob("*/*_label_*.csv"), *(root / "pilot").glob("*/*_label_*.xlsx")]):
         if p.name.startswith("~$") or p.stem.endswith(("_blind_relabel", "_third_review")):
             continue
-        if is_pro_sheet(p):      # labels against another driver stay apart from the ones vs his own best
-            continue
         out.append(p)
     return out
 
@@ -50,6 +51,30 @@ def _clean(v):
     if v is None or (isinstance(v, float) and math.isnan(v)):
         return ""
     return v
+
+
+def pro_reference(root: Path, row, evidence: dict) -> tuple[dict, dict]:
+    """Who a pro item is compared with, and its evidence without the numbers a video can't show.
+    "uncertain" = the differences that are within the video's own error, so the prompt won't lean on them."""
+    folder = str(row["lap"]).rsplit("_lap", 1)[0]
+    cf = next(iter(sorted((root / "pilot" / folder).glob("*_corners_external.json"))), None)
+    corners = json.loads(cf.read_text(encoding="utf-8")) if cf else {}
+    src = corners.get("ref_source") or {}
+    ref = {"driver": "pro", "name": src.get("name", ""), "source": src.get("source", "telemetry")}
+    if ref["source"] != "video":
+        return ref, evidence
+    blind = set(src.get("not_measured") or [])
+    evidence = {k: v for k, v in evidence.items() if k.split("_", 1)[1] not in blind}
+    errors = dict(src.get("error") or {})
+    span = next((c for cx in corners.get("complexes", []) for c in cx["corners"] if c["name"] == row.get("corner")), None)
+    if span:
+        errors.update(line_feature_errors(src, span["start_m"], span["end_m"], evidence.get("ref_apex_m")))
+    ref["time_range_s"] = round(TOO_CLOSE_X * time_error(src), 3)
+    ref["uncertain"] = sorted(k for k, e in errors.items() if e and isinstance(evidence.get(f"d_{k}"), (int, float))
+                              and abs(evidence[f"d_{k}"]) <= TOO_CLOSE_X * e)
+    if abs(float(_clean(row.get("corner_delta_s")) or 0)) <= ref["time_range_s"]:
+        ref["uncertain"].insert(0, "corner_delta_s")
+    return ref, evidence
 
 
 def golden_items(root: Path) -> list[dict]:
@@ -70,6 +95,9 @@ def golden_items(root: Path) -> list[dict]:
                 continue
             evidence = {k: _clean(v) for k, v in row.items()
                         if k.startswith(("d_", "run_", "ref_", "gap_")) and _clean(v) != ""}
+            ref = {}
+            if is_pro_sheet(p):
+                ref, evidence = pro_reference(root, row, evidence)
             items.append({
                 "item_id": row["item_id"], "sheet": p.relative_to(root).as_posix(), "index": index,
                 "corner": row.get("corner"), "size": _clean(row.get("size", "")),
@@ -77,14 +105,19 @@ def golden_items(root: Path) -> list[dict]:
                 "ideas": [x for x in lab.get("golden_ideas", "").split(",") if x],
                 "why": lab.get("golden_why", ""),
                 "labels": {k: lab[k] for k in ("cause_1", "direction", "cause_2", "evidence", "notes") if lab.get(k)},
-                "evidence": evidence,
+                "evidence": evidence, "pro": bool(ref), **({"reference": ref} if ref else {}),
             })
     return items
 
 
-def golden_ids(root: Path) -> set[str]:
-    """item_ids that are prompt examples: leave these out of any test set."""
-    return {g["item_id"] for g in golden_items(root)}
+def run_of(item_id: str) -> str:
+    """'<lap>|<corner>' of an item, whatever it was compared with."""
+    return str(item_id).rsplit("|", 1)[0]
+
+
+def golden_runs(root: Path) -> set[str]:
+    """Runs that are prompt examples: leave them out of any test set, in every sheet they appear in."""
+    return {run_of(g["item_id"]) for g in golden_items(root)}
 
 
 def coverage(items: list[dict], targets: dict | None = None) -> list[dict]:
