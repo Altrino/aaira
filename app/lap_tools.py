@@ -70,12 +70,14 @@ def load_lap(path: Path) -> pd.DataFrame:
     return df[ALL_COLS]
 
 
-TOO_CLOSE_X = 2.0      # a difference from a video lap counts only beyond this many times its typical error
+TOO_CLOSE_X = 2.0      # +/- this many times a video lap's typical error = its rough 95% range; a difference
+                       # counts only when that range leaves out zero
 
 
 def lap_source(path: Path | None) -> dict:
     """Where a lap's numbers come from. Laps read from a video carry <lap>.source.json next to
     the csv: {"source": "video", "name", "error": {input: typical error}, "time_error_s",
+    "phase_error_s" (part of a corner),
     "line_error": [[dist_m, error_m], ...], "not_measured": [inputs the video can't show]}.
     No such file = recorded telemetry."""
     p = Path(path).with_suffix(".source.json") if path else None

@@ -591,6 +591,17 @@ def line_offset(run: dict, ref: dict) -> list | None:
     return [None if x != x else round(float(x), 2) for x in inside]
 
 
+def video_ranges(source: dict, a: float, b: float) -> dict:
+    """Rough 95% ranges (+/-) for a lap read from video: corner time, part of a corner, and the line
+    along the shown stretch. Empty for telemetry."""
+    if source.get("source") != "video":
+        return {}
+    t = source.get("time_error_s")
+    p = source.get("phase_error_s", t)
+    return {"time_ci": t and TOO_CLOSE_X * t, "phase_ci": p and TOO_CLOSE_X * p,
+            "line_ci": [[d, round(TOO_CLOSE_X * e, 2)] for d, e in source.get("line_error") or [] if a - 25 <= d <= b + 25]}
+
+
 def feature_table(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, row: pd.Series, spread: dict,
                   grip: dict | None = None, source: dict | None = None, line_err: float | None = None) -> list[dict]:
     """Every input: your run, the reference, the difference. Against a lap read from video, inputs it
@@ -620,7 +631,7 @@ def feature_table(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, row: pd.Series, 
         rows.append({"key": k, "label": label, "unit": unit, "run": run_v, "ref": ref_v, "diff": d,
                      "says": phrase(k, d, unit) if d else "same",
                      "normal": normal, "clear": bool(clear), "edge": edge,
-                     "too_close": close, "video_error": err, "score": abs(d) / normal if normal else 0.0})
+                     "too_close": close, "ci": TOO_CLOSE_X * err if err is not None else None, "score": abs(d) / normal if normal else 0.0})
     return rows
 
 
@@ -845,7 +856,7 @@ class State:
         info["ref_source"] = {"source": source["source"], "name": source.get("name", ""), "line_error": line_err,
                               "too_close": source["source"] == "video" and
                               abs(float(row["corner_delta_s"])) <= TOO_CLOSE_X * float(source.get("time_error_s") or 0),
-                              "time_error_s": source.get("time_error_s")}
+                              **video_ranges(source, a, b)}
         info["pro"] = is_pro_sheet(sh.path)
         info["replay_file"] = se.replay_file
         staged = row.get("experiment_cause")
