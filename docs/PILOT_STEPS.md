@@ -106,6 +106,7 @@ Labels save into the sheet as you go, plus a backup file next to it. Older .xlsx
 | plot_run_vs_reference.py | Trace comparison picture per item (like Garage 61) |
 | jump_to_replay.py | Jumps the iRacing replay to a corner run |
 | label_app.py, label_app.html | The labeling screen (`label.bat`) |
+| case_study.py | The Case study tab: your fastest corners or lap vs a pro's lap from video or a Garage 61 CSV export (kept in `raw\pro_laps`) |
 | add_gps_from_ibt.py | Adds GPS from the .ibt to a session's laps (the finish panel runs it) |
 | repair_old_session.py | Fixes sessions recorded before Dec 15 (lap times, missed off-tracks) |
 | pilot_pass_fail.py | Pilot pass/fail against the three targets |

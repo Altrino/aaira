@@ -20,6 +20,30 @@
   button:disabled { opacity:.45; cursor:default; }
   kbd { font:11px ui-monospace,monospace; color:var(--mute); border:1px solid var(--line); border-radius:4px; padding:0 4px; margin-left:6px; background:#fafafa; }
   button.on kbd { color:#cfd5e1; background:transparent; border-color:#56607a; }
+  #tabs { display:flex; gap:4px; }
+  #tabs a { padding:5px 10px; border-radius:7px; color:var(--ink); }
+  #tabs a:hover { background:#eef1f6; }
+  #tabs a.on { background:#e6ecfb; color:var(--accent); font-weight:600; box-shadow:inset 0 -2px 0 var(--accent); }
+  /* case study */
+  #case { flex:1; min-height:0; overflow-y:auto; display:grid; gap:14px; align-content:start;
+          padding:24px max(16px, calc((100% - 1080px) / 2)) 72px; }
+  #casePick { display:flex; flex-wrap:wrap; gap:12px 16px; align-items:flex-end; }
+  #casePick label { display:grid; gap:3px; font-size:12px; color:var(--mute); min-width:0; }
+  #casePick select { width:auto; max-width:330px; height:34px; color:var(--ink); }
+  #casePick .seg { flex-wrap:nowrap; } #casePick button { height:34px; white-space:nowrap; }
+  table.case tr.go { cursor:pointer; } table.case tr.go:hover td { background:#eef3ff; }
+  table.case td, table.case th { padding:7px 8px; } table.case th.n { text-align:right; }
+  table.case td:first-child { font-weight:600; white-space:nowrap; } table.case td.n { white-space:nowrap; }
+  .gapbar { position:relative; display:block; width:150px; height:10px; background:#f1f3f7; border-radius:3px; }
+  .gapbar i { position:absolute; top:0; bottom:0; border-radius:2px; }
+  .gapbar b { position:absolute; left:50%; top:-3px; bottom:-3px; width:1px; background:#6b7280; }
+  body.case #form, body.case #evid .pickhint, body.case td.ck, body.case #feat th:first-child { display:none; }
+  body.case #item { grid-template-columns:min(540px, 38vw) minmax(0,1fr); }
+  body.case #phases div::before { content:none; } body.case #phases div, body.case tr.f { cursor:default; }
+  body.case tr.f:hover td { background:inherit; } body.case tr.f.clear:hover td { background:var(--hi); }
+  body.case #feat td:nth-child(2) { width:50%; }
+  body.case #legend .loss { display:none; }
+  #caseNav { display:none; } body.case #caseNav { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:8px; }
   .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
   .mute { color:var(--mute); }
   .chip { display:inline-block; padding:2px 8px; border-radius:20px; font-size:12px; background:#eef1f6; margin-right:4px; }
@@ -137,8 +161,8 @@
 </head>
 <body>
 <header>
-  <b>aaira</b><span class="mute">Labeling</span>
-  <a id="homeLink" onclick="goHome()">All sheets</a>
+  <b>aaira</b>
+  <nav id="tabs"><a id="homeLink" class="on" onclick="goHome()">Label sheets</a><a id="caseLink" onclick="goCase()">Case study</a></nav>
   <span class="grow"></span>
   <span id="where" class="mute"></span>
   <div class="bar" id="hbar"><i style="width:0"></i></div>
@@ -146,11 +170,13 @@
 </header>
 
 <div id="home"></div>
+<div id="case" class="hidden"></div>
 
 <div id="item" class="hidden">
   <div class="card" id="head">
     <div id="title"></div>
     <div id="chips"></div>
+    <div id="caseNav"></div>
     <div id="reveal" class="reveal hidden"></div>
     <div id="note" class="note hidden"></div>
     <div id="msg"></div>
@@ -174,7 +200,7 @@
       <div class="mute" style="font-size:12px">Where the time went</div>
       <div id="phases"></div>
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
-        <div class="mute" style="font-size:12px">✓ = your evidence (click to mark) · <span style="background:var(--hi);padding:0 4px">yellow</span> = beyond your usual</div>
+        <div class="mute" style="font-size:12px"><span class="pickhint">✓ = your evidence (click to mark) · </span><span style="background:var(--hi);padding:0 4px">yellow</span> = beyond your usual</div>
         <a id="allToggle" onclick="toggleAll()" style="font-size:12px;white-space:nowrap">show all</a>
       </div>
       <table id="feat"></table>
@@ -186,7 +212,7 @@
       <span><span class="sw" style="background:var(--run)"></span>This run</span>
       <span><span class="sw" style="background:var(--ref)"></span><span id="refname">Reference</span></span>
       <span><span class="sw" style="background:#e9ecf2;height:10px"></span>Corner</span>
-      <span><span class="sw" style="border-top:2px dashed #e08a00;height:0"></span>Loss starts</span>
+      <span class="loss"><span class="sw" style="border-top:2px dashed #e08a00;height:0"></span>Loss starts</span>
       <span class="grow" style="flex:1"></span>
       <span class="seg"><button id="pSteer" onclick="togglePanel('steer')">Steering<kbd>S</kbd></button><button id="pGear" onclick="togglePanel('gear')">Gear<kbd>G</kbd></button></span>
       <span class="seg"><button id="vCorner" onclick="setView('corner')">Corner</button><button id="vSection" onclick="setView('section')">Section</button></span>
@@ -386,10 +412,131 @@ async function ungold(sheet, item_id, btn) {
   goHome();
 }
 
+function showPage(page, tab) {          // page: home, case or item; tab: which one is lit
+  for (const id of ["home", "case", "item"]) document.getElementById(id).classList.toggle("hidden", id !== page);
+  document.getElementById("homeLink").classList.toggle("on", tab === "home");
+  document.getElementById("caseLink").classList.toggle("on", tab === "case");
+  document.body.classList.toggle("case", tab === "case");
+}
+
+// ------------------------------------------------------------ case study (Albert, Dec 22)
+// Your fastest corners or lap vs an outside lap: a pro's lap from video, or a Garage 61 export. Read-only.
+const CASE = {groups:null, group:"", session:"all", mode:"corner", ref:"", note:""};
+if (typeof REMOTE !== "undefined") document.getElementById("caseLink").classList.add("hidden");   // home only: needs your lap files
+const caseQuery = more => new URLSearchParams({group:CASE.group, session:CASE.session, mode:CASE.mode, ref:CASE.ref, ...more});
+const lapTime = s => { const ms = Math.round(s * 1000), m = Math.floor(ms / 60000); return (m ? m + ":" + ((ms % 60000) / 1000).toFixed(3).padStart(6, "0") : (ms / 1000).toFixed(3)); };
+const signed = (v, dp) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(dp);
+const sessWhen = s => (m => m ? `${new Date(m[1] + "T12:00").toLocaleDateString(undefined, {month:"short", day:"numeric"})}${m[2] ? ` ${m[2].slice(0, 2)}:${m[2].slice(2)}` : ""}` : s)(s.match(/_(\d{4}-\d{2}-\d{2})(?:_(\d{4}))?$/));
+function caseGroup() { return CASE.groups.find(g => g.group === CASE.group); }
+function caseDefaults() {               // keep the choice if it still exists, else the sensible one
+  const G = CASE.groups;
+  if (!caseGroup()) CASE.group = (G.find(g => g.refs.length) || G[0]).group;
+  const g = caseGroup();
+  if (CASE.session !== "all" && !g.sessions.includes(CASE.session)) CASE.session = "all";
+  if (!g.refs.some(r => r.id === CASE.ref)) CASE.ref = "";
+  // corners compare best with the pro's best corners, a whole lap with one real lap
+  if (!CASE.ref && g.refs.length) CASE.ref = (g.refs.filter(r => r.stitched === (CASE.mode === "corner")).pop() || g.refs[0]).id;
+  try { localStorage.setItem("case", JSON.stringify({...CASE, groups:null, note:""})); } catch (e) {}
+}
+async function goCase() {
+  S.sheet = null; S.data = null; location.hash = "case";
+  showPage("case", "case");
+  document.getElementById("where").textContent = ""; document.getElementById("count").textContent = "";
+  document.getElementById("hbar").style.visibility = "hidden";
+  try { CASE.groups = (await api("/api/cases")).groups; }
+  catch (e) { document.getElementById("case").innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  await drawCase();
+}
+function caseSet(k, v) {
+  CASE[k] = v; CASE.note = "";
+  if (k === "mode" || k === "group") CASE.ref = "";
+  drawCase();
+}
+async function drawCase() {
+  const box = document.getElementById("case");
+  if (!CASE.groups.length) { box.innerHTML = `<div class="card">Nothing to compare yet. Drive a session and build its label sheet first.</div>`; return; }
+  caseDefaults();
+  const g = caseGroup(), opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
+  const gName = x => pretty(x.replace(/_/g, " · ").replace(/-/g, " "));
+  box.innerHTML = `<div class="card"><div style="display:flex;align-items:center;gap:12px;margin-bottom:10px"><span style="flex:1"><b style="font-size:16px">Case study</b>
+      <span class="mute">· your fastest against an outside lap. For learning only: nothing here is labeled or counted.</span></span>
+      <button style="white-space:nowrap" onclick="document.getElementById('g61File').click()" title="In Garage 61, open a lap on this track in this car and export it as CSV">Add a Garage 61 lap</button>
+      <input type="file" id="g61File" accept=".csv" class="hidden" onchange="addG61(this)"></div>
+    <div id="casePick">
+      <label>Track and car<select onchange="caseSet('group', this.value)">${CASE.groups.map(x => opt(x.group, gName(x.group) + (x.refs.length ? "" : " (no outside lap yet)"), CASE.group)).join("")}</select></label>
+      <label>Your laps<select onchange="caseSet('session', this.value)">${opt("all", `All sessions (${g.sessions.length})`, CASE.session)}${g.sessions.map(s => opt(s, sessWhen(s), CASE.session)).join("")}</select></label>
+      <label>Compare my<span class="seg"><button class="${CASE.mode === "corner" ? "on" : ""}" onclick="caseSet('mode', 'corner')" title="Your fastest run through each corner, from any lap">Fastest corners</button><button class="${CASE.mode === "lap" ? "on" : ""}" onclick="caseSet('mode', 'lap')" title="Every corner from your one fastest lap">Fastest lap</button></span></label>
+      ${g.refs.length ? `<label>Against<select onchange="caseSet('ref', this.value)">${g.refs.map(r => opt(r.id, r.name + (r.source === "video" ? ", from video" : ""), CASE.ref)).join("")}</select></label>` : ""}
+    </div><div id="caseNote" class="mute" style="margin-top:10px;font-size:13px">${esc(CASE.note)}</div></div>
+    <div class="card" id="caseTable">${g.refs.length ? `<span class="mute">Comparing...</span>`
+      : `No outside lap for this track and car yet. Export a fast lap from Garage 61 as CSV, then add it with the button above.`}</div>`;
+  document.getElementById("caseNote").classList.toggle("hidden", !CASE.note);
+  if (!g.refs.length) return;
+  const asked = String(caseQuery());
+  let c;
+  try { c = await api("/api/case?" + asked); }
+  catch (e) { if (asked === String(caseQuery())) document.getElementById("caseTable").textContent = e.message; return; }
+  if (asked !== String(caseQuery()) || !document.getElementById("caseTable")) return;      // you picked something else meanwhile
+  const top = Math.max(0.1, ...c.rows.map(r => Math.abs(r.gap_s)));
+  const real = c.rows.filter(r => !r.too_close && r.gap_s > 0).sort((a, b) => b.gap_s - a.gap_s).slice(0, 3);
+  const total = c.you_s - c.ref_s, L = CASE.mode === "lap", multi = CASE.session === "all" && g.sessions.length > 1;
+  const bar = r => { const w = Math.abs(r.gap_s) / top * 50, col = r.too_close ? "#aab1be" : r.gap_s > 0 ? "var(--run)" : "var(--ok)";
+    return `<span class="gapbar"><i style="${r.gap_s > 0 ? "left:50%" : `right:50%`};width:${w}%;background:${col}"></i><b></b></span>`; };
+  const src = c.source, s = c.score;
+  const trust = src.source === "video" ? `<span class="chip" title="${videoScore(s)}">Read from video${s && s.line_pct != null ? ` · line accuracy ${s.line_pct}%` : ""}</span>`
+    : `<span class="chip" title="${src.every_m ? `One sample every ${src.every_m} m: brake and throttle points can't be finer than that` : ""}">Recorded telemetry${src.car ? " · " + esc(src.car) : ""}${src.every_m ? ` · a sample every ${src.every_m} m` : ""}</span>`;
+  document.getElementById("caseTable").innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-bottom:8px">
+      <b style="font-size:20px">${signed(total, 2)} s</b>
+      <span>${L ? `your fastest lap (${sessWhen(c.rows[0].session)}, lap ${c.rows[0].lap_no}) <b>${lapTime(c.you_s)}</b>` : `your fastest corners, best of ${c.n_laps} laps, added up <b>${lapTime(c.you_s)}</b>`} vs ${esc(src.name || "the outside lap")} <b>${lapTime(c.ref_s)}</b></span>${trust}</div>
+    <div style="margin-bottom:8px">${real.length ? `Most to learn in ${real.map(r => `<b>${esc(r.corner)}</b> (${signed(r.gap_s, 2)} s)`).join(", ")}.` : "You're level or faster in every corner."}
+      <span class="mute">Click a corner to see the traces and the line.</span></div>
+    <table class="case"><tr><th>Corner</th><th>Your run</th><th class="n">You</th><th class="n">Them</th><th class="n">Gap</th>
+      <th title="Red to the right: you lose time. Green to the left: you gain.">◂ faster · slower ▸</th><th>What you did differently</th></tr>
+    ${c.start ? `<tr><td>Start to ${esc(c.rows[0].corner)}</td><td class="mute">lap ${c.rows[0].lap_no}</td><td class="n">${c.start.you_s.toFixed(3)}</td><td class="n">${c.start.ref_s.toFixed(3)}</td><td class="n">${signed(c.start.you_s - c.start.ref_s, 2)}</td><td>${bar({gap_s:c.start.you_s - c.start.ref_s})}</td><td class="mute">Straight</td></tr>` : ""}
+    ${c.rows.map((r, i) => `<tr class="go" tabindex="0" data-i="${i}"><td><a>${esc(r.corner)}</a></td><td class="mute" style="white-space:nowrap">lap ${r.lap_no}${multi ? `, ${sessWhen(r.session)}` : ""}</td>
+      <td class="n">${r.you_s.toFixed(3)}</td><td class="n">${r.ref_s.toFixed(3)}</td><td class="n"><b>${signed(r.gap_s, 2)}</b></td><td>${bar(r)}</td>
+      <td>${r.too_close ? `<span class="mute">Too close to call</span>` : r.says.length ? esc(pretty(r.says.join(", "))) : `<span class="mute">Nothing beyond your usual spread</span>`}</td></tr>`).join("")}</table>`;
+  document.querySelectorAll("#caseTable tr.go").forEach(tr => {
+    tr.onclick = () => openCase(+tr.dataset.i);
+    tr.onkeydown = e => { if (e.key === "Enter") { e.stopPropagation(); openCase(+tr.dataset.i); } };
+  });
+}
+async function addG61(input) {
+  const f = input.files[0]; if (!f) return;
+  try {
+    const r = await api("/api/add_ref", {group:CASE.group, name:f.name, text:await f.text()});
+    CASE.groups = (await api("/api/cases")).groups;
+    CASE.ref = r.id; CASE.note = r.msg;
+  } catch (e) { CASE.note = e.message; }
+  drawCase();
+}
+async function openCase(i) {
+  let d;
+  try { d = await api("/api/case_item?" + caseQuery({i})); }
+  catch (e) { CASE.note = e.message; await goCase(); return; }
+  S.sheet = null; S.data = d; S.i = d.i; S.meas = null;
+  S.form = {ev:[], gIdeas:[]};
+  location.hash = `case|${d.i}`;
+  showPage("item", "case");
+  const f = d.info, rs = f.ref_source;
+  setMsg("");
+  document.getElementById("where").textContent = sessName(f.session);
+  document.getElementById("count").textContent = "";
+  document.getElementById("hbar").style.visibility = "hidden";
+  document.getElementById("title").innerHTML = `${esc(f.corner)}: your ${CASE.mode === "lap" ? "fastest lap" : "fastest run"} (lap ${f.lap_no}) <span class="mute">${f.you_s.toFixed(3)} s</span> · ${signed(f.corner_delta_s, 3)}${ci(rs.time_ci, 2)} s vs ${esc(refLabel(f))}`;
+  document.getElementById("refname").textContent = refLabel(f);
+  document.getElementById("chips").innerHTML = (rs.source === "video" ? videoChips(rs) : [`<span class="chip">Recorded telemetry</span>`]).join("");
+  for (const id of ["reveal", "note"]) document.getElementById(id).classList.add("hidden");
+  document.getElementById("caseNav").innerHTML = `<button onclick="goCase()">← All corners</button>` +
+    d.names.map((n, j) => `<button class="${j === d.i ? "on" : ""}" onclick="openCase(${j})">${esc(n)}</button>`).join("");
+  drawFeatures(); drawPlots();
+}
+
 async function goHome() {
-  S.sheet = null; location.hash = "";
-  document.getElementById("item").classList.add("hidden");
-  const home = document.getElementById("home"); home.classList.remove("hidden");
+  S.sheet = null; S.data = null; location.hash = "";
+  showPage("home", "home");
+  const home = document.getElementById("home");
   document.getElementById("where").textContent = ""; document.getElementById("count").textContent = "";
   document.getElementById("hbar").style.visibility = "hidden";
   const h = await api("/api/home");
@@ -469,8 +616,7 @@ const third = (s, b) => homeAction("/api/third", s, b);
 // ------------------------------------------------------------ item
 async function openSheet(sheet, i) {
   S.sheet = sheet;
-  document.getElementById("home").classList.add("hidden");
-  document.getElementById("item").classList.remove("hidden");
+  showPage("item", "home");
   document.getElementById("hbar").style.visibility = "visible";
   await load(i ?? null);
 }
@@ -504,11 +650,7 @@ function render() {
   if (f.offtrack_here) chips.push(`<span class="chip warn">Off track: ${f.offtrack_here}</span>`);
   chips.push(`<span class="chip">Section ${sign(f.complex_delta_s)} s</span>`);
   const rs = f.ref_source || {};
-  if (rs.source === "video") {
-    chips.push(`<span class="chip" title="Read from a video, not recorded telemetry. Differences within its measured error are marked too close.">Pro lap from video${rs.line_error != null ? ` · ± is a rough 95% range · line ±${(2 * rs.line_error).toFixed(1)} m typical` : " · line unknown"}</span>`);
-    if (rs.line_error != null && rs.line_rough) chips.push(`<span class="chip warn" title="Too little matching scenery in the video here to place the pro's car well">Pro's line is a rough guess here: don't judge the line</span>`);
-    if (rs.too_close) chips.push(`<span class="chip warn">Too close to call: the gap is within the video's error</span>`);
-  }
+  if (rs.source === "video") chips.push(...videoChips(rs));
   document.getElementById("chips").innerHTML = chips.join("");
   // form state from saved labels
   const L = d.labels;
@@ -536,6 +678,13 @@ function render() {
   nt.classList.toggle("hidden", !d.note);
   nt.innerHTML = d.note ? `Your note on this section: “${esc(d.note)}”` : "";
   drawForm(); drawFeatures(); drawStrip(); drawPlots();
+}
+function videoChips(rs) {              // how far to trust a pro lap read from video, in this corner
+  const chips = [];
+  chips.push(`<span class="chip" title="Read from a video, not recorded telemetry. Differences within its measured error are marked too close.">Pro lap from video${rs.line_error != null ? ` · ± is a rough 95% range · line ±${(2 * rs.line_error).toFixed(1)} m typical` : " · line unknown"}</span>`);
+  if (rs.line_error != null && rs.line_rough) chips.push(`<span class="chip warn" title="Too little matching scenery in the video here to place the pro's car well">Pro's line is a rough guess here: don't judge the line</span>`);
+  if (rs.too_close) chips.push(`<span class="chip warn">Too close to call: the gap is within the video's error</span>`);
+  return chips;
 }
 function refLabel(f) {
   const r = (f.reference || "").split(":")[0];
@@ -694,6 +843,7 @@ function fmt(v, unit, key) {          // values as a driver reads them: pedals i
 // LLM's own evidence can be compared with yours later.
 function evOf(key) { return S.form.ev.find(e => e.key === key); }
 function toggleEvidence(item) {
+  if (S.data.case) return;                              // case study: nothing to mark
   if (evOf(item.key)) S.form.ev = S.form.ev.filter(e => e.key !== item.key); else S.form.ev.push(item);
   drawFeatures();
 }
@@ -1220,6 +1370,17 @@ function mapDot(j) {
 
 // ------------------------------------------------------------ keys
 document.addEventListener("keydown", e => {
+  if (S.data && S.data.case) {                         // case study: move between corners, same chart keys
+    if (document.activeElement.tagName === "SELECT" || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (e.key === "Escape") { if (S.meas) { S.meas = null; drawMeasure(); } else goCase(); return; }
+    if (k === "s") return togglePanel("steer");
+    if (k === "g") return togglePanel("gear");
+    if (k === "l") return toggleExaggerate();
+    if (e.key === "ArrowRight" && S.i + 1 < S.data.n) return openCase(S.i + 1);
+    if (e.key === "ArrowLeft" && S.i > 0) return openCase(S.i - 1);
+    return;
+  }
   if (!S.sheet || !S.data) return;
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
   if (e.key === "Escape") { document.activeElement.blur(); if (S.meas) { S.meas = null; drawMeasure(); } return; }
@@ -1252,7 +1413,10 @@ document.getElementById("cause2").innerHTML = `<option value="">(none)</option>`
 
 // start: reopen where you were
 const h = decodeURIComponent(location.hash.slice(1));
-if (h.includes("|")) { const [s, i] = h.split("|"); openSheet(s, +i).catch(goHome); } else goHome();
+try { const c = JSON.parse(localStorage.getItem("case") || "{}"); ["group", "session", "mode", "ref"].forEach(k => { if (c[k]) CASE[k] = c[k]; }); } catch (e) {}
+if (h.startsWith("case|") && CASE.ref) openCase(+h.split("|")[1]);
+else if (h.startsWith("case")) goCase();
+else if (h.includes("|")) { const [s, i] = h.split("|"); openSheet(s, +i).catch(goHome); } else goHome();
 </script>
 </body>
 </html>
