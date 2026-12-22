@@ -37,8 +37,9 @@ def load_coach_scores() -> dict:
     f = Path(__file__).resolve().parent / "coach_scores.json"
     return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"versions": []}
 from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
+import case_study as cs  # noqa: E402
 from make_third_review import disagreements, make as make_third, third_of  # noqa: E402
-from lap_tools import LINE_ROUGH_M, TOO_CLOSE_X, lap_source, line_error, line_feature_errors, video_score, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment  # noqa: E402
+from lap_tools import LINE_ROUGH_M, TOO_CLOSE_X, lap_source, line_error, line_feature_errors, video_score, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment, segment_time  # noqa: E402
 
 PORT = 8765
 MARGIN_M = 60          # traces show a little before and after the complex
@@ -363,6 +364,14 @@ class Session:
             cache[key] = out
         return cache[key]
 
+    def length(self) -> float:
+        """The lap length in meters, from this session's own fastest runs."""
+        return max(float(self.lap(c["ref_lap"])["dist"].max()) for _, c in cs.corner_list(self.corners))
+
+    def usual(self, c: dict) -> dict:
+        """Your normal spread in one corner when the other lap isn't from this session (case study)."""
+        return {**self.spread(c["name"]), **self.input_spread(c, c["ref_lap"])}
+
     def _notes(self) -> dict:
         """Your 'felt / tried' notes from the finish panel, by section."""
         p = self.folder / "session_notes.json"
@@ -377,6 +386,10 @@ class Session:
             except Exception:
                 pass
         return out
+
+
+def lap_number(lap_id: str) -> str:
+    return str(lap_id).rsplit("_lap", 1)[-1].lstrip("0") or "0"
 
 
 def _clean(x):
@@ -602,6 +615,19 @@ def video_ranges(source: dict, a: float, b: float) -> dict:
             "line_ci": [[d, round(TOO_CLOSE_X * e, 2)] for d, e in source.get("line_error") or [] if a - 25 <= d <= b + 25]}
 
 
+def too_close(source: dict, delta_s: float) -> bool:
+    """A time gap a video lap can't tell from its own reading error."""
+    return source.get("source") == "video" and abs(delta_s) <= TOO_CLOSE_X * float(source.get("time_error_s") or 0)
+
+
+def ref_info(source: dict, c: dict, delta_s: float, a: float, b: float) -> dict:
+    """What the page needs to know about the reference in one corner: who, and how far to trust it."""
+    line_err = line_error(source, c["start_m"], c["end_m"])
+    return {"source": source["source"], "name": source.get("name", ""), "line_error": line_err,
+            "line_rough": line_err is None or line_err > LINE_ROUGH_M,
+            "too_close": too_close(source, delta_s), **video_ranges(source, a, b)}
+
+
 def feature_table(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, row: pd.Series, spread: dict,
                   grip: dict | None = None, source: dict | None = None, span: tuple[float, float] | None = None) -> list[dict]:
     """Every input: your run, the reference, the difference. Against a lap read from video, inputs it
@@ -715,6 +741,7 @@ class State:
             entry = {"sheet": rel, "session": p.parent.name, "name": p.stem, "blind": blind, "round": round_of(p),
                      "n": n, "done": done, "invalid": invalid, "ready": not missing, "missing": missing, "pending": sh.pending,
                      "mixed": len(sessions) > 1, "n_sessions": len(sessions), "ref_kind": ref_kind,
+                     "driven": max((cs.driven_at(x) for x in sessions), default="") or cs.driven_at(p.parent.name),
                      "mtime": p.stat().st_mtime, "pro": is_pro_sheet(p),
                      "old": ref_kind != CURRENT_REFERENCE and not is_pro_sheet(p)}
             if entry["pro"]:
@@ -834,7 +861,9 @@ class State:
                 if e["blind"]:
                     e["old"] = next((f["old"] for f in firsts if f["sheet"] == parent), False)
                 out.append(e)
-        out.sort(key=lambda e: (e["old"], not e["mixed"], e["session"], bool(e.get("pro")), e.get("round", 1)))   # current first, the mixed set on top
+        # most recently driven session first (Albert, Dec 22); inside a session, the current sheet on top
+        out.sort(key=lambda e: (e["old"], bool(e.get("pro")), e.get("round", 1), e["sheet"]))
+        out.sort(key=lambda e: (e.get("driven", ""), e["session"]), reverse=True)
         return out
 
     # ---- one item
@@ -852,16 +881,11 @@ class State:
                 ["item_id", "lap", "complex", "corner", "reference", "corner_delta_s", "complex_delta_s",
                  "corner_vs_median_s", "gate_s", "over_gate", "size", "obvious_mistake", "gap_grows_at_m",
                  "offtrack_here", "replay"]}
-        info["lap_no"] = str(row["lap"]).rsplit("_lap", 1)[-1].lstrip("0") or "0"
+        info["lap_no"] = lap_number(row["lap"])
         info["ref_lap_no"] = ref_id.rsplit("_lap", 1)[-1].lstrip("0") if "_lap" in ref_id else ref_id
         info["session"] = se.folder.name
         source = se.ref_source() if ref_id == "external" else {"source": "telemetry"}
-        line_err = line_error(source, c["start_m"], c["end_m"])
-        info["ref_source"] = {"source": source["source"], "name": source.get("name", ""), "line_error": line_err,
-                              "line_rough": line_err is None or line_err > LINE_ROUGH_M,
-                              "too_close": source["source"] == "video" and
-                              abs(float(row["corner_delta_s"])) <= TOO_CLOSE_X * float(source.get("time_error_s") or 0),
-                              **video_ranges(source, a, b)}
+        info["ref_source"] = ref_info(source, c, float(row["corner_delta_s"]), a, b)
         info["pro"] = is_pro_sheet(sh.path)
         info["replay_file"] = se.replay_file
         staged = row.get("experiment_cause")
@@ -911,6 +935,116 @@ class State:
         lab = {**sh.labels_of(row.iloc[0]), **sh.saved.get(item_id, {})}
         lab.update({"golden": "", "golden_ideas": "", "golden_why": ""})
         return sh.save(item_id, lab)
+
+    # ---- case study: your fastest laps and corners vs an outside lap (read-only, nothing is saved)
+    def case_groups(self) -> list[dict]:
+        """Every track and car you have sheets for, most recently driven first."""
+        groups: dict[str, list[str]] = {}
+        for p in sorted((self.root / "laps").glob("*/")):
+            if corners_for(self.root, p.name, CURRENT_REFERENCE):
+                groups.setdefault(cs.group_of(p.name), []).append(p.name)
+        out = [{"group": g, "sessions": sorted(ss, key=cs.driven_at, reverse=True), "refs": cs.reference_laps(self.root, g)}
+               for g, ss in groups.items()]
+        return sorted(out, key=lambda e: cs.driven_at(e["sessions"][0]), reverse=True)
+
+    def own_session(self, name: str) -> Session:
+        with self.lock:
+            key = (name, CURRENT_REFERENCE)
+            if key not in self.sessions:
+                self.sessions[key] = Session(self.root, self.root / "laps" / name, CURRENT_REFERENCE)
+            return self.sessions[key]
+
+    def fastest_lap(self, sessions: list[Session]) -> tuple[Session, str]:
+        best = []
+        for se in sessions:
+            if getattr(se, "_normal", None) is None:
+                se._normal = cs.normal_laps(se.folder)
+            best += [(t, i, k) for i, k, t in ((sessions.index(se), k, t) for k, t in se._normal.items())]
+        if not best:
+            raise ValueError("No clean lap in this session yet.")
+        _, i, k = min(best)
+        return sessions[i], k
+
+    def case_setup(self, q: dict) -> dict:
+        """The chosen comparison: corners from the newest chosen session, your run in each, and the outside lap."""
+        g = next((e for e in self.case_groups() if e["group"] == q.get("group")), None)
+        if g is None:
+            raise ValueError("Pick a track first.")
+        names = [n for n in g["sessions"] if q.get("session", "all") in ("all", n)]
+        if not names:
+            raise ValueError("That session isn't there anymore.")
+        if q.get("ref") not in [r["id"] for r in g["refs"]]:
+            raise ValueError("Pick a lap to compare with.")
+        sessions = [self.own_session(n) for n in names]
+        base = sessions[0]
+        ref, source, ref_time = cs.load_reference(self.root, q["ref"], base.length())
+        corners = cs.corner_list(base.corners)
+        runs = []                                   # per corner: (session, lap id)
+        if q.get("mode") == "lap":
+            runs = [self.fastest_lap(sessions)] * len(corners)
+        else:
+            for _, c in corners:                    # each session's own fastest run here, then the fastest of those
+                mid, cand = (c["start_m"] + c["end_m"]) / 2, []
+                for se in sessions:
+                    hit = next((x for _, x in cs.corner_list(se.corners) if x["name"] == c["name"]), None) or \
+                        next((x for _, x in cs.corner_list(se.corners) if x["start_m"] <= mid < x["end_m"]), None)
+                    if hit:
+                        cand.append((cs.corner_time(se.lap(hit["ref_lap"]), c), se, hit["ref_lap"]))
+                _, se, lap = min(cand, key=lambda x: x[0])
+                runs.append((se, lap))
+        return {"base": base, "corners": corners, "runs": runs, "ref": ref, "source": source, "ref_time": ref_time, "n_laps": sum(len(list(se.folder.glob("*_lap*.csv"))) for se in sessions)}
+
+    def case(self, q: dict) -> dict:
+        """One row per corner: your time, theirs, and what you did differently."""
+        k = self.case_setup(q)
+        rows = []
+        for (cx, c), (se, lap_id) in zip(k["corners"], k["runs"]):
+            run = se.lap(lap_id)
+            mine, theirs = cs.corner_time(run, c), cs.corner_time(k["ref"], c)
+            run_c, ref_c = segment(run, c["start_m"], c["end_m"]), segment(k["ref"], c["start_m"], c["end_m"])
+            feats = {f["key"]: f for f in feature_table(run_c, ref_c, cs.line_row(run_c, ref_c), k["base"].usual(c),
+                                                        None, k["source"], (c["start_m"], c["end_m"]))}
+            say = [feats[x]["says"] for x in cs.SAY if x in feats and feats[x]["clear"]]
+            rows.append({"corner": c["name"], "session": se.folder.name, "lap_no": lap_number(lap_id), "you_s": mine, "ref_s": theirs,
+                         "gap_s": mine - theirs, "too_close": too_close(k["source"], mine - theirs), "says": say[:3]})
+        out = {"rows": rows, "n_laps": k["n_laps"], "source": {x: k["source"].get(x, "") for x in ("source", "name", "car", "every_m")},
+               "you_s": sum(r["you_s"] for r in rows), "ref_s": sum(r["ref_s"] for r in rows)}
+        first = k["corners"][0][1]["start_m"]
+        if q.get("mode") == "lap":                  # the stretch before the first corner, so the gaps add up to the lap
+            run = k["runs"][0][0].lap(k["runs"][0][1])
+            out["start"] = {"you_s": segment_time(run, 0, first), "ref_s": segment_time(k["ref"], 0, first)}
+            se, lap_id = k["runs"][0]
+            out["you_s"], out["ref_s"] = se._normal[lap_id], k["ref_time"]      # the real lap times, as iRacing shows them
+        if k["source"]["source"] == "video":
+            out["score"] = video_score(k["source"], [c for _, c in k["corners"]])
+        return out
+
+    def case_item(self, q: dict) -> dict:
+        """One corner of the comparison, in the shape the label screen draws."""
+        k = self.case_setup(q)
+        i = max(0, min(int(q.get("i", 0)), len(k["corners"]) - 1))
+        (cx, c), (se, lap_id) = k["corners"][i], k["runs"][i]
+        base, ref, source, run = k["base"], k["ref"], k["source"], se.lap(lap_id)
+        a, b = cx["start_m"] - MARGIN_M, cx["end_m"] + MARGIN_M
+        run_c, ref_c = segment(run, c["start_m"], c["end_m"]), segment(ref, c["start_m"], c["end_m"])
+        delta = cs.corner_time(run, c) - cs.corner_time(ref, c)
+        return {"case": True, "i": i, "n": len(k["corners"]), "names": [x["name"] for _, x in k["corners"]],
+                "info": {"corner": c["name"], "complex": cx["name"], "lap_no": lap_number(lap_id), "session": se.folder.name,
+                         "corner_delta_s": round(delta, 3), "reference": "external:external", "ref_source": ref_info(source, c, delta, a, b),
+                         "you_s": cs.corner_time(run, c), "ref_s": cs.corner_time(ref, c)},
+                "corner": {"start_m": c["start_m"], "end_m": c["end_m"]},
+                "complex_span": {"start_m": cx["start_m"], "end_m": cx["end_m"]},
+                "traces": traces(run, ref, a, b), "track": base.outline(run),
+                "features": feature_table(run_c, ref_c, cs.line_row(run_c, ref_c), base.usual(c), base.grip(c["name"]), source,
+                                          (c["start_m"], c["end_m"])),
+                "phases": time_phases(run_c, ref_c, corner_features(ref_c))}
+
+    def add_reference(self, group: str, filename: str, text: str) -> dict:
+        g = next((e for e in self.case_groups() if e["group"] == group), None)
+        if g is None:
+            raise ValueError("Pick a track first.")
+        se = self.own_session(g["sessions"][0])
+        return cs.add_garage61(self.root, group, filename, text, se.lap(cs.corner_list(se.corners)[0][1]["ref_lap"]))
 
     # ---- after labeling
     def make_relabel(self, rel: str) -> dict:
@@ -1004,6 +1138,12 @@ def make_handler(state: State):
                     self._send(200, page.replace("/*CONFIG*/{}", json.dumps(cfg)).encode(), "text/html; charset=utf-8")
                 elif u.path == "/api/home":
                     self._json(state.home())
+                elif u.path == "/api/cases":
+                    self._json({"groups": state.case_groups()})
+                elif u.path == "/api/case":
+                    self._json(state.case(q))
+                elif u.path == "/api/case_item":
+                    self._json(state.case_item(q))
                 elif u.path == "/api/item":
                     self._json(state.item(q["sheet"], int(q.get("i", 0))))
                 else:
@@ -1017,6 +1157,8 @@ def make_handler(state: State):
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 if u.path == "/api/save":
                     self._json(state.save(body["sheet"], body["item_id"], body["labels"]))
+                elif u.path == "/api/add_ref":
+                    self._json(state.add_reference(body["group"], body["name"], body["text"]))
                 elif u.path == "/api/ungold":
                     self._json(state.ungold(body["sheet"], body["item_id"]))
                 elif u.path == "/api/replay":
