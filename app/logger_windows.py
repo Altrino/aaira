@@ -359,11 +359,11 @@ class FinishPanel:
         if not ibt:
             self.ibt_lbl.config(text="○ No new .ibt in Documents\\iRacing\\telemetry. Laps are saved; only GPS (line) is missing.", fg=TODO)
             return
-        self.files["ibt"] = ibt[-1].name
-        self.ibt_lbl.config(text="✓ Telemetry file: " + ibt[-1].name, fg=OK)
+        self.files["ibt"] = ", ".join(p.name for p in ibt)      # a new file each time you re-enter the car
+        self.ibt_lbl.config(text="✓ Telemetry file: " + ibt[-1].name + (f" and {len(ibt) - 1} more" if len(ibt) > 1 else ""), fg=OK)
         try:
             from add_gps_from_ibt import merge
-            msg = merge(self.session.out, ibt[-1])
+            msg = merge(self.session.out, ibt)
         except PermissionError as e:       # iRacing still has the file open
             if tries < 24:                 # retry every 5 s for about 2 minutes
                 self.gps_lbl.config(text="   Waiting for iRacing to release the .ibt (exit the car to the menu)...")
