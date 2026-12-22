@@ -30,10 +30,17 @@ def load_targets() -> dict:
     return json.loads(TARGETS.read_text(encoding="utf-8"))
 
 
+def is_pro_sheet(p: Path) -> bool:
+    """A sheet (any round) whose reference is another driver's lap: <session>_label_<n>_external..."""
+    return "_external" in p.stem.rsplit("_label_", 1)[-1]
+
+
 def first_pass_sheets(root: Path) -> list[Path]:
     out = []
     for p in sorted([*(root / "pilot").glob("*/*_label_*.csv"), *(root / "pilot").glob("*/*_label_*.xlsx")]):
         if p.name.startswith("~$") or p.stem.endswith(("_blind_relabel", "_third_review")):
+            continue
+        if is_pro_sheet(p):      # labels against another driver stay apart from the ones vs his own best
             continue
         out.append(p)
     return out

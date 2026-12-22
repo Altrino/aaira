@@ -70,6 +70,26 @@ def load_lap(path: Path) -> pd.DataFrame:
     return df[ALL_COLS]
 
 
+TOO_CLOSE_X = 2.0      # a difference from a video lap counts only beyond this many times its typical error
+
+
+def lap_source(path: Path | None) -> dict:
+    """Where a lap's numbers come from. Laps read from a video carry <lap>.source.json next to
+    the csv: {"source": "video", "name", "error": {input: typical error}, "time_error_s",
+    "line_error": [[dist_m, error_m], ...], "not_measured": [inputs the video can't show]}.
+    No such file = recorded telemetry."""
+    p = Path(path).with_suffix(".source.json") if path else None
+    if p is None or not p.exists():
+        return {"source": "telemetry"}
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def line_error(source: dict, start_m: float, end_m: float) -> float | None:
+    """Typical sideways error (m) of a video lap's line in one corner; None = the line isn't known."""
+    e = [x[1] for x in source.get("line_error") or [] if start_m <= x[0] <= end_m]
+    return float(np.sqrt(np.mean(np.square(e)))) if e else None
+
+
 def load_laps(folder: Path) -> dict[str, pd.DataFrame]:
     """All lap CSVs in a folder, keyed by file name without .csv."""
     laps = {p.stem: load_lap(p) for p in sorted(folder.glob("*.csv"))}

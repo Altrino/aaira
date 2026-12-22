@@ -14,7 +14,8 @@ What it does, in order:
       corner_best  each corner's fastest clean run (default; a loss is never negative)
       best_lap  the fastest whole lap (what you need to do it every lap)
       stitched  the fastest run of each complex from any lap (your optimal lap)
-      external  one lap you supply, e.g. a fast Garage 61 or pro lap
+      external  one lap you supply, e.g. a fast Garage 61 or pro lap. A lap read from video
+                carries <lap>.source.json with its measured error (lap_tools.lap_source)
  3. Measures noise per corner: how much its time varies across your clean laps.
     The gate is 2x that spread, at least 0.02 s. Losses under the gate are noise.
     Obvious mistakes (incident laps, or runs slower than typical by more than
@@ -47,7 +48,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from lap_tools import (normal_spread, grip_limit, grip_limits_by_corner, staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_policy, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
+from lap_tools import (TOO_CLOSE_X, lap_source, normal_spread, grip_limit, grip_limits_by_corner, staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_policy, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
                     load_laps, load_track, resample_by_distance, segment, segment_time)
 from plot_run_vs_reference import plot_item
 from excel_sheet import write_sheet
@@ -207,6 +208,17 @@ def staged_items(items: pd.DataFrame) -> pd.DataFrame:
     if "experiment_corner" not in items:
         return items.iloc[0:0]
     return items[items["experiment_cause"].fillna("").astype(str) != ""]   # filled only where it applied
+
+
+def clear_of_video_error(items: pd.DataFrame, source: dict) -> pd.DataFrame:
+    """Runs worth labeling against a lap read from video: the time gap must beat the video's own
+    error (TOO_CLOSE_X times it), or the label would explain noise. Telemetry references: all runs."""
+    if source.get("source") != "video":
+        return items
+    keep = items["corner_delta_s"].abs() > TOO_CLOSE_X * float(source.get("time_error_s") or 0)
+    if (~keep).any():
+        print(f"{int((~keep).sum())} runs are too close to the video lap to tell apart: left out of the label sheet.")
+    return items[keep]
 
 
 def pick_pilot(items: pd.DataFrame, n: int = 30, seed: int = 7) -> pd.DataFrame:
@@ -496,6 +508,7 @@ def save_corners(track: dict, refs: dict, spread: pd.DataFrame, args, path: Path
           for r in spread.to_dict("records")}
     out = {"reference": args.reference, "laps_folder": str(args.laps.resolve()),
            "ref_lap_file": str(args.ref_lap.resolve()) if args.ref_lap else None,
+           "ref_source": lap_source(args.ref_lap),     # telemetry, or video with its measured error
            "complexes": [{**cx, "ref_lap": refs[cx["name"]][0],
                           "corners": [{**c, "ref_lap": ref_for(refs, cx, c)[0]} for c in cx["corners"]]}
                          for cx in track["complexes"]],
@@ -590,7 +603,9 @@ def main() -> None:
 
     args.out.mkdir(parents=True, exist_ok=True)
     add_replay_times(items, laps, track, args.laps)
-    pilot = pick_pilot(items, n=args.n)
+    source = lap_source(args.ref_lap)
+    items["ref_source"] = source["source"]
+    pilot = pick_pilot(clear_of_video_error(items, source), n=args.n)
     add_plots(pilot, laps, track, refs, args.out)
     noise.to_csv(args.out / f"{session}_noise_report.csv", index=False)
     write_sheet(items, args.out / f"{session}_all_runs_{args.reference}.csv", spread)

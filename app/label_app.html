@@ -427,7 +427,9 @@ async function goHome() {
                 <span class="mute" style="font-size:12px">${s.relabel_from ? "best from " + s.relabel_from : ""}</span>`;
       if (!s.blind && s.has_blind) act += ` <button onclick="check('${s.sheet}', this)">Check agreement</button>`;
       if (!s.blind && s.third_ready) act += ` <button onclick="third('${s.sheet}', this)" title="A blind third look at the items you disagreed on. Your agreement score stays round 1 vs 2.">Third review (${s.third_ready})</button>`;
-      row.innerHTML = `${kind}<span style="flex:1">${refName(s.ref_kind)}${s.mixed ? ` <span class="mute">· ${s.n_sessions} sessions</span>` : ""}</span>
+      const from = s.pro ? `<span class="chip" title="Labels here stay apart: they never count toward the AI Coach test set, goldens or label totals">Pro reference</span>`
+        + ((s.source || {}).source === "video" ? `<span class="chip" title="The pro's lap was read from a video, so differences within its measured error are marked too close to call">From video</span>` : "") : "";
+      row.innerHTML = `${kind}${from}<span style="flex:1">${s.pro && (s.source || {}).name ? "vs " + esc(s.source.name) : refName(s.ref_kind)}${s.mixed ? ` <span class="mute">· ${s.n_sessions} sessions</span>` : ""}</span>
         <div class="bar"><i style="width:${pct}%"></i></div><span class="mute" style="width:56px">${s.done}/${s.n}</span>
         ${s.pending ? '<span class="chip warn" title="The sheet is open in another program; labels are kept in the backup file meanwhile">Sheet locked</span>' : ""}${act}`;
       card.append(row);
@@ -443,7 +445,7 @@ function sessName(s) {
   return `${pretty(m[1].replace(/-/g, " "))} · ${m[2].replace(/-/g, " ")} · ${m[3]} ${m[4]}:${m[5]}`;
 }
 function refName(k) { return {corner_best:"vs your fastest run per corner", stitched:"vs your best run of each section",
-  external:"vs another driver's lap", best_lap:"vs your best lap"}[k] || "vs " + k; }
+  external:"vs a pro's lap", best_lap:"vs your best lap"}[k] || "vs " + k; }
 async function homeAction(path, sheet, btn) {
   btn.disabled = true; const out = btn.closest(".card").querySelector("pre");
   out.classList.remove("hidden"); out.textContent = "Working...";
@@ -492,6 +494,12 @@ function render() {
   if (f.obvious_mistake === "yes") chips.push(`<span class="chip warn">Obvious mistake</span>`);
   if (f.offtrack_here) chips.push(`<span class="chip warn">Off track: ${f.offtrack_here}</span>`);
   chips.push(`<span class="chip">Section ${sign(f.complex_delta_s)} s</span>`);
+  const rs = f.ref_source || {};
+  if (rs.source === "video") {
+    chips.push(`<span class="chip" title="Read from a video, not recorded telemetry. Differences within its measured error are marked too close.">Pro lap from video${rs.line_error != null ? ` · line ±${rs.line_error.toFixed(1)} m here` : " · line unknown"}</span>`);
+    if (rs.line_error > 1) chips.push(`<span class="chip warn" title="Too little matching scenery in the video here to place the pro's car well">Pro's line is a rough guess here: don't judge the line</span>`);
+    if (rs.too_close) chips.push(`<span class="chip warn">Too close to call: the gap is within the video's error</span>`);
+  }
   document.getElementById("chips").innerHTML = chips.join("");
   // form state from saved labels
   const L = d.labels;
@@ -522,7 +530,7 @@ function render() {
 }
 function refLabel(f) {
   const r = (f.reference || "").split(":")[0];
-  return r === "external" ? "the external lap" : r === "stitched" ? `your best run here (lap ${f.ref_lap_no})`
+  return r === "external" ? ((f.ref_source || {}).name || "the pro's lap") : r === "stitched" ? `your best run here (lap ${f.ref_lap_no})`
        : r === "corner_best" ? `your fastest run here (lap ${f.ref_lap_no})` : `your best lap (lap ${f.ref_lap_no})`;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -561,7 +569,7 @@ function drawForm() {
   document.getElementById("causes").style.opacity = S.form.invalid ? .35 : 1;
   document.getElementById("dirs").style.opacity = S.form.invalid ? .35 : 1;
   document.getElementById("video").className = S.form.video ? "on" : "";
-  const firstPass = !(S.data.blind || S.data.round === 3);      // golden is marked on the first pass only
+  const firstPass = !(S.data.blind || S.data.round === 3) && !S.data.info.pro;      // golden: first pass only, own sheets only
   document.getElementById("goldenBtn").classList.toggle("hidden", !firstPass);
   document.getElementById("goldenBtn").className = (S.form.golden ? "on" : "") + (firstPass ? "" : " hidden");
   document.getElementById("goldenBox").classList.toggle("hidden", !(firstPass && S.form.golden && !S.form.invalid));
@@ -719,7 +727,7 @@ function drawFeatures() {
   t.innerHTML = `<tr><th></th><th title="Inputs in rubric check order, top to bottom; speeds and grip (results) last">What differs, in check order</th><th class="n">You</th><th class="n">Ref</th><th class="n" title="This difference compared with how much it normally changes lap to lap here">vs your usual</th></tr>` +
     rows.map(r => `<tr class="f ${r.clear ? "clear" : "dim"} ${evOf(r.key) ? "picked" : ""}" data-k="${r.key}" title="${esc(r.label)}">
       <td class="ck"></td><td>${esc(r.says)}</td><td class="n">${fmt(r.run, r.unit, r.key)}</td><td class="n">${fmt(r.ref, r.unit, r.key)}</td>
-      <td class="n">${usual(r)}</td></tr>`).join("");
+      <td class="n">${r.too_close ? `<span class="mute" title="The video's typical error here is ${r.video_error.toFixed(2)} ${esc(r.unit)}">too close</span>` : usual(r)}</td></tr>`).join("");
   if (!nClear && !S.showAll) t.insertAdjacentHTML("afterbegin", `<caption class="mute" style="text-align:left;font-size:12px;padding:2px 0 4px">Nothing beyond your normal spread here; these are the biggest differences.</caption>`);
   const item = r => ({key:r.key, says:r.says, diff:r.diff, run:r.run, ref:r.ref, normal:r.normal, beyond_normal:r.clear});
   t.querySelectorAll("tr.f").forEach(tr => tr.onclick = () => toggleEvidence(item(S.data.features.find(f => f.key === tr.dataset.k))));
@@ -1206,7 +1214,7 @@ document.addEventListener("keydown", e => {
   if (di >= 0 && di < opts.length && (k === "n" || opts[di] !== "n/a")) { S.form.direction = opts[di]; return drawForm(); }
   if (k === "v") return toggle("video");
   if (k === "i") return toggleInvalid();
-  if (k === "o" && !(S.data.blind || S.data.round === 3)) return toggle("golden");
+  if (k === "o" && !(S.data.blind || S.data.round === 3 || S.data.info.pro)) return toggle("golden");
   if (k === "p") return replay();
   if (k === "s") return togglePanel("steer");
   if (k === "g") return togglePanel("gear");
