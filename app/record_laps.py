@@ -779,8 +779,7 @@ def _lap_worker(jobs: "queue.Queue", session: Session, experiments: bool) -> Non
                 session.drop_try(rows)
                 name = session.save_lap(rows, ctx_start, ctx_end, session_num, after_reset)
                 print("\n" + "\n".join(session.report(name, experiments)))
-                session.focus_mode.lap_done(name)
-            elif kind == "try":            # a drill try just crossed its finish
+            elif kind == "try":            # a drill try or prove-it lap just crossed the corner's finish
                 result = session.focus_mode.try_done(rows)
                 if result:
                     session.save_try(rows, rest[0], result)

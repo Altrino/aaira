@@ -4,7 +4,9 @@ You pick the corner (choices() gives the small stats beside each one), then:
   save    drive to the reset point the window counts down to, and save it there
   drill   reset, drive the corner, reset again. Each try gets its time against the target
           and, on a miss, the first input that differed. 4 hits in the last 5 clears it
-  prove   3 full laps; the corner must hold in 2 of them
+  prove   3 full laps, from the same reset point or a new one (e.g. the start of the lap);
+          the corner must hold in 2 of them. A pass straight after a reset only counts if the
+          full lap is then driven, so going back over the corner alone never adds up
 
 Target = the average of your best 3 runs of this corner in this session, not one lucky run.
 Time decides a hit; inputs only explain a miss. iRacing doesn't share its own custom-sector
@@ -146,6 +148,19 @@ class FocusMode:
             self.view: dict = {}
             self.from_reset = self.armed = False
             self.prev_dist = None
+            self.driven = 0.0                         # meters since the last reset
+            self.runup = False                        # out-lap: the next pass doesn't count (prove)
+            self.passes: list[dict] = []              # prove: {"ok": None until judged, "earned": full lap driven}
+
+    def reset_tally(self) -> None:
+        """Start the count again for this step; after 'proved', drill it again."""
+        with self.lock:
+            if not self.on or self.step == "save":
+                return
+            if self.step == "done":
+                self.step = "drill"
+            self.recent, self.passes, self.last = [], [], {}
+            self._draw()
 
     def start(self, corner: str) -> bool:
         with self.lock:
@@ -169,7 +184,6 @@ class FocusMode:
             self._set_target()
             self.save_m, self.save_before_m = self._save_point(self.fast_laps[0])
             self.recent: list[bool] = []              # the last tries, True = hit
-            self.proofs: list[bool] = []
             self.last: dict = {}
             self.warn = ""
             self.step, self.corner = "save", corner
@@ -208,7 +222,11 @@ class FocusMode:
         with self.lock:
             if not self.on:
                 return
-            self.from_reset, self.armed, self.prev_dist = True, False, None
+            self.from_reset, self.armed, self.prev_dist, self.driven = True, False, None, 0.0
+            if self.step == "prove":
+                self._drop_unearned()
+                self.runup = False
+                self._draw()
             if self.step not in ("save", "drill"):
                 return
             self.step = "drill"
@@ -226,10 +244,18 @@ class FocusMode:
         """Pits, tow, left the car: whatever was being driven doesn't count."""
         with self.lock:
             self.from_reset = self.armed = False
-            self.prev_dist = None
+            self.prev_dist, self.driven = None, 0.0
+            if self.on and self.step == "prove":
+                self._drop_unearned()
+                self.runup = True                     # out-lap
+                self._draw()
+
+    def _drop_unearned(self) -> None:
+        """A pass only counts as part of a full lap: reset before that and it's dropped."""
+        self.passes = [p for p in self.passes if p["earned"]]
 
     def live(self, dist: float, speed_kmh: float) -> bool:
-        """Call for every sample. True once, when a drill try has just crossed its finish."""
+        """Call for every sample. True once, when a drill try or a prove-it lap has just crossed the corner's finish."""
         with self.lock:
             if not self.on:
                 return False
@@ -241,23 +267,42 @@ class FocusMode:
                 if left != self.view.get("left"):
                     self.view = {**self.view, "left": left, "window": int(window)}
                 return False
-            if not self.from_reset or prev is None:
+            if prev is None:
                 return False
             moved = (dist - prev) % self.length
             if moved > self.length / 2:               # standing still or rolling back
                 return False
+            self.driven += moved
+            full_lap = self.driven >= 0.95 * self.length
+            if self.step == "prove" and full_lap and any(not p["earned"] for p in self.passes):
+                for p in self.passes:
+                    p["earned"] = True
+                self._settle()
             if (self.a - prev) % self.length <= moved:
                 self.armed = True
-            if self.armed and dist >= self.fin:
-                self.armed = self.from_reset = False  # only the first pass after a reset is a try
-                return self.step == "drill"
-            return False
+            if not (self.armed and dist >= self.fin):
+                return False
+            self.armed = False
+            first, self.from_reset = self.from_reset, False
+            if self.step == "drill":
+                return first                          # only the first pass after a reset is a try
+            if self.step != "prove":
+                return False
+            if self.runup:
+                self.runup = False
+                self._draw()
+                return False
+            self.passes.append({"ok": None, "earned": full_lap})
+            return True
 
     # ------------------------------------------------------------ results, off the sampling loop
 
     def try_done(self, rows: list[dict]) -> dict:
         """Time one try against the target. Returns what goes in tries.json."""
         with self.lock:
+            if self.on and self.step == "prove":
+                self._judge_pass(rows)
+                return {}
             if not self.on or self.step != "drill":
                 return {}
             raw = as_lap(after_line(rows))
@@ -289,7 +334,7 @@ class FocusMode:
                 res["new_target"] = before - self.target >= 0.005
             self.last = res
             if sum(self.recent) >= int(self.S["need_hits"]):
-                self.step, self.proofs, self.last, self.warn = "prove", [], {}, ""
+                self.step, self.passes, self.last, self.warn, self.runup = "prove", [], {}, "", False
             self._draw()
             return res
 
@@ -315,26 +360,35 @@ class FocusMode:
             best = max(best, (x, words), key=lambda b: b[0])
         return best[1]
 
-    def lap_done(self, name: str) -> None:
-        """A full lap was saved: in the prove step, did the corner hold?"""
-        with self.lock:
-            if not self.on or self.step != "prove" or name not in self.s.laps or self.s.ctx.get(name, {}).get("reset"):
-                return
-            lap = self.s.laps[name]
-            if any(g0 <= self.fin and g1 >= self.a for g0, g1 in self.s.gaps.get(name, [])):
-                return
-            t = segment_time(lap, self.a, self.fin)
-            ok = t <= self.target + self.S["tolerance_s"] and not had_incident(lap, self.a, self.fin)
-            self.last = {"diff_s": round(t - self.target, 3), "hit": ok,
-                         "why": "" if ok else self._why(features(segment(lap, self.a, self.fin)))}
-            self.proofs.append(ok)
-            if len(self.proofs) >= int(self.S["prove_laps"]):
-                if sum(self.proofs) >= int(self.S["prove_hits"]):
-                    self.step = "done"
-                else:
-                    self.step, self.recent, self.last = "drill", [], {}
-                    self.warn = f"Held in {sum(self.proofs)} of {len(self.proofs)} laps. Drill it again."
+    def _judge_pass(self, rows: list[dict]) -> None:
+        """Prove step: did the corner hold on this lap?"""
+        p = next((p for p in self.passes if p["ok"] is None), None)
+        if p is None:                                 # dropped or tally reset meanwhile
+            return
+        raw = as_lap(after_line(rows))
+        if raw["dist"].iloc[0] > self.a + 5 or has_gap(raw, self.a, self.fin):
+            self.passes.remove(p)
+            self.last = {"why": "Data gap. Not counted."}
             self._draw()
+            return
+        lap = resample_by_distance(raw)
+        t = segment_time(lap, self.a, self.fin)
+        bad = had_incident(lap, self.a, self.fin)
+        p["ok"] = bool(t <= self.target + self.S["tolerance_s"] and not bad)
+        self.last = {"diff_s": round(t - self.target, 3), "hit": p["ok"],
+                     "why": "" if p["ok"] else "incident points" if bad else self._why(features(segment(lap, self.a, self.fin)))}
+        self._settle()
+
+    def _settle(self) -> None:
+        """Verdict once enough full laps are judged."""
+        done = [p["ok"] for p in self.passes if p["earned"] and p["ok"] is not None]
+        if len(done) >= int(self.S["prove_laps"]):
+            if sum(done) >= int(self.S["prove_hits"]):
+                self.step = "done"
+            else:
+                self.step, self.recent, self.passes, self.last = "drill", [], [], {}
+                self.warn = f"Held in {sum(done)} of {len(done)} laps. Drill it again."
+        self._draw()
 
     # ------------------------------------------------------------ what the window shows
 
@@ -345,5 +399,6 @@ class FocusMode:
         elif self.step == "drill":
             v["pills"], v["of"], v["need"] = list(self.recent), int(self.S["last_tries"]), int(self.S["need_hits"])
         else:
-            v["pills"], v["of"], v["need"] = list(self.proofs), int(self.S["prove_laps"]), int(self.S["prove_hits"])
+            v["runup"] = self.runup
+            v["pills"], v["of"], v["need"] = [p["ok"] for p in self.passes if p["ok"] is not None], int(self.S["prove_laps"]), int(self.S["prove_hits"])
         self.view = v

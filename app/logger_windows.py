@@ -162,7 +162,8 @@ class Overlay:
         self.picking = False               # the Focus Mode corner list is open
         self.focus_btn = tk.Button(buttons, text="Focus Mode", command=self.focus_clicked)
         self.focus_btn.pack(side="left", padx=4)
-        tk.Button(buttons, text="Reset usual", command=self.reset_usual).pack(side="left", padx=4)
+        self.reset_btn = tk.Button(buttons, text="Reset usual", command=self.reset_clicked)
+        self.reset_btn.pack(side="left", padx=4)
         tk.Button(buttons, text="Finish session", command=self.finish).pack(side="left", padx=4)
         self.frame = tk.Frame(self.root, bg=BG, padx=10, pady=8)
         self.frame.pack(fill="both", expand=True)
@@ -181,6 +182,9 @@ class Overlay:
             for w in self.frame.winfo_children():
                 w.destroy()
             self.focus_btn.config(text="Stop focus" if fm.on else "Back" if self.picking else "Focus Mode")
+            # in Focus Mode the same button starts the hit count again (nothing to reset before the first try)
+            self.reset_btn.config(text="Reset tally" if fm.on else "Reset usual",
+                                  state="disabled" if fm.on and view.get("step") == "save" else "normal")
             _label(self.frame, "\u25cf LOGGING" if logging else "\u25cb Waiting for iRacing", FG if logging else DIM,
                    bold=True, font=SMALL)
             if self.picking or fm.on:      # one job at a time: nothing else in the window
@@ -335,6 +339,8 @@ class Overlay:
         self._marks(row, v["pills"], v["of"]).pack(side="left")
         if step == "drill":
             tk.Label(row, text=f"{v['need']} of {v['of']} clears it", fg=DIM, bg=BG, font=SMALL).pack(side="left", padx=(10, 0))
+        if step == "prove" and v.get("runup"):
+            _label(self.frame, "Out-lap. Counts from the next lap.", FG)
         if v["warn"]:
             _label(self.frame, v["warn"], FG, bold=True)
         key = json.dumps([step, last, v["pills"]], default=str)
@@ -373,6 +379,10 @@ class Overlay:
 
     def reset_usual(self):
         self.session.reset_norm()
+
+    def reset_clicked(self):
+        fm = self.session.focus_mode
+        fm.reset_tally() if fm.on else self.reset_usual()
 
     def finish(self):
         self.root.withdraw()
