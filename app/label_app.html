@@ -58,10 +58,11 @@
   body.lines #caseNav { margin-top:6px; } #caseNav small { color:var(--mute); font-size:11.5px; } #caseNav button.on small { color:#cfd5e1; }
   #study { flex-direction:column; min-height:0; overflow:hidden; } #studyBody { flex:1; min-height:0; overflow:auto; }
   #studyBody h4 { margin:10px 0 5px; font-size:13px; } #studyBody svg { display:block; overflow:visible; }
-  .ltop { display:flex; align-items:center; gap:14px; font-size:12px; margin-bottom:6px; white-space:nowrap; } .ltop button { padding:3px 8px; }
+  .ltop { display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; font-size:12px; margin-bottom:6px; white-space:nowrap; } .ltop button { padding:3px 8px; }
   body.lines { --ref:#14185c; } body.lines:not(.pick) #runkey, body:not(.pick) .pickOnly { display:none !important; }
   .shades { display:inline-block; width:90px; height:9px; border-radius:3px; margin-right:6px; vertical-align:middle; background:linear-gradient(90deg,#14185c,#2563c8,#198296,#469650,#aa9114); }
   .sline { display:inline-block; width:20px; height:4px; border-radius:2px; margin-right:7px; vertical-align:middle; } #legend .linesOnly button + button { margin-left:4px; } .ltop .seg, #legend .seg { align-items:center; flex-wrap:nowrap; gap:4px; }
+  body.lines.byWay .shadeKey, .wayKey:empty { display:none; } .wayKey span + span { margin-left:12px; }
   .wtag { display:inline-block; min-width:20px; text-align:center; border:1.5px solid #1d2330; border-radius:4px; margin-right:7px; font-size:12px; }
   table.rec tr.go { cursor:pointer; } table.rec tr.go:hover td { background:#eef3ff; } table.rec tr.on td { background:#e6ecfb; } table.rec tr.on .wtag { background:#1d2330; color:#fff; }
   table.ways td:last-child, table.tops td:last-child { text-align:right; } table.tops td:first-child { font-weight:400; } #studyBody p { margin:4px 0; }
@@ -265,8 +266,8 @@
   <div class="card" id="charts">
     <div id="legend">
       <span id="runkey"><span class="sw" style="background:var(--run)"></span><span id="runname">This run</span></span>
-      <span><span class="sw" style="background:var(--ref)"></span><span id="refname">Reference</span></span>
-      <span class="linesOnly"><i class="shades"></i>to slowest shown</span>
+      <span class="shadeKey"><span class="sw" style="background:var(--ref)"></span><span id="refname">Reference</span></span>
+      <span class="linesOnly"><span class="shadeKey"><i class="shades"></i>to slowest shown</span><span class="wayKey"></span></span>
       <span class="notLines"><span class="sw" style="background:#e9ecf2;height:10px"></span>Corner</span>
       <span class="loss"><span class="sw" style="border-top:2px dashed #e08a00;height:0"></span>Loss starts</span>
       <span class="grow" style="flex:1"></span>
@@ -278,7 +279,7 @@
   </div>
 
   <div class="card linesOnly" id="study">
-    <div class="ltop"><span><i class="shades"></i>fastest to slowest shown</span><span class="pickOnly"><i class="ld" style="background:var(--run)"></i>Picked</span><span class="lossKey">Time lost: 0<i></i>0.3 s+</span>
+    <div class="ltop"><span class="wayKey"></span><span class="shadeKey"><i class="shades"></i>fastest to slowest shown</span><span class="pickOnly"><i class="ld" style="background:var(--run)"></i>Picked</span><span class="lossKey">Time lost: 0<i></i>0.3 s+</span>
       <span style="flex:1"></span><span class="seg"><button data-p="overview" onclick="setPanel('overview')">Overview</button><button data-p="traces" onclick="setPanel('traces')" title="Speed, pedals and time gap of the runs shown, against your fastest">Traces</button><kbd title="T switches between these">T</kbd></span></div>
     <div id="studyBody"></div>
   </div>
@@ -630,7 +631,14 @@ const lineRuns = () => S.data.study.runs;
 const isPicked = () => !!(S.data && S.data.lines && !S.data.study.typical);       // you chose a run to compare, drawn in red
 const inWay = () => lineRuns().filter(r => !r.kind && !r.best && (!LINES.way || r.way === LINES.way));
 // The runs drawn on the map and the traces: your fastest one, then the next fastest up to the limit
-const shownRuns = () => [lineRuns().find(r => r.best), ...inWay().slice(0, LINES.top ? LINES.top - 1 : undefined)];
+const hasWays = () => !!(S.data.study.split && S.data.study.split.ways.length);
+const byWay = () => LINES.top === "ways" && hasWays();                            // only the fastest run of each way
+const topN = () => LINES.top === "ways" ? 5 : LINES.top;                          // a corner with one way falls back to your 5 fastest
+const shownRuns = () => {
+  const rs = lineRuns(), best = rs.find(r => r.best);
+  if (byWay()) return rs.filter(r => r === best || !r.kind && r.way && r.way !== best.way && r === rs.find(x => !x.kind && x.way === r.way));     // runs are sorted by time
+  return [best, ...inWay().slice(0, topN() ? topN() - 1 : undefined)];
+};
 const runName = r => `${r.name}${S.data.study.n_sessions > 1 ? `, ${sessWhen(r.session)}` : ""}`;
 function keepLines() {
   try { localStorage.setItem("lines", JSON.stringify({...LINES, groups:null, way:""})); } catch (e) {}
@@ -681,7 +689,7 @@ function stepRun(k) {                     // left / right: the next faster or sl
   const rs = lineRuns().filter(r => !r.best && !r.kind), i = isPicked() ? rs.findIndex(r => r.picked) : -1;
   pickRun(rs[i + k]);
 }
-function setTop(n) { LINES.top = n; keepLines(); drawPlots(); }
+function setTop(n) { LINES.top = n; if (n === "ways") LINES.way = ""; keepLines(); drawPlots(); }
 function showPanel() {
   const traces = LINES.panel === "traces", n = inWay().length + 1;
   document.getElementById("study").classList.toggle("hidden", traces);
@@ -689,7 +697,11 @@ function showPanel() {
   document.body.classList.toggle("pick", isPicked());
   document.querySelectorAll("button[data-p]").forEach(b => b.classList.toggle("on", (b.dataset.p === "traces") === traces));
   document.getElementById("topN").innerHTML = "Show fastest " + [3, 5, 10, 0].map(k =>
-    `<button class="${LINES.top === k ? "on" : ""}" ${k && k >= n && LINES.top !== k ? "disabled" : ""} onclick="setTop(${k})">${k || `All ${n}`}</button>`).join("");
+    `<button class="${!byWay() && topN() === k ? "on" : ""}" ${k && k >= n && topN() !== k ? "disabled" : ""} onclick="setTop(${k})">${k || `All ${n}`}</button>`).join("") +
+    `<button class="${byWay() ? "on" : ""}" ${hasWays() ? "" : "disabled"} onclick="setTop('ways')" title="${hasWays() ? "Only the fastest run of each way through the corner" : "Your runs here all follow one way so far"}">1 per way</button>`;
+  document.body.classList.toggle("byWay", byWay());
+  document.querySelectorAll(".wayKey").forEach(el => el.innerHTML = !byWay() ? "" : shownRuns().map(r =>
+    `<span><i class="sline" style="background:${r.picked && isPicked() ? "var(--run)" : shade(r)}"></i>${r.way ? `<b>Way ${r.way}</b>` : "Fastest"}${el.closest(".ltop") ? "" : ", " + esc(r.name)}</span>`).join(""));
 }
 // ---- the runs shown, shaded fastest to slowest, and the different ways through the corner
 const SHADES = [[20, 24, 92], [37, 99, 200], [25, 130, 150], [70, 150, 80], [170, 145, 20]];      // fastest to slowest
@@ -704,7 +716,7 @@ function shade(r) {                       // by rank among the runs drawn, so a 
 // Time lost, the darker the worse. The same scale everywhere: 0.1 and 0.3 s are the sheets' size steps
 const LOSS = [[241, 243, 247], [253, 233, 176], [249, 189, 138], [240, 140, 124]], LOSS_FULL_S = 0.3;
 const lossTag = (v, text) => `<span class="loss-s" style="background:${ramp(LOSS, v / LOSS_FULL_S)}">${text}</span>`;
-function setWay(w) { LINES.way = LINES.way === w ? "" : w; drawPlots(); }
+function setWay(w) { LINES.way = LINES.way === w ? "" : w; if (byWay()) LINES.top = 5; keepLines(); drawPlots(); }
 function summaryHtml(W) {
   const st = S.data.study, runs = st.runs, normal = runs.filter(r => !r.kind), sp = st.split, pick = runs.find(r => r.picked);
   const span = Math.max(0.05, ...normal.map(r => r.time_s - st.best_s)), s2 = v => (v < 0.005 && v > -0.005 ? "0.00" : signed(v, 2));
@@ -727,12 +739,12 @@ function summaryHtml(W) {
   return `<div class="lrow"><h3>Summary</h3><a onclick="document.getElementById('repeat').scrollIntoView({behavior:'smooth'})">Repeat my best ↓</a></div>
     <div class="lrow"><b>Your ${normal.length} run${normal.length === 1 ? "" : "s"}</b><span class="mute">fastest on the left · hollow = not drawn</span></div>
     <svg id="timeStrip" width="${W}" height="46" viewBox="0 0 ${W} 46">${dotStrip(normal.map(r => ({run:r, v:r.time_s})), W, 46, 4.5, st.best_s, st.best_s + span)}</svg>${red}
-    <h4>Your fastest lines${LINES.way ? `, way ${LINES.way}` : ""}</h4>
+    <h4>${byWay() ? "The fastest of each way" : "Your fastest lines"}${LINES.way ? `, way ${LINES.way}` : ""}</h4>
     <table class="rec tops"><tr><th>Run</th><th class="n">Time</th><th class="n">Gap</th>${parts}${sp && sp.ways.length ? `<th class="n">Way</th>` : ""}</tr>
     ${shown.map(r => `<tr class="go ${r.picked && isPicked() ? "on" : ""}" tabindex="0" data-r="${runs.indexOf(r)}"><td><i class="sline" style="background:${shade(r)}"></i>${esc(runName(r))}${r.reset ? ` <span class="mute">reset practice</span>` : ""}</td><td class="n">${r.time_s.toFixed(3)}</td><td class="n">${r.best ? "" : lossTag(r.time_s - st.best_s, signed(r.time_s - st.best_s, 2))}</td>
       ${r.parts_s.map(v => `<td class="n">${r.best ? "" : lossTag(v, s2(v))}</td>`).join("")}${sp && sp.ways.length ? `<td class="n">${r.way || "–"}</td>` : ""}</tr>`).join("")}</table>
     <div class="mute" style="font-size:12px;margin-top:5px">${normal.length > 1 ? "Click a run, a dot or a line to compare it with your fastest, in red." : "Only one run here so far."}${left ? ` ${left} not counted (${out.join(", ")}).` : ""}</div>
-    <h4 style="margin-top:14px">Ways through the corner</h4>${ways}`;
+    <div class="lrow" style="margin-top:14px"><h4 style="margin:0">Ways through the corner</h4>${hasWays() ? `<a onclick="setTop(${byWay() ? 5 : "'ways'"})">${byWay() ? "Back to your 5 fastest" : "Compare the fastest of each"}</a>` : ""}</div>${ways}`;
 }
 function setPanel(p) { LINES.panel = p; keepLines(); drawPlots(); }
 function drawLines() {
