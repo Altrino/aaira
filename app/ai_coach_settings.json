@@ -1,6 +1,6 @@
 {
   "_about": "Settings for ai_coach.py. skip_examples: golden items kept out of the prompt because they teach something the rubric or a later label contradicts (item id: why). They stay golden in the labeling app; delete a line here to put one back.",
-  "version": "v0.1",
+  "version": "v0.2",
   "skip_examples": {
     "fuji-gp_corvette-gt3-r_2026-12-14_1703_lap08|T4|corner_best": "Labeled car control here, but line (wider) both times in the mixed 30.",
     "fuji-gp_corvette-gt3-r_2026-12-14_1742_lap07|T1|corner_best": "Relabeled with the sudden brake release as the trigger, so rubric v1.4 says brake release, not car control.",

@@ -7,8 +7,9 @@
 Output goes to pilot\\ai_coach\\ (your data, never in the repo). No AI is called here: paste or send the
 prompt and the inputs to the model, and save one JSON answer per line, each with its item_id.
 
-Facts come from the same code as the labeling screen (label_app.State.item), plus two things the screen
-does not measure: the release read at 60/40/20% brake, and the line gap at each stage of the corner.
+Facts come from the same code as the labeling screen (label_app.State.item), plus what the screen shows only
+as a picture: the release read at 60/40/20% brake, where either pedal was pressed harder and by how much,
+every lift, and the line's shape bend by bend (radius, where it is tightest, where it sits on the road).
 Release: "brake fully off" often says the opposite of your label, because a light last touch hides that you
 held real pressure for longer (Dec 23 label review).
 """
@@ -32,7 +33,18 @@ PROMPT = APP / "ai_coach_prompt.md"
 SETTINGS = APP / "ai_coach_settings.json"
 RELEASE_LEVELS = (0.6, 0.4, 0.2)
 MIN_ZONE_M = 6              # a brake touch shorter than this is not a braking zone
-TRACE_STEP_M = 20
+TRACE_STEP_M = 20           # trace rows where both pedals are steady
+TRACE_FINE_M = 6            # and where either lap is braking or on part throttle
+BRAKE_DIFF = 0.05           # a stretch with this much more or less brake is named (his notes name 5% differences)
+THROTTLE_DIFF = 0.15
+STRETCH_MIN_M = 6           # a shorter stretch is a blip
+LIFT_DEPTH = 0.10           # throttle eased this much after full throttle = a lift
+YAW_SMOOTH = 9              # points (2 m each) averaged before reading a radius
+BEND_YAW = 5                # deg/s: turning one way faster than this is a bend...
+BEND_PEAK = 8               # ...if it gets at least this fast...
+BEND_SHARE = 0.3            # ...and it starts and ends at this share of its own hardest turning
+BEND_MIN_M = 20
+STRAIGHT_RADIUS_M = 500     # above this the trace calls it straight
 TRACE_NEAR_M = 60           # trace rows shown only this close to where either lap was off full throttle
 GROW_M = 100                # the stretch where the gap grew most is this long
 
@@ -90,6 +102,91 @@ def brake_lines(run: list[dict], ref: list[dict]) -> list[str]:
     return out or ["- Brakes: neither run braked."]
 
 
+def _runs(mask: np.ndarray) -> list[np.ndarray]:
+    """Index groups where mask is true without a break."""
+    on = np.flatnonzero(mask)
+    return np.split(on, np.flatnonzero(np.diff(on) > 1) + 1) if on.size else []
+
+
+def stretches(d: np.ndarray, run: np.ndarray, ref: np.ndarray, least: float) -> list[tuple[float, float, float]]:
+    """(from, to, biggest difference) for every stretch where one lap pressed the pedal clearly harder."""
+    out, diff = [], run - ref
+    for sign in (1, -1):
+        for z in _runs(sign * diff >= least):
+            if d[z[-1]] - d[z[0]] >= STRETCH_MIN_M:
+                out.append((float(d[z[0]]), float(d[z[-1]]), float(diff[z[np.argmax(np.abs(diff[z]))]])))
+    return sorted(out)
+
+
+def _stretch_words(found: list[tuple[float, float, float]], pedal: str) -> str:
+    return "; ".join(f"{a:.0f}-{b:.0f} m {'more' if x > 0 else 'less'} {pedal} (up to {x * 100:+.0f}%)" for a, b, x in found)
+
+
+def pedal_shape(d: np.ndarray, run: dict, ref: dict) -> list[str]:
+    """Where the two brake traces and the two throttle traces part, how fast the brake built, and every lift."""
+    out = []
+    if max(run["brake"].max(), ref["brake"].max()) > PEDAL_ON:
+        found = _stretch_words(stretches(d, run["brake"], ref["brake"], BRAKE_DIFF), "brake")
+        out.append(f"- Brake trace: {found or f'within {BRAKE_DIFF:.0%} all the way'}.")
+    # throttle during braking is only a downshift blip
+    off_brake = (run["brake"] <= PEDAL_ON) & (ref["brake"] <= PEDAL_ON)
+    found = _stretch_words(stretches(d, np.where(off_brake, run["throttle"], 0), np.where(off_brake, ref["throttle"], 0), THROTTLE_DIFF), "throttle")
+    out.append(f"- Throttle trace (outside braking): {found or f'within {THROTTLE_DIFF:.0%} all the way'}.")
+    lifts = {}
+    for who, t in (("you", run), ("reference", ref)):
+        lifts[who] = [f"{d[z[0]]:.0f}-{d[z[-1]]:.0f} m down to {t['throttle'][z].min() * 100:.0f}%"
+                      for z in _runs(t["throttle"] < 1 - LIFT_DEPTH)
+                      if z[0] > 0 and d[z[-1]] - d[z[0]] >= STRETCH_MIN_M and t["brake"][z].max() <= PEDAL_ON]
+    if any(lifts.values()):
+        out.append("- Lifts without braking: " + "; ".join(f"{w} {', '.join(x) or 'none'}" for w, x in lifts.items()) + ".")
+    return out
+
+
+def smooth(x: np.ndarray, n: int = YAW_SMOOTH) -> np.ndarray:
+    pad = np.pad(np.nan_to_num(x), n // 2, mode="edge")
+    return np.convolve(pad, np.ones(n) / n, "valid")
+
+
+def radius(speed_kmh: np.ndarray, yaw_dps: np.ndarray) -> np.ndarray:
+    """The radius the car is driving, in meters, from speed and turning rate."""
+    return (speed_kmh / 3.6) / np.maximum(np.radians(np.abs(yaw_dps)), 1e-3)
+
+
+def bends(d: np.ndarray, yaw: np.ndarray) -> list[tuple[int, np.ndarray]]:
+    """Each bend as (turn direction, its points), split where the car changes direction."""
+    found = []
+    for s in (1, -1):
+        for z in _runs(s * yaw >= BEND_YAW):
+            peak = np.abs(yaw[z]).max()
+            hard = z[np.abs(yaw[z]) >= BEND_SHARE * peak]
+            z = np.arange(hard[0], hard[-1] + 1)
+            if peak >= BEND_PEAK and d[z[-1]] - d[z[0]] >= BEND_MIN_M:
+                found.append((s, z))
+    return sorted(found, key=lambda x: x[1][0])
+
+
+def line_shape(d: np.ndarray, run: dict, ref: dict, line: np.ndarray) -> list[str]:
+    """Each bend of the reference against yours: when you turned, how sharp, and where you were on the road."""
+    yr, yf = smooth(run["yaw_rate"]), smooth(ref["yaw_rate"])
+    rr, rf = radius(run["speed"], yr), radius(ref["speed"], yf)
+    mine, out = bends(d, yr), []
+    theirs = bends(d, yf)
+    for n, (s, f) in enumerate(theirs, 1):
+        name = f"Line shape, bend {n}" if len(theirs) > 1 else "Line shape"
+        hit = max((z for t, z in mine if t == s), key=lambda z: np.intersect1d(z, f).size, default=None)
+        if hit is None or not np.intersect1d(hit, f).size:
+            out.append(f"- {name} ({d[f[0]]:.0f}-{d[f[-1]]:.0f} m): your car did not turn here the way the reference did.")
+            continue
+        kr, kf = hit[np.argmin(rr[hit])], f[np.argmin(rf[f])]
+        a, b = rr[kr], rf[kf]
+        sharp = "same radius" if abs(a / b - 1) < 0.05 else "sharper" if a < b else "rounder"
+        where = [f"{w} {line_words(None if np.isnan(line[k]) else float(line[k]))}" for w, k in (("start", f[0]), ("tightest point", kf), ("end", f[-1]))]
+        out.append(f"- {name} ({d[f[0]]:.0f}-{d[f[-1]]:.0f} m): tightest radius {a:.0f} m vs {b:.0f} m ({sharp}), "
+                   f"{_m(d[kr] - d[kf], 'later', 'earlier')}; started turning {_m(d[hit[0]] - d[f[0]], 'later', 'earlier')}, "
+                   f"straight again {_m(d[hit[-1]] - d[f[-1]], 'later', 'earlier')}; on the road: {', '.join(where)}.")
+    return out
+
+
 def line_words(x: float | None) -> str:
     return "n/a" if x is None else "same" if abs(x) < 0.3 else f"{abs(x):.1f} m {'tighter' if x > 0 else 'wider'}"
 
@@ -136,30 +233,40 @@ def facts(item: dict) -> str:
             line_facts(t, a, b, [("at the brakes", zones["ref"][0]["on"] if zones["ref"] else None), ("turn-in", ref_at("turn_in_m")),
                                  ("slowest point", ref_at("apex_m")), ("full throttle", ref_at("full_throttle_m"))]),
             f"- Turning: {said('turn_in_m', 'steer_peak_deg', 'yaw_peak_dps', 'steer_corrections')}."]
+    seg = {w: {k: np.nan_to_num(col(w, k)[inside]) for k in ("brake", "throttle", "speed", "yaw_rate")} for w in ("run", "ref")}
+    out += pedal_shape(d[inside], seg["run"], seg["ref"])
+    if t.get("line"):
+        gap_m = np.array([np.nan if x is None else x for x in t["line"]], dtype=float)
+        out += line_shape(d[inside], seg["run"], seg["ref"], gap_m[inside])
     for flag, name in (("abs", "ABS on"), ("grip", "wheelspin or slide on throttle (estimated)")):
         if t["run"].get(flag) and t["ref"].get(flag):
             n = [int(2 * np.nansum(col(w, flag)[inside])) for w in ("run", "ref")]
             if max(n) >= 6:
                 out.append(f"- {name}: {n[0]} m vs {n[1]} m.")
 
-    partial = d[inside & ((col("run", "throttle") < FULL_THROTTLE) | (col("ref", "throttle") < FULL_THROTTLE))]
     grid = np.arange(a, b + 1, 10)
     gap = np.interp(grid, d, t["gap"])
     grew = [(np.interp(min(m + GROW_M, b), grid, gap) - g, int(m)) for m, g in zip(grid, gap) if m + GROW_M <= b]
     if grew:
         g, m = max(grew)
         out.insert(3, f"Gap grew most at {m}-{m + GROW_M} m ({g:+.3f} s).")
-    out.append("m | km/h you/ref | brake % | throttle % | steer deg | yaw deg/s | line m (+ = tighter) | time behind s")
+    out.append("m | km/h you/ref | brake % | throttle % (while braking: only downshift blips) | steer deg | yaw deg/s | radius m | line m (+ = closer to the inside) | time behind s")
     cols = {k: (col("run", k), col("ref", k)) for k in ("speed", "brake", "throttle", "steer", "yaw_rate")}
+    arc = [radius(cols["speed"][i], smooth(cols["yaw_rate"][i])) for i in (0, 1)]
+    busy = d[inside & np.any([(col(w, "brake") > PEDAL_ON) | (col(w, "throttle") < FULL_THROTTLE) for w in ("run", "ref")], axis=0)]
     start = max(a - TRACE_STEP_M, d[0])
     base = float(np.interp(a, d, t["gap"]))
-    for m in np.arange(start, b + 1, TRACE_STEP_M):
-        if m > a and not (partial.size and np.abs(partial - m).min() <= TRACE_NEAR_M):
+    last = -np.inf
+    for m in np.arange(start, b + 1, 2):
+        near = float(np.abs(busy - m).min()) if busy.size else np.inf
+        if m - last < (TRACE_FINE_M if near <= 2 else TRACE_STEP_M) or (m > a and near > TRACE_NEAR_M):
             continue
+        last = m
         k = int(np.argmin(np.abs(d - m)))
         pair = lambda name, scale=1: "/".join(f"{x[k] * scale:.0f}" for x in cols[name])
+        arcs = "/".join("-" if x[k] > STRAIGHT_RADIUS_M else f"{x[k]:.0f}" for x in arc)
         ln = t["line"][k] if t.get("line") else None
-        out.append(f"{d[k]:.0f} | {pair('speed')} | {pair('brake', 100)} | {pair('throttle', 100)} | {pair('steer')} | {pair('yaw_rate')} | "
+        out.append(f"{d[k]:.0f} | {pair('speed')} | {pair('brake', 100)} | {pair('throttle', 100)} | {pair('steer')} | {pair('yaw_rate')} | {arcs} | "
                    f"{'' if ln is None else f'{ln:+.1f}'} | {t['gap'][k] - base:+.3f}")
     return "\n".join(out)
 
