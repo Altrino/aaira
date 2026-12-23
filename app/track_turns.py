@@ -3,7 +3,9 @@
 Source: Lovely Track Data (https://github.com/Lovely-Sim-Racing/lovely-track-data),
 CC BY-NC-SA 4.0 by Lovely Sim Racing. Fetched once per track and cached in
 app/tracks/cache. Your own file in app/tracks/turns/<track-id>.json (same format)
-wins over the download, e.g. for a track the source doesn't cover yet.
+wins over the download, e.g. for a track the source doesn't cover yet. If it corrects
+numbers already used in sheets, "was" maps each old number to the right one: files made
+before the correction are then read with the right numbers and never rewritten for it.
 
 Each turn comes back as {"name", "start_pct", "end_pct"} (a range) or
 {"name", "pct"} (one point), as fractions of the lap from the start line.
@@ -88,3 +90,51 @@ def _parse(data: dict) -> list[dict]:
         elif "marker" in t:
             out.append({"name": name, "pct": float(t["marker"])})
     return out
+
+
+# ---------------------------------------------------------------- files made before a number was corrected
+
+def _was(track_id: str) -> dict:
+    p = HERE / "turns" / f"{track_file_id(track_id)}.json"
+    return json.loads(p.read_text(encoding="utf-8")).get("was", {}) if p.exists() else {}
+
+
+def renumber(name: str, was: dict) -> str:
+    """'T8-T10' as counted before the correction -> 'T9-T11'."""
+    ends = [x for t in str(name).split("-") for x in was.get(t, t).split("-")]
+    return ends[0] if ends[0] == ends[-1] else f"{ends[0]}-{ends[-1]}"
+
+
+def read_corners(path: Path) -> dict:
+    """A <session>_corners_<reference>.json, with the track's right turn numbers."""
+    out = json.loads(Path(path).read_text(encoding="utf-8"))
+    was = {} if out.get("turns_corrected") else _was(Path(path).parent.name.split("_")[0])
+    if was:
+        for cx in out["complexes"]:
+            for c in cx["corners"]:
+                c["name"] = renumber(c["name"], was)
+        for k in ("spread", "grip_limit_by_corner"):
+            out[k] = {renumber(n, was): v for n, v in (out.get(k) or {}).items()}
+    return out
+
+
+def fix_sheet_corners(df, path: Path):
+    """A label sheet's corner column with the right turn numbers. item_id keeps the number it was made with
+    (labels are filed under it), so reading a sheet twice, or one saved since, gives the same answer."""
+    if not {"item_id", "corner"} <= set(df.columns):
+        return df
+    made_before: dict[tuple, dict] = {}
+    for i, item in df["item_id"].items():
+        parts = str(item).split("|")
+        if len(parts) != 3:
+            continue
+        session, ref = re.split(r"_(?:lap|try)", parts[0])[0], parts[2]
+        if (session, ref) not in made_before:
+            was, files = _was(session.split("_")[0]), []
+            if was:
+                files = sorted((Path(path).parent.parent / session).glob(f"*_corners_{ref}.json"))
+            new = files and json.loads(files[0].read_text(encoding="utf-8")).get("turns_corrected")
+            made_before[session, ref] = {} if new else was
+        if made_before[session, ref]:
+            df.at[i, "corner"] = renumber(parts[1], made_before[session, ref])
+    return df

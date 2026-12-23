@@ -10,6 +10,8 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from track_turns import fix_sheet_corners
+
 RUBRIC_VERSION = "v1.4"
 
 # label -> input signature (same wording as the rubric in the project doc)
@@ -149,5 +151,5 @@ def write_sheet(items: pd.DataFrame, path: Path, spread: pd.DataFrame | None = N
 
 def read_sheet(path: Path) -> pd.DataFrame:
     if Path(path).suffix == ".csv":
-        return pd.read_csv(path, keep_default_na=False, na_values=[""])
+        return fix_sheet_corners(pd.read_csv(path, keep_default_na=False, na_values=[""]), Path(path))
     return pd.read_excel(path, sheet_name="label")

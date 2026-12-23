@@ -30,6 +30,7 @@ LINE_FAR_M = 30.0       # a line this far from your fastest one isn't on the sam
 MIN_RUNS = 8            # fewer other runs than this can't show a pattern
 PATTERN_Z = 2.33        # how clear a pattern must be (about a 1 in 100 chance of being luck, per input)
 TRIES = "tries.json"
+SAME_CORNER_M = 40      # a corner's start moves a little between sessions (it follows your braking point)
 SLOW_S = 0.15          # a run this far over your usual, and this many normal spreads, is a bad run: left out
 SLOW_SPREADS = 3       # ... stricter than the label sheets' obvious mistake (0.3 s, 5 spreads), which stay as they are
 TARGET_RUNS = 3         # compare with your best 3 ...
@@ -125,6 +126,19 @@ def load_stretches(folder: Path) -> list[dict]:
                         "parts": len(parts), "holes": holes(part), "grid": resample_by_distance(part)})
     odd = too_fast(whole)                                    # a reset the jump check missed: its times mean nothing
     return [s for s in out if s["lap"] not in odd]
+
+
+def focus_finish(folders: list[Path], c: dict) -> int | None:
+    """Where Focus Mode stopped the clock on tries at this corner, if that is before the corner's end. Those tries
+    were reset soon after, so runs are compared up to there: otherwise none of them would count here."""
+    ends = []
+    for folder in folders:
+        try:
+            tries = json.loads((folder / TRIES).read_text(encoding="utf-8")).values()
+        except (OSError, ValueError):
+            continue
+        ends += [t["finish_m"] for t in tries if t.get("time_s") and t.get("finish_m") and abs(t["start_m"] - c["start_m"]) <= SAME_CORNER_M]
+    return int(min(ends)) if ends and min(ends) < c["end_m"] else None
 
 
 def time_through(lap: pd.DataFrame, start_m: float, end_m: float) -> float:

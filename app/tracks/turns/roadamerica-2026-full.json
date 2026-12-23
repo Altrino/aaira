@@ -1,0 +1,20 @@
+{
+ "name": "Road America 2026 Full Course",
+ "trackId": "roadamerica 2026 full",
+ "note": "The track's own 14 turn numbers (Dec 23). The downloaded list has no T2, so counting its entries put every number after T1 too low. T2 and T4 are bends taken flat; T2 is left out because the source has no position for it. The Carousel is T9-T10 and the Kink T11. Overrides the downloaded turns.",
+ "was": {"T2": "T3", "T3": "T4", "T4": "T5", "T5": "T6", "T6": "T7", "T7": "T8", "T8": "T9-T10", "T9": "T11", "T10": "T11", "T11": "T12", "T12": "T13", "T13": "T14"},
+ "turn": [
+  {"name": "T1", "start": 0.08, "end": 0.118},
+  {"name": "T3", "start": 0.155, "end": 0.19},
+  {"name": "T4", "start": 0.255, "end": 0.3},
+  {"name": "T5", "start": 0.335, "end": 0.37},
+  {"name": "T6", "start": 0.39, "end": 0.415},
+  {"name": "T7", "start": 0.43, "end": 0.45},
+  {"name": "T8", "start": 0.484, "end": 0.515},
+  {"name": "T9-T10", "start": 0.53, "end": 0.615},
+  {"name": "T11", "start": 0.64, "end": 0.68},
+  {"name": "T12", "start": 0.775, "end": 0.806},
+  {"name": "T13", "start": 0.824, "end": 0.855},
+  {"name": "T14", "start": 0.871, "end": 0.91}
+ ]
+}
