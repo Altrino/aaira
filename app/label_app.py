@@ -29,6 +29,7 @@ import pandas as pd
 APP = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP))
 
+import example_review as er  # noqa: E402
 from golden_examples import coverage, golden_items, golden_runs, is_pro_sheet, load_targets, run_of  # noqa: E402
 
 
@@ -936,6 +937,31 @@ class State:
         lab.update({"golden": "", "golden_ideas": "", "golden_why": ""})
         return sh.save(item_id, lab)
 
+    # ---- examples tab: the shortlist for the AI Coach's prompt, to keep or reject
+    def examples(self) -> dict:
+        """Every shortlisted example with where it sits in your sheets, your label and your choice so far."""
+        tiers, picks = er.load_tiers(), er.load_picks(self.root)
+        want = {e["item_id"] for e in tiers["examples"]}
+        found = {}
+        for p in label_sheets(self.root):
+            if is_blind(p) or is_pro_sheet(p):
+                continue
+            rel = p.relative_to(self.root).as_posix()
+            try:
+                df = self.sheet(rel).df
+            except Exception:  # noqa: BLE001
+                continue                                # an unreadable sheet already shows on the home page
+            if not want & set(df["item_id"]) or df["lap"].map(lambda x: str(x).rsplit("_lap", 1)[0]).nunique() > 1:
+                continue                                # mixed sheets are relabeled blind: never show answers from them
+            for i, (_, row) in enumerate(df.iterrows()):
+                if row["item_id"] in want:
+                    lab = self.sheet(rel).labels_of(row)
+                    found[row["item_id"]] = {"sheet": rel, "index": i, "corner_delta_s": _clean(row.get("corner_delta_s")),
+                                             **{k: lab[k] for k in ("cause_1", "direction", "cause_2", "evidence")}}
+        out = [{**e, **found.get(e["item_id"], {}), "pick": picks.get(e["item_id"], {}).get("pick", ""),
+                "reason": picks.get(e["item_id"], {}).get("reason", "")} for e in tiers["examples"]]
+        return {"tiers": tiers["tiers"], "examples": out}
+
     # ---- case study: your fastest laps and corners vs an outside lap (read-only, nothing is saved)
     def case_groups(self) -> list[dict]:
         """Every track and car you have sheets for, most recently driven first."""
@@ -1145,6 +1171,8 @@ def make_handler(state: State):
                     self._send(200, page.replace("/*CONFIG*/{}", json.dumps(cfg)).encode(), "text/html; charset=utf-8")
                 elif u.path == "/api/home":
                     self._json(state.home())
+                elif u.path == "/api/examples":
+                    self._json(state.examples())
                 elif u.path == "/api/cases":
                     self._json({"groups": state.case_groups()})
                 elif u.path == "/api/case":
@@ -1164,6 +1192,8 @@ def make_handler(state: State):
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 if u.path == "/api/save":
                     self._json(state.save(body["sheet"], body["item_id"], body["labels"]))
+                elif u.path == "/api/example_pick":
+                    self._json(er.save_pick(state.root, body["item_id"], body["pick"], body.get("reason", "")))
                 elif u.path == "/api/add_ref":
                     self._json(state.add_reference(body["group"], body["name"], body["text"]))
                 elif u.path == "/api/ungold":

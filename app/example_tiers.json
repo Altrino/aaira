@@ -1,0 +1,177 @@
+{
+  "_about": "Shortlist of AI Coach examples for you to check on the Examples tab. Your Keep / Reject choices go to pilot/example_picks.json. Nothing here is in the coach's prompt yet. Never list an item from a blind relabel set: this tab shows your answers.",
+  "tiers": [
+    {
+      "id": "core",
+      "name": "Core",
+      "about": "Shown to the coach in full."
+    },
+    {
+      "id": "pair",
+      "name": "Look-alike pairs",
+      "about": "Same corner, different answer. Shown to the coach in full."
+    },
+    {
+      "id": "rare",
+      "name": "Rare",
+      "about": "One line each, no traces."
+    }
+  ],
+  "examples": [
+    {
+      "tier": "core",
+      "name": "Spa lap 5 T5",
+      "item_id": "spa-2024-up_corvette-gt3-r_2026-12-16_1401_lap05|T5|corner_best",
+      "teaches": "Slowing too much: braked early",
+      "why": "Braked 6 m early with pressure and release about the same, so nothing else explains the slow entry."
+    },
+    {
+      "tier": "core",
+      "name": "Tsukuba lap 5 T5",
+      "item_id": "tsukuba-2kfull_toyota-gr86_2026-12-16_1325_lap05|T5|corner_best",
+      "teaches": "Slowing too much: braked early, second car",
+      "why": "The same mistake in the GR86, so the coach does not tie it to one car."
+    },
+    {
+      "tier": "core",
+      "name": "Spa lap 4 T15",
+      "item_id": "spa-2024-up_corvette-gt3-r_2026-12-16_1401_lap04|T15|corner_best",
+      "teaches": "Slowing too much: hit the brakes harder",
+      "why": "Same brake point and same peak, but the peak came 10 m sooner. The coach has to read the ramp, not only the peak."
+    },
+    {
+      "tier": "core",
+      "name": "Watkins Glen lap 8 T5",
+      "item_id": "watkinsglen-2021-fullnoloop_corvette-gt3-r_2026-12-17_1736_lap08|T5|corner_best",
+      "teaches": "Slowing too much: released late",
+      "why": "Brake point and peak match. You held up to 23% more brake just before the loss starts."
+    },
+    {
+      "tier": "core",
+      "name": "Tsukuba lap 23 T6",
+      "item_id": "tsukuba-2kfull_toyota-gr86_2026-12-16_1325_lap23|T6|corner_best",
+      "teaches": "Too hot: braked late",
+      "why": "Braked 11 m late, then had to brake much harder. Later and harder is brake point."
+    },
+    {
+      "tier": "core",
+      "name": "Tsukuba lap 19 T2-T3",
+      "item_id": "tsukuba-2kfull_toyota-gr86_2026-12-16_1325_lap19|T2-T3|corner_best",
+      "teaches": "Too hot: too little brake",
+      "why": "Same brake point, less brake through the zone, then 1.8 m wide."
+    },
+    {
+      "tier": "core",
+      "name": "Suzuka lap 25 T5",
+      "item_id": "suzuka-grandprix_corvette-gt3-r_2026-12-17_1641_lap25|T5|corner_best",
+      "teaches": "Too hot: ran wide, then lifted",
+      "why": "The lift is what cost the time, but running 2 m wide came first."
+    },
+    {
+      "tier": "core",
+      "name": "Tsukuba lap 12 T5",
+      "item_id": "tsukuba-2kfull_toyota-gr86_2026-12-16_1325_lap12|T5|corner_best",
+      "teaches": "Line: tighter, with the brakes about the same",
+      "why": "The brakes are close enough to rule out, so the line is the cause."
+    },
+    {
+      "tier": "pair",
+      "pair": "pressure or release",
+      "name": "Sebring lap 16 T3-T5",
+      "item_id": "sebring-international_corvette-gt3-r_2026-12-15_1644_lap16|T3-T5|corner_best",
+      "teaches": "Brake pressure, not release",
+      "why": "Up to 16% more brake early in the first zone, and the release came no later."
+    },
+    {
+      "tier": "pair",
+      "pair": "pressure or release",
+      "name": "Sebring lap 5 T3-T5",
+      "item_id": "sebring-international_corvette-gt3-r_2026-12-15_1644_lap05|T3-T5|corner_best",
+      "teaches": "Brake release, not pressure",
+      "why": "Same brake point and peak, but 40% brake was held 11 m longer."
+    },
+    {
+      "tier": "pair",
+      "pair": "lift or previous corner",
+      "name": "Suzuka lap 10 T2",
+      "item_id": "suzuka-grandprix_corvette-gt3-r_2026-12-17_1641_lap10|T2|corner_best",
+      "teaches": "Lift, not the previous corner",
+      "why": "Arrived 2 km/h faster, then lifted 19 m early."
+    },
+    {
+      "tier": "pair",
+      "pair": "lift or previous corner",
+      "name": "Suzuka lap 7 T2",
+      "item_id": "suzuka-grandprix_corvette-gt3-r_2026-12-17_1641_lap07|T2|corner_best",
+      "teaches": "Previous corner, not the lift",
+      "why": "Already 9 km/h slower at the start, and losing time before the lift."
+    },
+    {
+      "tier": "pair",
+      "pair": "too tight or too hot",
+      "name": "Tsukuba lap 17 T4",
+      "item_id": "tsukuba-2kfull_toyota-gr86_2026-12-16_1325_lap17|T4|corner_best",
+      "teaches": "Line: too tight",
+      "why": "1.9 m tighter on the way in, which forced the earlier lift."
+    },
+    {
+      "tier": "pair",
+      "pair": "too tight or too hot",
+      "name": "Tsukuba lap 23 T4",
+      "item_id": "tsukuba-2kfull_toyota-gr86_2026-12-16_1325_lap23|T4|corner_best",
+      "teaches": "Too hot: early throttle, then wide",
+      "why": "More throttle early, 1.8 m wide, then a second lift."
+    },
+    {
+      "tier": "pair",
+      "pair": "line or release",
+      "name": "Spa lap 13 T7",
+      "item_id": "spa-2024-up_corvette-gt3-r_2026-12-16_1401_lap13|T7|corner_best",
+      "teaches": "Line, not the release",
+      "why": "Brake point matches and the brakes end close. The car ran about 1.3 m wider before the loss starts."
+    },
+    {
+      "tier": "pair",
+      "pair": "line or release",
+      "name": "Spa lap 20 T7",
+      "item_id": "spa-2024-up_corvette-gt3-r_2026-12-16_1401_lap20|T7|corner_best",
+      "teaches": "Release, not the line",
+      "why": "Up to 26% more brake held on the way in. It also ran 0.8 m wide, but the release came first."
+    },
+    {
+      "tier": "rare",
+      "name": "Spa lap 24 T11-T14",
+      "item_id": "spa-2024-up_corvette-gt3-r_2026-12-16_1401_lap24|T11-T14|corner_best",
+      "teaches": "Lost control",
+      "why": "Turned the car too fast and spun, with no earlier input to blame."
+    },
+    {
+      "tier": "rare",
+      "name": "Spa lap 21 T6",
+      "item_id": "spa-2024-up_corvette-gt3-r_2026-12-16_1401_lap21|T6|corner_best",
+      "teaches": "Slow from the previous corner",
+      "why": "Arrived about 10 km/h slower, and the throttle lift matches."
+    },
+    {
+      "tier": "rare",
+      "name": "Spa lap 9 T6",
+      "item_id": "spa-2024-up_corvette-gt3-r_2026-12-16_1401_lap09|T6|corner_best",
+      "teaches": "Complex setup",
+      "why": "Came out of the previous corner on the wrong line for this exit."
+    },
+    {
+      "tier": "rare",
+      "name": "Spa lap 23 T7",
+      "item_id": "spa-2024-up_corvette-gt3-r_2026-12-16_1401_lap23|T7|corner_best",
+      "teaches": "Late throttle",
+      "why": "The corner matches until the slowest point, then the throttle comes about 5 m late."
+    },
+    {
+      "tier": "rare",
+      "name": "Suzuka lap 9 T6-T7",
+      "item_id": "suzuka-grandprix_corvette-gt3-r_2026-12-17_1641_lap09|T6-T7|corner_best",
+      "teaches": "Late apex",
+      "why": "The speed matches until the slowest point. The line crossed over and turned tighter late."
+    }
+  ]
+}
