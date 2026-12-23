@@ -341,7 +341,7 @@ def corner_spans(lap) -> list[tuple[int, int]]:
     return spans
 
 
-def auto_track(laps: dict, folder: Path) -> dict:
+def auto_track(laps: dict, folder: Path, as_before: bool = False) -> dict:
     """No track file: complexes = iRacing's sectors (sectors.json from the logger, else 10 equal),
     corners = braking or lift zones found on the fastest lap."""
     from suggest_corners import slow_zones
@@ -353,8 +353,8 @@ def auto_track(laps: dict, folder: Path) -> dict:
     edges = [pc * length for pc in pcts] + [length]
     complexes = [{"name": f"S{i + 1}", "start_m": int(edges[i]), "end_m": int(edges[i + 1]), "corners": []}
                  for i in range(len(pcts))]
-    from track_turns import official_turns, track_id_of
-    turns = official_turns(track_id_of(folder))
+    from track_turns import iracing_turns, official_turns, track_id_of
+    turns, confirmed = official_turns(track_id_of(folder), iracing_turns(folder), as_before)
     spans = []                            # (start_m, end_m) of each braking or lift zone
     for a, b in corner_spans(best):
         start, end = d[a] - 30, d[b] + 20
@@ -370,8 +370,8 @@ def auto_track(laps: dict, folder: Path) -> dict:
         cx["start_m"], cx["end_m"] = cx["corners"][0]["start_m"], cx["corners"][-1]["end_m"]
     print(f"No track file: using {len(complexes)} sectors with corners "
           f"({'iRacing sectors' if p.exists() else '10 equal sectors'}), "
-          + ("corners named by the track's official turns." if turns else "corners found and numbered automatically (T1, T2... in track order)."))
-    return {"name": "auto", "complexes": complexes}
+          + ("official turn numbers." if confirmed else "turn numbers NOT CONFIRMED: corners are counted in track order (T1, T2...)."))
+    return {"name": "auto", "complexes": complexes, "turns_confirmed": confirmed, "as_before": as_before}
 
 
 LEAD_M = 30          # a corner starts this far before its brake or lift point
@@ -450,7 +450,8 @@ def name_corners(spans: list[tuple[float, float]], turns: list[dict], length: fl
         if not inside:
             continue
         used |= {t["name"] for t in inside}
-        name = inside[0]["name"] if len(inside) == 1 else f"{inside[0]['name']}-{inside[-1]['name']}"
+        ends = [x for t in inside for x in t["name"].split("-")]
+        name = ends[0] if len(ends) == 1 else f"{ends[0]}-{ends[-1]}"
         out.append({"name": name, "start_m": int(a), "end_m": int(b)})
     for t in turns:
         if t["name"] not in used:
@@ -506,7 +507,11 @@ def save_corners(track: dict, refs: dict, spread: pd.DataFrame, args, path: Path
     so the labeling app (label_app.py) shows exactly what the sheet measured."""
     sp = {r["corner"]: {k: v for k, v in r.items() if k in SPREAD_FEATURES and v == v and v is not None}
           for r in spread.to_dict("records")}
-    out = {"reference": args.reference, "turns_corrected": True, "laps_folder": str(args.laps.resolve()),
+    out = {"reference": args.reference, "turns_corrected": True,
+           # as_before: made before the track's numbers were checked, and keeps the ones it has
+           **({"as_before": True} if track.get("as_before") else
+              {"turns_confirmed": track["turns_confirmed"]} if "turns_confirmed" in track else {}),
+           "laps_folder": str(args.laps.resolve()),
            "ref_lap_file": str(args.ref_lap.resolve()) if args.ref_lap else None,
            "ref_source": lap_source(args.ref_lap),     # telemetry, or video with its measured error
            "complexes": [{**cx, "ref_lap": refs[cx["name"]][0],
@@ -548,7 +553,9 @@ def main() -> None:
         print(f"Left out {len(resets)} reset laps (active reset or impossible lap time): {', '.join(sorted(resets))}")
     laps = {k: resample_by_distance(v) for k, v in raw.items() if k not in resets}
     if track is None:
-        track = auto_track(laps, args.laps)
+        made = [json.loads(p.read_text()) for p in args.out.glob(f"{session}_corners_*.json")]
+        # a rebuilt sheet keeps the numbers its labels are filed under
+        track = auto_track(laps, args.laps, as_before=any("turns_confirmed" not in m for m in made))
     if skip:
         print(f"Left out {len(skip)} warm-up laps: {', '.join(sorted(skip))}")
     ctx = load_context(args.laps)

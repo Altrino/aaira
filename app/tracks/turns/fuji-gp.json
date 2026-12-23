@@ -1,0 +1,17 @@
+{
+ "name": "Fuji Speedway Grand Prix",
+ "trackId": "fuji gp",
+ "since": "2026-12-23",
+ "note": "The 16 numbers used in WEC. No download covers this track: each point is where Albert's car turns (laps from December 2026). Turns taken in one braking or lift zone share a point.",
+ "turn": [
+  {"name": "T1-T2", "marker": 0.1851},
+  {"name": "T3", "marker": 0.2922},
+  {"name": "T4-T5", "marker": 0.377},
+  {"name": "T6-T9", "marker": 0.4372},
+  {"name": "T10", "marker": 0.6112},
+  {"name": "T11-T12", "marker": 0.6446},
+  {"name": "T13", "marker": 0.6893},
+  {"name": "T14-T15", "marker": 0.7473},
+  {"name": "T16", "marker": 0.8097}
+ ]
+}

@@ -1,0 +1,17 @@
+{
+ "name": "Watkins Glen, full course without the Inner Loop",
+ "trackId": "watkinsglen 2021 fullnoloop",
+ "since": "2026-12-23",
+ "note": "The track's 11 numbers; the Inner Loop has no number and isn't driven here. Points from Lovely Track Data's full course, checked against Albert's laps from December 17, 2026: 11 bends, in the right places and directions.",
+ "turn": [
+  {"name": "T1", "marker": 0.066},
+  {"name": "T2-T4", "marker": 0.1835},
+  {"name": "T5", "marker": 0.4279},
+  {"name": "T6", "marker": 0.515},
+  {"name": "T7", "marker": 0.6085},
+  {"name": "T8", "marker": 0.7399},
+  {"name": "T9", "marker": 0.8004},
+  {"name": "T10", "marker": 0.8695},
+  {"name": "T11", "marker": 0.9366}
+ ]
+}

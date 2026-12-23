@@ -6,6 +6,11 @@ app/tracks/cache. Your own file in app/tracks/turns/<track-id>.json (same format
 wins over the download, e.g. for a track the source doesn't cover yet. If it corrects
 numbers already used in sheets, "was" maps each old number to the right one: files made
 before the correction are then read with the right numbers and never rewritten for it.
+"since" marks a list added after sheets were made on that track: without "was", those
+sheets keep the numbers they have and only new sessions use the list (Albert, Dec 23).
+
+A download is only trusted if it passes numbers_ok. To confirm a track for good, check its
+turns once against an official map and save them as a file in app/tracks/turns.
 
 Each turn comes back as {"name", "start_pct", "end_pct"} (a range) or
 {"name", "pct"} (one point), as fractions of the lap from the start line.
@@ -22,8 +27,7 @@ SOURCE = "https://raw.githubusercontent.com/Lovely-Sim-Racing/lovely-track-data/
 HERE = Path(__file__).parent / "tracks"
 
 # Corners are shown by number (Albert: numbers, not names). Where the source only has
-# names, these are the turn numbers drivers use for them. A track missing here gets its
-# named turns numbered T1, T2... in track order.
+# names, these are the turn numbers drivers use for them.
 NUMBERS = {
     # Lime Rock classic layout, 7 turns (limerock.com turn-by-turn; Wikipedia: chicane at T5)
     "limerock-2019-gp": {"Big Bend": "T1-T2", "Esses": "T3-T4", "Uphill": "T5",
@@ -48,33 +52,96 @@ def track_id_of(folder: Path) -> str:
     return name.split("_")[0] if "_" in name else ""
 
 
-def official_turns(track_id: str) -> list[dict]:
+def official_turns(track_id: str, num_turns: int | None = None, as_before: bool = False) -> tuple[list[dict], bool]:
+    """(turns, confirmed). Confirmed = the numbers can be trusted: a list we checked by hand, or a download
+    that passes numbers_ok. Otherwise turns are counted in track order and every screen says so.
+    num_turns: how many turns iRacing says the track has. as_before: the numbers sheets had before Dec 23,
+    to rebuild one of those without renaming its corners."""
     if not track_id:
-        return []
+        return [], False
     fid = track_file_id(track_id)
-    for p in (HERE / "turns" / f"{fid}.json", HERE / "cache" / f"{fid}.json"):
-        if p.exists():
-            return _numbered(_parse(json.loads(p.read_text())), fid)
+    own = _read(HERE / "turns" / f"{fid}.json")
+    if own and not (as_before and own.get("since")):
+        return _parse(own), own.get("confirmed", True)
+    data = _read(HERE / "cache" / f"{fid}.json") or _download(fid)
+    turns = sorted(_parse(data or {}), key=_at)
+    if not as_before and fid not in NUMBERS:
+        numbered = real_numbers(turns)
+        if numbered and numbers_ok(numbered, num_turns):
+            return numbered, True
+    return _counted(turns, fid), fid in NUMBERS
+
+
+def _read(p: Path) -> dict | None:
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+
+def _download(fid: str) -> dict | None:
     try:
         with urllib.request.urlopen(SOURCE.format(fid), timeout=5) as r:
             data = json.loads(r.read().decode("utf-8"))
     except Exception:
-        return []                         # offline or track not covered: corners keep our own count
+        return None                       # offline or track not covered: corners keep our own count
     (HERE / "cache").mkdir(parents=True, exist_ok=True)
     (HERE / "cache" / f"{fid}.json").write_text(json.dumps(data, indent=1))
-    return _numbered(_parse(data), fid)
+    return data
 
 
-def _numbered(turns: list[dict], fid: str) -> list[dict]:
-    """Show turns as T-numbers; keep the source's name as 'label'."""
+def _at(t: dict) -> float:
+    return t.get("start_pct", t.get("pct", 0))
+
+
+def real_numbers(turns: list[dict]) -> list[dict] | None:
+    """The turns under the numbers the source gives them ('Turn 8' or 'T8' -> T8), or None if any has only a
+    name: a name says nothing about how many numbers it covers (Road America's Carousel is T9 and T10)."""
+    out = []
+    for t in turns:
+        m = re.fullmatch(r"(?:T|Turns? ?)(\d+)(?:-T?(\d+))?", t["name"], re.IGNORECASE)
+        if not m:
+            return None
+        out.append({**t, "label": t["name"], "name": f"T{m[1]}" + (f"-T{m[2]}" if m[2] else "")})
+    return out or None
+
+
+def numbers_ok(turns: list[dict], num_turns: int | None) -> bool:
+    """T1, T2, T3... in track order with none missing, ending at the number of turns iRacing reports."""
+    seen: list[int] = []
+    for t in turns:
+        ends = [int(x) for x in re.findall(r"\d+", t["name"])]
+        seen += range(ends[0], ends[-1] + 1)
+    return bool(num_turns) and seen == list(range(1, int(num_turns) + 1))
+
+
+def _counted(turns: list[dict], fid: str) -> list[dict]:
+    """Turns numbered in track order; the source's name is kept as 'label'."""
     if all(re.fullmatch(r"T\d+(-T\d+)?", t["name"]) for t in turns):
         return turns
     known = NUMBERS.get(fid, {})
-    order = sorted(turns, key=lambda t: t.get("start_pct", t.get("pct", 0)))
-    for i, t in enumerate(order, 1):
-        t["label"] = t["name"]
-        t["name"] = known.get(t["name"], f"T{i}")
-    return turns
+    return [{**t, "label": t["name"], "name": known.get(t["name"], f"T{i}")} for i, t in enumerate(turns, 1)]
+
+
+def display_names(folder: Path, corners: list[dict], length_m: float) -> tuple[list[str], bool]:
+    """(names, confirmed) for a new session that borrows its corners from an older one on the same track:
+    the older session keeps the numbers it was made with, the new one shows the checked ones."""
+    tid, names = track_id_of(folder), [c["name"] for c in corners]
+    fid = track_file_id(tid) if tid else ""
+    own = (_read(HERE / "turns" / f"{fid}.json") or {}) if fid else {}
+    if own.get("since"):
+        names = [turns_in(tid, c["start_m"], c["end_m"], length_m) or c["name"] for c in corners]
+    return names, own.get("confirmed", True) if own else fid in NUMBERS
+
+
+def turns_in(track_id: str, start_m: float, end_m: float, length_m: float) -> str:
+    """The checked numbers of the turns between two points ('T10-T12'); '' without a checked list."""
+    own = _read(HERE / "turns" / f"{track_file_id(track_id)}.json")
+    mid = lambda t: (t["start_pct"] + t["end_pct"]) / 2 if "start_pct" in t else t["pct"]
+    names = [x for t in sorted(_parse(own or {}), key=_at) if start_m <= mid(t) * length_m < end_m for x in t["name"].split("-")]
+    return "" if not names else names[0] if len(set(names)) == 1 else f"{names[0]}-{names[-1]}"
+
+
+def iracing_turns(folder: Path) -> int | None:
+    """How many turns iRacing says the track has, saved by the logger since Dec 23 (so also: is this a new session)."""
+    return (_read(Path(folder) / "sectors.json") or {}).get("num_turns")
 
 
 def _parse(data: dict) -> list[dict]:

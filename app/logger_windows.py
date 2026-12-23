@@ -268,6 +268,8 @@ class Overlay:
         _label(self.frame, "WORK ON", DIM, bold=True, font=SMALL)
         _label(self.frame, f"{f['corner']}  {f['d']:+.2f} s", SLOW, bold=True, font=("Segoe UI", 18))
         _label(self.frame, f["why"], FG, font=("Segoe UI", 14))
+        if not getattr(self.session, "turns_confirmed", True):
+            _label(self.frame, "Turn number not confirmed.", DIM, font=SMALL)
         left = state.get("focus_m")
         if left is not None:            # this lap, approaching that corner: a bar that empties
             self._countdown(left, state.get("focus_window") or 150)
@@ -303,6 +305,8 @@ class Overlay:
             tk.Label(grid, text=f"{r['gain_s']:.2f} s", fg=FG, bg=BG, font=(FONT[0], 12, "bold")).grid(row=i, column=1, sticky="w")
             tk.Label(grid, text=f"{r['on_target']} of {r['laps']}", fg=FG, bg=BG, font=FONT).grid(row=i, column=2, sticky="w")
         _label(self.frame, "Target = average of your best 3. To gain = your typical lap minus that.", DIM, font=SMALL)
+        if not getattr(self.session, "turns_confirmed", True):
+            _label(self.frame, "Turn numbers not confirmed for this track.", ACCENT, font=SMALL)
 
     def _picked(self, corner):
         if self.session.focus_mode.start(corner):

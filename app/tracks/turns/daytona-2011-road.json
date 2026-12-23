@@ -1,0 +1,20 @@
+{
+ "name": "Daytona road course",
+ "trackId": "daytona 2011 road",
+ "since": "2026-12-23",
+ "note": "12 turns, from Lovely Track Data, checked against Albert's laps: T1-T7 infield and onto the banking, T8-T11 the Bus Stop, T12 back onto the banking.",
+ "turn": [
+  {"name": "T1", "marker": 0.085},
+  {"name": "T2", "marker": 0.115},
+  {"name": "T3", "marker": 0.169},
+  {"name": "T4", "marker": 0.255},
+  {"name": "T5", "marker": 0.309},
+  {"name": "T6", "marker": 0.376},
+  {"name": "T7", "marker": 0.451},
+  {"name": "T8", "marker": 0.67},
+  {"name": "T9", "marker": 0.68},
+  {"name": "T10", "marker": 0.692},
+  {"name": "T11", "marker": 0.703},
+  {"name": "T12", "marker": 0.81}
+ ]
+}
