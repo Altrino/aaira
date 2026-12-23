@@ -527,11 +527,12 @@ def _xy(seg: pd.DataFrame, lat0: float, lon0: float) -> np.ndarray:
 
 
 BEND_M = 40            # bend direction from heading change over this many meters
-BEND_MIN = 0.05        # heading change (sine) below this = straight: keep the last bend's inside
+BEND_MIN = 0.05        # heading change (sine) below this = straight: the nearest bend's inside counts
 
 
 def bend_side(xy: np.ndarray, step: float) -> np.ndarray:
-    """Which side is the inside at each point of a line: +1 left, -1 right, held through straights."""
+    """Which side is the inside at each point of a line: +1 left, -1 right. On a straight, the nearest bend decides,
+    so the way into a corner counts as that corner, not the one before."""
     h = np.gradient(xy, axis=0)
     h /= np.maximum(np.linalg.norm(h, axis=1, keepdims=True), 1e-9)
     w = int(BEND_M // step)
@@ -542,8 +543,11 @@ def bend_side(xy: np.ndarray, step: float) -> np.ndarray:
     clear = np.flatnonzero(np.abs(np.nan_to_num(bend)) > BEND_MIN)
     if not len(clear):
         return np.ones(len(xy))
-    last = np.maximum(np.searchsorted(clear, np.arange(len(xy)), side="right") - 1, 0)
-    return np.sign(bend[clear[last]])
+    i = np.arange(len(xy))
+    after = np.minimum(np.searchsorted(clear, i), len(clear) - 1)
+    before = np.maximum(after - 1, 0)
+    near = np.where(np.abs(clear[before] - i) < np.abs(clear[after] - i), before, after)
+    return np.sign(bend[clear[near]])
 
 
 def line_features(run: pd.DataFrame, ref: pd.DataFrame, ref_apex_m: float) -> dict:
