@@ -61,8 +61,8 @@
   body.lines #caseNav { margin-top:6px; } #caseNav small { color:var(--mute); font-size:11.5px; } #caseNav button.on small { color:#cfd5e1; }
   #study { flex-direction:column; min-height:0; overflow:hidden; } #studyBody { flex:1; min-height:0; overflow:auto; }
   #studyBody h4 { margin:10px 0 5px; font-size:13px; } #studyBody svg { display:block; overflow:visible; }
-  body.lines { --ref:#14185c; } body.lines:not(.pick) #runkey, body:not(.pick) .pickOnly { display:none !important; }
-  .shades { display:inline-block; width:90px; height:9px; border-radius:3px; margin-right:6px; vertical-align:middle; background:linear-gradient(90deg,#14185c,#2563c8,#198296,#469650,#aa9114); }
+  body.lines { --ref:#101e62; } body.lines:not(.pick) #runkey, body:not(.pick) .pickOnly { display:none !important; }
+  .shades { display:inline-block; width:90px; height:9px; border-radius:3px; margin-right:6px; vertical-align:middle; background:linear-gradient(90deg,#101e62,#2058d6,#68a6f6,#b2d6fc); }
   .sline { display:inline-block; width:20px; height:4px; border-radius:2px; margin-right:7px; vertical-align:middle; } #legend .linesOnly button + button { margin-left:4px; } #legend .seg { align-items:center; flex-wrap:nowrap; gap:4px; }
   body.lines.byWay .shadeKey, .wayKey:empty { display:none; } .wayKey span + span { margin-left:12px; }
   .wtag { display:inline-block; min-width:20px; text-align:center; border:1.5px solid #1d2330; border-radius:4px; margin-right:7px; font-size:12px; }
@@ -70,7 +70,7 @@
   table.ways td:last-child, table.tops td:last-child { text-align:right; } table.tops td:first-child { font-weight:400; } #studyBody p { margin:4px 0; }
   body.lines:not(.pick) #mapkey [data-k="gap"], body.lines:not(.pick) #mapkey [data-k="ticks"] { display:none; }
   .loss-s { display:inline-block; border-radius:4px; padding:0 5px; color:var(--ink) !important; }
-  #topN { display:flex; align-items:center; gap:3px; white-space:nowrap; } #mapcard #topN button { padding:2px 6px; } #exBtn { white-space:nowrap; } #studyBody h3 { margin:0 0 4px; font-size:14.5px; }
+  #topN { display:flex; align-items:center; gap:3px; white-space:nowrap; } #topN { font-size:13px; font-weight:400; } #topN button { padding:4px 10px; font-size:13px; } #topN button:first-of-type { margin-left:5px; } #exBtn { white-space:nowrap; } #studyBody h3 { margin:0 0 4px; font-size:14.5px; }
   .ld { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; }
   .lrow { display:flex; justify-content:space-between; align-items:baseline; gap:10px; font-size:13px; }
   .big { font-size:21px; font-weight:700; line-height:1.2; } .lsub { color:var(--mute); font-size:12.5px; margin:2px 0 8px; }
@@ -249,7 +249,6 @@
   <div id="info">
     <div class="card" id="mapcard">
       <div class="top"><span class="mute" title="Scroll to zoom, drag to move, double-click to reset"><span class="notLines">Your line vs the reference (scroll to zoom)</span></span>
-        <span class="linesOnly"><span id="topN" title="How many of your fastest runs to draw, on the map and on the traces"></span></span>
         <span class="linesOnly stepsOnly" title="The middle half of your other runs; dashed = the middle one"><i class="band"></i>Your usual</span>
         <span style="flex:1"></span><button id="exBtn" onclick="toggleExaggerate()" title="Draw the gap between the lines 5 times bigger">Gap ×5<kbd>L</kbd></button></div>
       <svg id="map"></svg>
@@ -261,7 +260,7 @@
         <span class="k" data-k="T"><svg width="12" height="14"><path d="M6 2V12" stroke="#374151" stroke-width="3.2" stroke-linecap="round"/></svg><b class="pill">T</b> throttle on</span>
         <span class="k" data-k="gap">Gap shading <small>0</small><i class="ramp"></i><small><span id="gapMax">2</span> m</small></span>
         <span class="k" data-k="ticks"><i class="tk" style="background:#74c476;width:10px;height:2px"></i>10 m ticks</span>
-        <span class="k linesOnly listOnly" data-k="others"><i class="tk" style="background:#2563c8;width:10px;height:2px"></i><i class="tk" style="background:#469650;width:10px;height:2px"></i>other runs</span>
+        <span class="k linesOnly listOnly" data-k="others"><i class="tk" style="background:#2563c8;width:10px;height:2px"></i><i class="tk" style="background:#68a6f6;width:10px;height:2px"></i>other runs</span>
       </div>
     </div>
     <div class="card" id="evid">
@@ -741,7 +740,7 @@ function showPanel() {
     `<span><i class="sline" style="background:${r.picked && isPicked() ? "var(--run)" : shade(r)}"></i>${r.way ? `<b>Way ${r.way}</b>` : "Fastest"}</span>`).join(""));
 }
 // ---- the runs shown, shaded fastest to slowest, and the different ways through the corner
-const SHADES = [[20, 24, 92], [37, 99, 200], [25, 130, 150], [70, 150, 80], [170, 145, 20]];      // fastest to slowest
+const SHADES = [[16, 30, 98], [32, 88, 214], [104, 166, 246], [178, 214, 252]];      // one blue: the darker, the faster
 function ramp(stops, f) {                  // f from 0 to 1 along a list of colors
   const t = Math.min(Math.max(f, 0), 1) * (stops.length - 1), i = Math.min(Math.floor(t), stops.length - 2);
   return `rgb(${stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * (t - i))).join(",")})`;
@@ -797,6 +796,7 @@ function drawLines() {
   const gName = x => pretty(x.replace(/_/g, " · ").replace(/-/g, " "));
   document.getElementById("title").innerHTML = `<div class="lhead"><span>${esc(d.info.corner)}: best ${st.best_s.toFixed(3)} s <span class="mute">${esc(runName(best))}</span>
       ${best.reset ? `<span class="chip">reset practice</span>` : ""}${best.off ? `<span class="chip" title="It ran off the track here without an incident point, so it counts">off track, no penalty</span>` : ""}</span>
+    <span id="topN" title="How many of your fastest runs to draw, everywhere on this page"></span>
     <span class="lpick"><select aria-label="Track and car" onchange="linesSet({group:this.value, session:'all', corner:''})">${LINES.groups.map(x => opt(x.group, gName(x.group), LINES.group)).join("")}</select>
       <select aria-label="Sessions" onchange="linesSet({session:this.value})">${opt("all", `All sessions (${g.sessions.length})`, LINES.session)}${g.sessions.map(s => opt(s, sessWhen(s), LINES.session)).join("")}</select></span></div>`;
   document.getElementById("chips").innerHTML = "";
@@ -875,7 +875,7 @@ function answerHtml(W) {                  // what to do first, then the proof be
     ${!steps.length ? `<div class="callout">No single input stands out here.</div>` : steps.some(x => x.says === "pattern") ? "" : `<div class="callout">No pattern here yet. Pick one and try it.</div>`}
     ${steps.map((x, i) => `<div class="step ${LINES.step === x.key ? "on" : ""}" tabindex="0" data-step="${x.key}" title="${x.before ? "Happens before the time is lost, so it can be the cause." : "Happens after the loss starts, so it may only be the result of something earlier."} Click to see it on the map and the traces."><span class="num">${i + 1}</span><b>${esc(x.do)}</b>
       <span class="chip ${SAYS[x.says][0]}" title="${SAYS[x.says][2]}">${SAYS[x.says][1]}</span><div class="ev">${inputStrip(x, 150, 20)}<span>${ev(x)}</span></div></div>`).join("")}
-    ${steps.length ? `<div class="mute" style="font-size:12px"><span class="ld" style="background:${shownRuns().length > 1 ? "linear-gradient(90deg,#14185c,#198296,#aa9114)" : "var(--ref)"}"></span>${shownRuns().length > 1 ? `Best ${shownRuns().length}` : "Fastest"} <span class="ld" style="border:1.3px solid #6b7280;margin-left:12px"></span>Your other runs</div>` : ""}`;
+    ${steps.length ? `<div class="mute" style="font-size:12px"><span class="ld" style="background:${shownRuns().length > 1 ? "linear-gradient(90deg,#101e62,#2058d6,#b2d6fc)" : "var(--ref)"}"></span>${shownRuns().length > 1 ? `Best ${shownRuns().length}` : "Fastest"} <span class="ld" style="border:1.3px solid #6b7280;margin-left:12px"></span>Your other runs</div>` : ""}`;
 }
 function inputsHtml(W) {
   const c = cmp(); if (!c) return `<p class="mute">Drive it a few more times to compare.</p>`;
