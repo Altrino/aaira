@@ -41,7 +41,7 @@ from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_
 import case_study as cs  # noqa: E402
 import line_study as ls  # noqa: E402
 from make_third_review import disagreements, make as make_third, third_of  # noqa: E402
-from lap_tools import LINE_ROUGH_M, TOO_CLOSE_X, bend_side, lap_source, line_error, line_feature_errors, video_score, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment, segment_time, time_error  # noqa: E402
+from lap_tools import lift_input, LINE_ROUGH_M, TOO_CLOSE_X, bend_side, lap_source, line_error, line_feature_errors, video_score, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment, segment_time, time_error  # noqa: E402
 
 PORT = 8765
 MARGIN_M = 60          # traces show a little before and after the complex
@@ -67,7 +67,7 @@ FEATURES = {
     "line_exit_m": ("Line at exit", "m"), "line_max_m": ("Biggest line gap", "m"),
     # extra evidence, from what Albert wrote in his first labels (speed at the brake point,
     # lifting early, scrubbing speed, throttle use and how fast it reaches 100%)
-    "throttle_off_m": ("Off throttle", "m"), "speed_at_ref_brake_kmh": ("Speed at ref's brake point", "km/h"),
+    "throttle_off_m": ("Off throttle", "m"), "lift_to_brake_m": ("Lift before braking", "m"), "speed_at_ref_brake_kmh": ("Speed at ref's brake point", "km/h"),
     "speed_lost_kmh": ("Speed scrubbed", "km/h"), "throttle_after_apex": ("Throttle used after slowest point", "%"),
     "pickup_to_full_m": ("Pickup to full throttle", "m"), "turn_in_m": ("Turn-in", "m"),
     "steer_unwind_m": ("Steering unwind", "m"), "round_pct": ("Roundness", "%"), "tight_m": ("Smallest radius", "m"),
@@ -102,6 +102,7 @@ PHRASES = {
     "line_apex_m": ("{a} m tighter at slowest point", "{a} m wider at slowest point"),
     "line_exit_m": ("{a} m tighter at exit", "{a} m wider at exit"),
     "throttle_off_m": ("lifted {a} m later", "lifted {a} m earlier"),
+    "lift_to_brake_m": ("lifted {a} m longer before braking", "lifted {a} m shorter before braking"),
     "speed_at_ref_brake_kmh": ("{a} km/h faster at the ref's brake point", "{a} km/h slower at the ref's brake point"),
     "speed_lost_kmh": ("scrubbed {a} km/h more", "scrubbed {a} km/h less"),
     "throttle_after_apex": ("{a}% more throttle after slowest point", "{a}% less throttle after slowest point"),
@@ -482,6 +483,8 @@ def extra_features(seg: pd.DataFrame, ref_f: dict) -> dict:
     if pre.size and pre[0] >= FULL_THROTTLE:       # lifting before the brakes (or before the slowest point)
         off = np.flatnonzero(pre < FULL_THROTTLE)
         f["throttle_off_m"] = float(d[off[0]]) if off.size else np.nan
+        if on.size and off.size:
+            f["lift_to_brake_m"] = float(d[on[0]] - d[off[0]])
     rb = ref_f.get("brake_on_m")
     if rb is not None and rb == rb:
         f["speed_at_ref_brake_kmh"] = float(np.interp(rb, d, v))
@@ -629,8 +632,10 @@ def feature_table(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, row: pd.Series, 
     if video and span:
         errors = {**errors, **line_feature_errors(source, *span, ff.get("apex_m"))}
     rows = []
+    brakes = [f.get("brake_on_m") == f.get("brake_on_m") for f in (rf, ff)]
+    other_lift = {"throttle_off_m", "lift_to_brake_m"} - {lift_input(*brakes)}
     for k, (label, unit) in FEATURES.items():
-        if video and k in blind:
+        if video and (k in blind or k == "lift_to_brake_m" and {"throttle_off_m", "brake_on_m"} & blind):
             continue
         if k.startswith("line_"):
             d = _clean(row.get(f"d_{k}"))
@@ -647,6 +652,7 @@ def feature_table(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, row: pd.Series, 
         clear = normal is not None and abs(d) > max(edge * normal, 1e-9) and not close
         rows.append({"key": k, "label": label, "unit": unit, "run": run_v, "ref": ref_v, "diff": d,
                      "says": phrase(k, d, unit) if d else "same",
+                     "part_of_brake": k in other_lift,      # kept for the AI Coach's inputs, not shown as evidence
                      "normal": normal, "clear": bool(clear), "edge": edge,
                      "too_close": close, "ci": TOO_CLOSE_X * err if err is not None else None, "score": abs(d) / normal if normal else 0.0})
     return rows

@@ -19,7 +19,7 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
-from lap_tools import (OFF_TRACK, _xy, bend_side, corner_features, excluded_laps, jump_rows, lap_offtrack_kind, line_features,
+from lap_tools import (OFF_TRACK, _xy, bend_side, corner_features, excluded_laps, jump_rows, lap_offtrack_kind, lift_input, line_features,
                        load_context, load_lap, lap_time, normal_spread, offtrack_policy, resample_by_distance, segment,
                        segment_time, too_fast)
 
@@ -55,6 +55,7 @@ WAY_WORDS_M = 0.3       # smallest sideways difference worth putting in a way's 
 # what to do when the fastest run is higher, when it is lower). Position differences are meters of track.
 DO = {
     "throttle_off_m": (3, None, "Lift {a} m later", "Lift {a} m earlier"),
+    "lift_to_brake_m": (5, None, "Lift {a} m longer before braking", "Go from throttle to brake {a} m sooner"),
     "brake_on_m": (3, None, "Brake {a} m later", "Brake {a} m earlier"),
     "peak_brake": (0.05, None, "Brake harder, {a}% more pedal", "Brake softer, {a}% less pedal"),
     "turn_in_m": (5, 30, "Turn in {a} m later", "Turn in {a} m earlier"),
@@ -230,7 +231,8 @@ def _place(key: str, f: dict, length: float, ff: dict, shape: dict) -> tuple[flo
     if key in ("line_apex_m", "min_throttle"):
         x = ff["apex_m"]
     else:
-        x = {"line_entry_m": 0.15 * length, "line_exit_m": length, "peak_brake": at("brake_on_m")}.get(key, at(key))
+        x = {"line_entry_m": 0.15 * length, "line_exit_m": length, "peak_brake": at("brake_on_m"),
+             "lift_to_brake_m": at("throttle_off_m")}.get(key, at(key))
     return x, x
 
 
@@ -246,7 +248,11 @@ def compare(normal: list[dict], k: int, ff: dict, shape: dict) -> dict | None:
     lost_from = loss_start(top, rest)
     col = lambda rs, key: np.array([r["f"].get(key, np.nan) for r in rs], dtype=float)
     out = []
+    braked = [bool(np.mean(~np.isnan(col(rs, "brake_on_m"))) > 0.5) for rs in (top, rest)]
+    other_lift = {"throttle_off_m", "lift_to_brake_m"} - {lift_input(*braked)}
     for key, (small, big, more, less) in DO.items():
+        if key in other_lift:
+            continue
         mine, x = col(top, key), col(rest, key)
         ok = x[~np.isnan(x)]
         if np.isnan(mine).any() or len(ok) < max(3, len(rest) / 2):      # you rarely do this here (e.g. no braking)
@@ -267,7 +273,7 @@ def compare(normal: list[dict], k: int, ff: dict, shape: dict) -> dict | None:
                 says = "try"
         a = abs(d) * (100 if key in ("peak_brake", "min_throttle") else 1)
         spots = [_place(key, {n: float(np.nanmedian(col(rs, n))) if np.isfinite(col(rs, n)).any() else np.nan for n in
-                              (key, "brake_on_m", "brake_off_m", "throttle_on_m")}, length, ff, shape) for rs in (top, rest)]
+                              (key, "throttle_off_m", "brake_on_m", "brake_off_m", "throttle_on_m")}, length, ff, shape) for rs in (top, rest)]
         start = shape["top_m"] if key in SHAPE else min(p[0] for p in spots)
         out.append({"key": key, "do": (more if d > 0 else less).format(a=f"{a:.1f}" if key.startswith("line_") else f"{a:.0f}"),
                     "target": target, "usual": usual, "diff": d, "same": abs(d) < small, "says": says, "lean": lean,

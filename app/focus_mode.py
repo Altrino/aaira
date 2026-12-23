@@ -24,14 +24,14 @@ import threading
 import numpy as np
 import pandas as pd
 
-from lap_tools import (corner_features, has_gap, incident_events, normal_spread, resample_by_distance, segment,
+from lap_tools import (corner_features, has_gap, incident_events, lift_input, normal_spread, resample_by_distance, segment,
                        segment_time, variance_settings)
 
 DEFAULTS = {"min_laps": 4, "best_of": 3, "tolerance_s": 0.03, "last_tries": 5, "need_hits": 4,
             "prove_laps": 3, "prove_hits": 2, "finish_after_full_m": 300, "save_lead_s": 4.0, "reset_speed_kmh": 6.0}
 # Which input to blame first: the earliest one in the corner that clearly differed (rubric v1.4 order).
-FIRST_FAULT = ["throttle_off_m", "brake_on_m", "peak_brake", "brake_release_m", "brake_off_m", "turn_in_m",
-               "throttle_on_m", "steer_unwind_m", "pickup_to_full_m"]
+FIRST_FAULT = ["brake_on_m", "peak_brake", "brake_release_m", "brake_off_m", "lift_to_brake_m", "throttle_off_m",
+               "turn_in_m", "throttle_on_m", "steer_unwind_m", "pickup_to_full_m"]
 MIN_LEAD_S = 1.5       # iRacing blends your inputs with the saved ones just after a reset
 
 
@@ -194,6 +194,7 @@ class FocusMode:
         best = sorted(self.runs, key=lambda r: r["time"])[:int(self.S["best_of"])]
         self.target = float(np.mean([r["time"] for r in best]))
         keys = {k for r in best for k in r["feats"]}
+        self.ref_brakes = sum(r["feats"]["brake_on_m"] == r["feats"]["brake_on_m"] for r in best) > len(best) / 2
         self.ref = {k: float(np.nanmedian(v)) for k in keys
                     if (v := [r["feats"][k] for r in best if r["feats"].get(k) is not None
                               and r["feats"][k] == r["feats"][k]])}
@@ -344,11 +345,15 @@ class FocusMode:
         from label_app import FEATURES, phrase
         V = variance_settings()
         edge = float(V["outside_usual_x"])
+        brakes = f["brake_on_m"] == f["brake_on_m"]
+        if brakes != self.ref_brakes:                 # a light touch of the brake where your best runs only lift
+            return "used the brake, your best runs didn't" if brakes else "didn't brake, your best runs did"
+        skip = {"throttle_off_m", "lift_to_brake_m"} - {lift_input(brakes, self.ref_brakes)}
         best = (0.5, "no clear input")                # tries sit closer together than laps: half your usual spread can matter
         for k in FIRST_FAULT:
             floor = (V.get("live_inputs") or {}).get(k)
             v, ref = f.get(k), self.ref.get(k)
-            if floor is None or v is None or ref is None or v != v:
+            if k in skip or floor is None or v is None or ref is None or v != v:
                 continue
             d = float(v) - ref
             spread = normal_spread([r["feats"].get(k) for r in self.runs], V) or 0.0
