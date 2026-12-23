@@ -20,7 +20,8 @@ In all commands below, `python` means `.venv\Scripts\python` (run from this fold
 ## 1. Drive with the data logger
 
 Double-click `start_logger.bat` (or run `.venv\Scripts\python app\record_laps.py`). Three screens (pictures in `docs\screens`):
-1. **Before you drive:** each session gets its own folder in `laps`, named track_car_date_time automatically (e.g. `laps\fuji-gp_corvette-z06-gt3-r_2026-12-14_1703`). Click Start (one-time iRacing settings are in the README). iRacing keeps its replays and .ibt files in its own folders. Leave smaller files off. Experiments on = staged mistakes for easy-win data. After 4 clean laps the window says **NEXT LAP: T3 BRAKE 20 m EARLY** one lap ahead (with where T3 is). On that lap it shows THIS LAP, counts down `T3 IN 200 m` and says it out loud about 6 s before. After the lap, the app checks the telemetry to see whether you did it (no click): only laps where it shows count as known answers. Braking scenarios only go to corners you brake for, lift only to flat ones. All 14 rubric causes take turns (`app\checklist.json`).
+1. **Before you drive:** each session gets its own folder in `laps`, named track_car_date_time automatically (e.g. `laps\fuji-gp_corvette-z06-gt3-r_2026-12-14_1703`). Click **Start logging** (one-time iRacing settings are in the README). iRacing keeps its replays and .ibt files in its own folders. Leave smaller files off. Experiments on = staged mistakes for easy-win data. After 4 clean laps the window says **NEXT LAP: T3 BRAKE 20 m EARLY** one lap ahead (with where T3 is). On that lap it shows THIS LAP, counts down `T3 IN 200 m` and says it out loud about 6 s before. After the lap, the app checks the telemetry to see whether you did it (no click): only laps where it shows count as known answers. Braking scenarios only go to corners you brake for, lift only to flat ones. All 14 rubric causes take turns (`app\checklist.json`).
+   **Focus Mode** (button in the checklist window, after 4 counted laps): pick a corner, save iRacing's reset point where the window counts down, then reset and repeat. A hit is within 0.03 s of the average of your best 3. 4 hits in 5 clears it, then it must hold in 2 of 3 full laps. Start those from the same reset point or from a new one at the start of the lap; reset before finishing a lap and that lap doesn't count. **Reset tally** starts the count again. Tries are kept as `<session>_tryNN.csv` next to the laps and never count as laps. Active reset only works when you are alone in the session. Numbers: `focus` in `app\checklist.json`.
 2. **While driving:** the window stays on top. Follow its "Next" line. The first 3 laps are warm-up and don't count. After them, a smoke test checks that the files are saved.
 3. **Finish session:** shows your 3 biggest time losses, finds the .ibt and adds its GPS to your laps, waits for the replay (Replay > Save in iRacing; it ticks itself), and asks for a short note per section.
 
@@ -96,6 +97,7 @@ Labels save into the sheet as you go, plus a backup file next to it. Older .xlsx
 | --- | --- |
 | lap_tools.py | Standard lap format, 1 m distance grid, and the per-corner input features |
 | import_laps.py | .ibt or Garage 61 CSV to standard lap files |
+| focus_mode.py | Focus Mode: practise one corner with active reset, timed against your best 3 |
 | record_laps.py | Records laps live: start checks, checklist window, finish panel |
 | logger_windows.py | The three screens and Windows voice |
 | checklist.json | Data targets and checklist steps (edit freely) |

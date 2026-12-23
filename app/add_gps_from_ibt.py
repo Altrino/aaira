@@ -75,7 +75,11 @@ def merge(session: Path, ibt_paths: list[Path] | Path | None = None) -> str:
     """Fill GPS and ABS from every given .ibt. Each lap takes them from the file that covers it; a file
     whose speeds don't match a lap leaves that lap alone. A file iRacing still holds open raises
     PermissionError only if laps are missing GPS without it."""
-    index = json.loads((session / "replay_index.json").read_text())
+    index = {}
+    for listing in ("replay_index.json", "tries.json"):      # laps, and tries between active resets
+        p = session / listing
+        if p.exists():
+            index.update({k: v for k, v in json.loads(p.read_text()).items() if "lap_start_s" in v})
     laps = [n for n in index if (session / f"{n}.csv").exists()]
     if ibt_paths is None:
         starts = [v["lap_start_s"] for v in index.values()]
@@ -106,7 +110,7 @@ def merge(session: Path, ibt_paths: list[Path] | Path | None = None) -> str:
     if locked is not None and len(done) < len(laps):
         raise locked
     what = "GPS and ABS" if has_abs else "GPS"
-    msg = f"{what} added to {len(done)} of {len(laps)} laps from {used[0] if len(used) == 1 else f'{len(used)} telemetry files'}."
+    msg = f"{what} added to {len(done)} of {len(laps)} {'laps and tries' if any('_try' in n for n in laps) else 'laps'} from {used[0] if len(used) == 1 else f'{len(used)} telemetry files'}."
     missing = [n for n in laps if n not in done]
     if missing:
         msg += f" CHECK: no matching telemetry for {', '.join(n.rsplit('_', 1)[-1] for n in missing) if len(missing) <= 3 else f'{len(missing)} laps'}"

@@ -1,10 +1,11 @@
 """The logger's screens: start panel, always-on-top checklist, and finish panel.
 
-1. Start panel: options, plus the pre-start checks from checklist.json. Recording can't
-   start until every check is ticked.
+1. Start panel: a Start logging button on top (Enter works too), options below it. If
+   checklist.json lists pre-start checks, they must be ticked first.
 2. Checklist window: stays on top of iRacing (borderless or windowed mode), shows progress
    and one "Next" step. Optional Windows voice reads the step when it changes, which only
-   happens as a lap ends, so never mid-corner.
+   happens as a lap ends, so never mid-corner. Its Focus Mode button lists your corners with
+   small stats; pick one and the window drills only that corner (focus_mode.py).
 3. Finish panel: opens on "Finish session" or when the window is closed. Shows the top 3
    time losses, checks the iRacing files, and asks for a short note per section.
 """
@@ -99,6 +100,12 @@ def start_screen(checklist: dict, defaults: dict | None = None) -> dict | None:
         if pick:
             tk.Button(f, text="…", command=pick).pack(side="left")
 
+    start = tk.Button(root, text="Start logging", font=(FONT[0], 16, "bold"), state="disabled", bg="#1f6b35", fg="#ffffff",
+                      activebackground="#2a8746", activeforeground="#ffffff", disabledforeground="#9a9a9a",
+                      bd=0, padx=20, pady=8, highlightthickness=0)
+    start.pack(fill="x", pady=(0, 2))
+    status = _label(root, "", TODO, font=SMALL)
+
     _label(root, "Session", ACCENT, bold=True)
     row("Save laps to", out, lambda: out.set(filedialog.askdirectory() or out.get()))
     _label(root, "Each session gets its own folder in here, named track_car_date_time automatically.", DIM, font=SMALL)
@@ -115,9 +122,6 @@ def start_screen(checklist: dict, defaults: dict | None = None) -> dict | None:
                       ("dynamic", "Smaller files: straights at 10 Hz (not recommended)")]:
         tk.Checkbutton(root, text=text, variable=flags[key], **CHECK).pack(fill="x")
 
-    status = _label(root, "", TODO, font=SMALL)
-    start = tk.Button(root, text="Start recording", font=(FONT[0], 11, "bold"), state="disabled")
-    start.pack(pady=(10, 0))
 
     def update():
         left = sum(1 for v in checks if not v.get())
@@ -132,6 +136,8 @@ def start_screen(checklist: dict, defaults: dict | None = None) -> dict | None:
         root.destroy()
 
     start.config(command=go)
+    root.bind("<Return>", lambda _e: start.invoke())     # invoke does nothing while disabled
+    start.focus_set()
     update()
     root.mainloop()
     return result or None
@@ -153,7 +159,11 @@ class Overlay:
         self.root.protocol("WM_DELETE_WINDOW", self.finish)   # closing = finishing, never silent
         buttons = tk.Frame(self.root, bg=BG)
         buttons.pack(side="bottom", pady=6)
-        tk.Button(buttons, text="Reset usual", command=self.reset_usual).pack(side="left", padx=4)
+        self.picking = False               # the Focus Mode corner list is open
+        self.focus_btn = tk.Button(buttons, text="Focus Mode", command=self.focus_clicked)
+        self.focus_btn.pack(side="left", padx=4)
+        self.reset_btn = tk.Button(buttons, text="Reset usual", command=self.reset_clicked)
+        self.reset_btn.pack(side="left", padx=4)
         tk.Button(buttons, text="Finish session", command=self.finish).pack(side="left", padx=4)
         self.frame = tk.Frame(self.root, bg=BG, padx=10, pady=8)
         self.frame.pack(fill="both", expand=True)
@@ -161,12 +171,26 @@ class Overlay:
 
     def refresh(self):
         state = self.session.state
-        key = json.dumps(state, sort_keys=True, default=str)
+        fm = self.session.focus_mode
+        view = fm.view
+        logging = self.session.logging
+        need = fm.laps_needed() if self.picking else 0
+        key = json.dumps([state, view, logging, self.picking, need], sort_keys=True, default=str)
         if key != self._last:              # redraw only when something changed
             self._last = key
             self.root.title(f"{self.title}: {self.session.out.name}")
             for w in self.frame.winfo_children():
                 w.destroy()
+            self.focus_btn.config(text="Stop focus" if fm.on else "Back" if self.picking else "Focus Mode")
+            # in Focus Mode the same button starts the hit count again (nothing to reset before the first try)
+            self.reset_btn.config(text="Reset tally" if fm.on else "Reset usual",
+                                  state="disabled" if fm.on and view.get("step") == "save" else "normal")
+            _label(self.frame, "\u25cf LOGGING" if logging else "\u25cb Waiting for iRacing", FG if logging else DIM,
+                   bold=True, font=SMALL)
+            if self.picking or fm.on:      # one job at a time: nothing else in the window
+                self._pick_corner(need) if self.picking else self._focus(view)
+                self.root.after(200, self.refresh)
+                return
             if state.get("phase"):         # big, so the state reads at a glance
                 ph = state["phase"]
                 _label(self.frame, ph, TODO if ph.startswith("WARM") else ACCENT if ph.startswith("EXPERIMENT") else OK,
@@ -221,7 +245,7 @@ class Overlay:
             if (self.voice or say.startswith("Heads up")) and say and say != self._spoken:
                 self._spoken = say
                 speak(say)
-        self.root.after(500, self.refresh)
+        self.root.after(200, self.refresh)
 
     def _recap(self, recap, state=None):
         """One insight per lap, readable at a glance: the corner that lost most beyond normal
@@ -246,18 +270,119 @@ class Overlay:
         _label(self.frame, f["why"], FG, font=("Segoe UI", 14))
         left = state.get("focus_m")
         if left is not None:            # this lap, approaching that corner: a bar that empties
-            window = max(int(state.get("focus_window") or 150), 1)
-            row = tk.Frame(self.frame, bg=BG)
-            row.pack(fill="x", anchor="w", pady=(4, 0))
-            W, H = 260, 18
-            c = tk.Canvas(row, width=W, height=H, bg=EMPTY_PILL, highlightthickness=0, bd=0)
-            c.pack(side="left")
-            c.create_rectangle(0, 0, W * min(left / window, 1.0), H, fill=OK if left else SLOW, outline="")
-            _txt = f"IN {left} m" if left else "NOW"
-            tk.Label(row, text=_txt, fg=OK if left else SLOW, bg=BG, font=("Segoe UI", 18, "bold")).pack(side="left", padx=(10, 0))
+            self._countdown(left, state.get("focus_window") or 150)
+
+    # ---- Focus Mode
+
+    def focus_clicked(self):
+        fm = self.session.focus_mode
+        if fm.on:
+            fm.stop()
+        else:
+            self.picking = not self.picking
+
+    def _pick_corner(self, need):
+        """Your corners, most time to gain first: the stats are there to inform the pick."""
+        _label(self.frame, "PICK A CORNER", FG, bold=True, font=("Segoe UI", 16))
+        if need:
+            of = int(self.session.focus_mode.S["min_laps"])
+            _pills_row(self.frame, "Laps needed first", of - need, of, FG)
+            return
+        rows = self.session.focus_mode.choices()
+        if not rows:
+            _label(self.frame, "No corners found yet. Drive one more lap.", DIM)
+            return
+        grid = tk.Frame(self.frame, bg=BG)
+        grid.pack(fill="x", anchor="w", pady=(4, 0))
+        for c, text in enumerate(["", "To gain", "Laps on target"]):
+            tk.Label(grid, text=text, fg=DIM, bg=BG, font=SMALL, anchor="w").grid(row=0, column=c, sticky="w", padx=(0, 18))
+        for i, r in enumerate(rows, 1):
+            tk.Button(grid, text=r["corner"], font=(FONT[0], 12, "bold"), bg="#2b2b2b", fg=FG, activebackground="#3a3a3a",
+                      activeforeground=FG, bd=0, highlightthickness=1, highlightbackground="#8a8a8a", width=8, pady=2,
+                      command=lambda n=r["corner"]: self._picked(n)).grid(row=i, column=0, sticky="w", padx=(0, 18), pady=3)
+            tk.Label(grid, text=f"{r['gain_s']:.2f} s", fg=FG, bg=BG, font=(FONT[0], 12, "bold")).grid(row=i, column=1, sticky="w")
+            tk.Label(grid, text=f"{r['on_target']} of {r['laps']}", fg=FG, bg=BG, font=FONT).grid(row=i, column=2, sticky="w")
+        _label(self.frame, "Target = average of your best 3. To gain = your typical lap minus that.", DIM, font=SMALL)
+
+    def _picked(self, corner):
+        if self.session.focus_mode.start(corner):
+            self.picking = False
+
+    def _focus(self, v):
+        """One corner, readable at a glance: what to do now, or how the last try went."""
+        step, last = v["step"], v["last"]
+        big = ("Segoe UI", 26)
+        if step == "save":
+            _label(self.frame, f"FOCUS {v['corner']}", ACCENT, bold=True, font=("Segoe UI", 16))
+            _label(self.frame, "SAVE RESET POINT", FG, bold=True, font=("Segoe UI", 22))
+            if v.get("left") is None:
+                _label(self.frame, f"{v['before_m']} m before {v['corner']}. Then drive it and reset.", FG)
+            else:
+                self._countdown(v["left"], v.get("window") or 150, slow_now=False)
+            return
+        title = {"drill": f"FOCUS {v['corner']}", "prove": f"PROVE {v['corner']}: FULL LAPS", "done": f"{v['corner']} PROVED"}[step]
+        _label(self.frame, title, OK if step == "done" else ACCENT, bold=True, font=("Segoe UI", 16))
+        if last.get("diff_s") is not None:
+            if last["hit"]:
+                _label(self.frame, f"HIT  {last['diff_s']:+.2f} s", OK, bold=True, font=big)
+            else:
+                _label(self.frame, f"{last['diff_s']:+.2f} s", SLOW, bold=True, font=big)
+                _label(self.frame, last["why"][:1].upper() + last["why"][1:], FG, font=("Segoe UI", 14))
+        elif last.get("why"):
+            _label(self.frame, last["why"], FG, font=("Segoe UI", 14))
+        elif step == "drill":
+            _label(self.frame, "DRIVE IT, THEN RESET", FG, bold=True, font=("Segoe UI", 22))
+        elif step == "prove":
+            _label(self.frame, f"HOLD IT IN {v['need']} OF {v['of']}", FG, bold=True, font=("Segoe UI", 22))
+        row = tk.Frame(self.frame, bg=BG)
+        row.pack(fill="x", anchor="w", pady=(4, 0))
+        self._marks(row, v["pills"], v["of"]).pack(side="left")
+        if step == "drill":
+            tk.Label(row, text=f"{v['need']} of {v['of']} clears it", fg=DIM, bg=BG, font=SMALL).pack(side="left", padx=(10, 0))
+        if step == "prove" and v.get("runup"):
+            _label(self.frame, "Out-lap. Counts from the next lap.", FG)
+        if v["warn"]:
+            _label(self.frame, v["warn"], FG, bold=True)
+        key = json.dumps([step, last, v["pills"]], default=str)
+        if self.voice and last and key != self._spoken:      # as the corner ends, never in it
+            self._spoken = key
+            speak(f"{v['corner']} proved" if step == "done" else "Hit" if last.get("hit") else last.get("why") or "")
+
+    @staticmethod
+    def _marks(parent, results, of):
+        """Last tries as boxes: green tick = hit, red cross = miss, grey = still to drive."""
+        w, gap = 26, 6
+        c = tk.Canvas(parent, width=of * (w + gap), height=w + 2, bg=BG, highlightthickness=0, bd=0)
+        for i in range(of):
+            x, y = i * (w + gap) + 1, 1
+            hit = results[i] if i < len(results) else None
+            c.create_rectangle(x, y, x + w, y + w, fill=OK if hit else BG, width=2,
+                               outline=OK if hit else SLOW if hit is False else EMPTY_PILL)
+            if hit:
+                c.create_line(x + 6, y + 14, x + 11, y + 19, x + 20, y + 7, fill="#0b2412", width=3)
+            elif hit is False:
+                c.create_line(x + 8, y + 8, x + 18, y + 18, fill=SLOW, width=3)
+                c.create_line(x + 18, y + 8, x + 8, y + 18, fill=SLOW, width=3)
+        return c
+
+    def _countdown(self, left, window, slow_now=True):
+        """A bar that empties on the way to a point on track, then NOW."""
+        at = SLOW if slow_now else OK
+        row = tk.Frame(self.frame, bg=BG)
+        row.pack(fill="x", anchor="w", pady=(4, 0))
+        W, H = 260, 18
+        c = tk.Canvas(row, width=W, height=H, bg=EMPTY_PILL, highlightthickness=0, bd=0)
+        c.pack(side="left")
+        c.create_rectangle(0, 0, W * min(left / max(int(window), 1), 1.0), H, fill=OK if left else at, outline="")
+        tk.Label(row, text=f"IN {left} m" if left else "NOW", fg=OK if left else at, bg=BG,
+                 font=("Segoe UI", 18, "bold")).pack(side="left", padx=(10, 0))
 
     def reset_usual(self):
         self.session.reset_norm()
+
+    def reset_clicked(self):
+        fm = self.session.focus_mode
+        fm.reset_tally() if fm.on else self.reset_usual()
 
     def finish(self):
         self.root.withdraw()

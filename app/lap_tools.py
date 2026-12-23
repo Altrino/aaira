@@ -138,8 +138,9 @@ def video_score(source: dict, corners: list[dict]) -> dict:
 
 
 def load_laps(folder: Path) -> dict[str, pd.DataFrame]:
-    """All lap CSVs in a folder, keyed by file name without .csv."""
-    laps = {p.stem: load_lap(p) for p in sorted(folder.glob("*.csv"))}
+    """All lap CSVs in a folder, keyed by file name without .csv. Active-reset tries
+    (<session>_tryNN.csv) are not laps and stay out."""
+    laps = {p.stem: load_lap(p) for p in sorted(folder.glob("*.csv")) if "_try" not in p.stem}
     if not laps:
         raise SystemExit(f"No lap CSVs found in {folder}")
     return laps

@@ -21,6 +21,11 @@ What it does
 Without --track, the lap is split into 10 equal sectors instead of complexes.
 Make a track file afterwards with suggest_corners.py.
 
+  - Active resets: the recording is cut at every reset. Each stretch with a whole corner in
+    it is kept as <session>_tryNN.csv (listed in tries.json), apart from the laps, so tries
+    never count as laps or reach the label sheets. Focus Mode (focus_mode.py) uses them to
+    drill one corner.
+
 Also writes replay_index.json, so each corner can be found in the saved iRacing replay
 (see jump_to_replay.py). Save the replay when you finish driving.
 
@@ -48,6 +53,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from focus_mode import FocusMode, after_line, is_jump
 from lap_tools import normal_spread, variance_settings, staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_events, load_track, resample_by_distance, segment, segment_time
 
 G = 9.80665
@@ -174,6 +180,9 @@ class Session:
         self.experiments = self._load_json("experiments.json")
         self.insights = self._load_json("insights.json")   # corner notes shown live, rated in the Finish panel
         self.replay = self._load_json("replay_index.json")
+        self.tries = self._load_json("tries.json")         # stretches between active resets
+        self.try_names: dict[float, str] = {}              # start time -> try already on disk
+        self.logging = False                # True once samples are coming in from iRacing
         self.started: float | None = None   # time the first lap was saved
         self.ir = None                      # live iRacing connection, for disk telemetry on/off
         self.ir_sectors: list[float] = self._load_json("sectors.json").get("start_pct", [])
@@ -188,6 +197,7 @@ class Session:
         self.norm_from = 0                  # 'your usual' uses laps saved from here on (Reset usual button)
         self._feat_cache: dict = {}
         self.gaps: dict[str, list] = {}    # per lap: (from_m, to_m) where samples went missing > 0.5 s
+        self.focus_mode = FocusMode(self)   # one-corner practice with active reset, off until you pick a corner
 
     def _load_json(self, name):
         p = self.out / name
@@ -213,7 +223,7 @@ class Session:
         self.n = len(list(self.out.glob(f"{name}_lap*.csv")))
         print(f"Session folder: {self.out}")
 
-    def save_lap(self, rows, ctx_start, ctx_end, session_num: int = 0) -> str:
+    def save_lap(self, rows, ctx_start, ctx_end, session_num: int = 0, after_reset: bool = False) -> str:
         self.out.mkdir(parents=True, exist_ok=True)
         self.n += 1
         name = f"{self.out.name}_lap{self.n:02d}"
@@ -222,7 +232,10 @@ class Session:
         df[COLS].to_csv(self.out / f"{name}.csv", index=False)
         ctx = {f"{k}_start": v for k, v in ctx_start.items()}
         ctx.update({f"{k}_end": v for k, v in ctx_end.items() if k != "official_lap_time"})
-        official = ctx_end.get("official_lap_time")
+        # After a reset iRacing's last lap time is not this lap's: use the measured time.
+        official = None if after_reset else ctx_end.get("official_lap_time")
+        if after_reset:
+            ctx["after_reset"] = True      # started from a saved reset point before the line (tyres, fuel restored)
         offs = offtrack_events(df)
         if offs:
             ctx["offtracks"] = offs        # where and on what surface the car left the track
@@ -272,6 +285,48 @@ class Session:
             self.started = time.time() - float(df["t"].iloc[-1])
         self.saved.append(name)
         return name
+
+    # ------------------------------------------------------------ tries (between active resets)
+
+    def save_try(self, rows: list[dict], info: dict, result: dict | None = None) -> str | None:
+        """Keep one stretch between resets as <session>_tryNN.csv, if it holds a whole corner.
+        A drill try is saved when it crosses its finish and again, longer, at the next reset."""
+        rows = after_line(rows)
+        if len(rows) < 60:
+            return None
+        key = round(float(rows[0]["t_abs"]), 3)
+        name = self.try_names.get(key)
+        a, b = rows[0]["dist"], rows[-1]["dist"]
+        if name is None and not result:
+            cs = self.corners()
+            whole = any(a <= max(c["start_m"], 5) and b >= c["end_m"] - 5 for c in cs) if cs else b - a > 300
+            if not whole:
+                return None
+        self.out.mkdir(parents=True, exist_ok=True)
+        if name is None:
+            used = [int(p.stem.rsplit("_try", 1)[-1]) for p in self.out.glob("*_try*.csv")
+                    if p.stem.rsplit("_try", 1)[-1].isdigit()]
+            name = f"{self.out.name}_try{max(used, default=0) + 1:02d}"
+            self.try_names[key] = name
+        df = pd.DataFrame(rows)
+        df["t"] = df["t_abs"] - df["t_abs"].iloc[0]
+        df[COLS].to_csv(self.out / f"{name}.csv", index=False)
+        e = {"focus_corner": None, **self.tries.get(name, {}), **info, **(result or {}),
+             "from_m": round(a, 1), "to_m": round(b, 1), "lap_start_s": key}
+        inc = df["incidents"].dropna()
+        e["incidents_added"] = int(inc.iloc[-1] - inc.iloc[0]) if len(inc) else 0
+        e["offtracks"] = offtrack_events(df)
+        self.tries[name] = e
+        self._save_json("tries.json", self.tries)
+        return name
+
+    def drop_try(self, rows: list[dict]) -> None:
+        """The try went on to become a full lap, which is saved as a lap: don't keep it twice."""
+        name = self.try_names.pop(round(after_line(rows)[0]["t_abs"], 3), None)
+        if name:
+            (self.out / f"{name}.csv").unlink(missing_ok=True)
+            self.tries.pop(name, None)
+            self._save_json("tries.json", self.tries)
 
     # ------------------------------------------------------------ report
 
@@ -546,6 +601,8 @@ class Session:
     def report(self, name: str, experiments_on: bool) -> list[str]:
         """Update self.state (shown in the window) and return it as terminal lines."""
         T = self.T
+        if self.focus_mode.on:             # one thing at a time: no staged mistakes while drilling
+            experiments_on, self.pending_experiment, self.next_experiment = False, None, None
         warm = {k for k in self.laps if self.ctx.get(k, {}).get("warmup")}
         resets = {k for k in self.laps if self.ctx.get(k, {}).get("reset")}
         normal = {k: v for k, v in self.laps.items() if k not in self.experiments and k not in warm | resets}
@@ -715,24 +772,116 @@ def _lap_worker(jobs: "queue.Queue", session: Session, experiments: bool) -> Non
     """Saves laps and updates the checklist off the sampling loop, so no samples are lost
     while a lap is written (seen at Lime Rock: a 4 s gap right after the line)."""
     while True:
-        rows, ctx_start, ctx_end, session_num = jobs.get()
+        kind, rows, *rest = jobs.get()
         try:
-            name = session.save_lap(rows, ctx_start, ctx_end, session_num)
-            print("\n" + "\n".join(session.report(name, experiments)))
+            if kind == "lap":
+                ctx_start, ctx_end, session_num, after_reset = rest
+                session.drop_try(rows)
+                name = session.save_lap(rows, ctx_start, ctx_end, session_num, after_reset)
+                print("\n" + "\n".join(session.report(name, experiments)))
+            elif kind == "try":            # a drill try or prove-it lap just crossed the corner's finish
+                result = session.focus_mode.try_done(rows)
+                if result:
+                    session.save_try(rows, rest[0], result)
+                    print(f"Try at {result['focus_corner']}: "
+                          + (f"{result['diff_s']:+.2f} s {'HIT' if result['hit'] else 'miss, ' + result['why']}"
+                             if "diff_s" in result else result["why"]))
+            else:                          # "stretch": ended by a reset, or a lap that wasn't a full one
+                session.save_try(rows, rest[0])
         except Exception as e:     # a report bug must never stop the recording
             traceback.print_exc()
             session.state = {**session.state, "lap": f"Checklist update failed: {e}",
                              "next": "Keep driving: laps are still being saved. Send this message to Claude."}
+        finally:
+            jobs.task_done()
+
+
+class LapCutter:
+    """Cuts the live samples into laps and, around active resets, tries. Knows nothing of the
+    iRacing connection, so recorded laps can be played through it too."""
+
+    def __init__(self, session: Session, jobs: "queue.Queue", dynamic: bool = False, straight_every: int = 6):
+        self.s, self.jobs, self.dynamic, self.every = session, jobs, dynamic, straight_every
+        self.length: float | None = None
+        self.lap_no, self.prev = None, None
+        self.run = 0                       # goes up at each reset
+        self.after_reset = False           # no full lap since the last reset
+        self.by_dist = False               # line seen by distance, lap number not changed yet
+        self._new({}, "joined")
+
+    def _new(self, ctx: dict, started_by: str) -> None:
+        self.rows, self.ctx_start, self.started_by, self.on_pit, self.tick = [], ctx, started_by, False, 0
+
+    def _info(self, session_num) -> dict:
+        return {"run": self.run, "started_by": self.started_by, "session_num": int(session_num or 0)}
+
+    def _keep_stretch(self, session_num) -> None:
+        if self.rows and not self.on_pit:
+            self.jobs.put(("stretch", self.rows, self._info(session_num)))
+
+    def add(self, row: dict, lap: int, pit: bool, session_num, read_ctx, official) -> None:
+        """One sample. read_ctx() and official() are only called when a lap ends."""
+        fm = self.s.focus_mode
+        L = self.length
+        near_line = L is None or not 0.05 * L < row["dist"] < 0.95 * L
+        # Over the line by distance too: the lap number isn't sure to count up after a reset.
+        wrapped = bool(L and self.prev is not None and self.prev["dist"] > 0.95 * L and row["dist"] < 0.05 * L)
+        late_count = lap != self.lap_no and self.by_dist and near_line   # line already handled a moment ago
+        if self.prev is not None and is_jump(self.prev, row, self.length):
+            self._keep_stretch(session_num)
+            reset = not pit and row["speed"] > 20 and 0 <= row["t_abs"] - self.prev["t_abs"] < 5
+            self.after_reset = reset
+            if reset:
+                self.run += 1
+                fm.on_reset(row)
+            else:
+                fm.on_break()              # tow or back to the pits
+            self._new(read_ctx(), "reset" if reset else "joined")
+            self.lap_no = lap
+        elif late_count:
+            self.lap_no, self.by_dist = lap, False
+        elif wrapped or (lap != self.lap_no and (self.lap_no is None or near_line)):   # crossed the line: close the lap
+            rows = trim_start(self.rows, self.length) if self.rows else []
+            if rows and not self.on_pit and self.lap_no is not None and complete(rows, self.length):
+                ctx_end = read_ctx()
+                off = official()
+                if off and off > 0:
+                    ctx_end["official_lap_time"] = round(float(off), 3)
+                self.jobs.put(("lap", rows, self.ctx_start, ctx_end, session_num or 0, self.after_reset))
+                self.after_reset = False
+            elif self.lap_no is not None:
+                self._keep_stretch(session_num)
+            self._new(read_ctx(), "joined" if self.lap_no is None else "line")
+            self.by_dist = lap == self.lap_no        # distance said so before the lap number did
+            self.lap_no = lap
+        elif lap != self.lap_no:           # iRacing renumbered the lap mid-track after a reset
+            self.lap_no = lap
+        if not near_line:
+            self.by_dist = False
+        self.prev = row
+        if pit and not self.on_pit:
+            self.on_pit = True
+            fm.on_break()
+        self.tick += 1
+        if not self.dynamic or busy(row) or self.tick % self.every == 0:
+            self.rows.append(row)
+        if fm.on:
+            if fm.live(row["dist"], row["speed"] or 0.0):
+                self.jobs.put(("try", list(self.rows), self._info(session_num)))
+        else:
+            self.s.cue(row["dist"], row["speed"] or 0.0)   # heads-up before a staged corner
 
 
 def run(ir, session: Session, dynamic: bool, experiments: bool, straight_every: int = 6) -> None:
     jobs: queue.Queue = queue.Queue()
     threading.Thread(target=_lap_worker, args=(jobs, session, experiments), daemon=True).start()
-    rows, lap_no, on_pit, ctx_start, tick, length, last_tick = [], None, False, {}, 0, None, None
+    cut = LapCutter(session, jobs, dynamic, straight_every)
+    length = last_tick = None
     info_done = False
     print("Waiting for iRacing...")
     while True:
         if not (ir.is_initialized and ir.is_connected):
+            session.logging = False
             ir.startup()
             if not (ir.is_initialized and ir.is_connected):
                 time.sleep(1)
@@ -740,7 +889,7 @@ def run(ir, session: Session, dynamic: bool, experiments: bool, straight_every: 
             info_done = False
         if not info_done:                  # track length and iRacing's sectors, once per connection
             session.name_from_iracing(ir)
-            length = track_length_m(ir)
+            length = cut.length = track_length_m(ir)
             sectors = ir_sector_starts(ir)
             if sectors:
                 session.ir_sectors = sectors
@@ -762,21 +911,9 @@ def run(ir, session: Session, dynamic: bool, experiments: bool, straight_every: 
         lap = ir["Lap"]
         if lap is None or ir["IsOnTrack"] is False:
             continue
-        if lap != lap_no:                  # crossed the line: close the previous lap
-            rows = trim_start(rows, length) if rows else rows
-            if rows and not on_pit and lap_no is not None and complete(rows, length):
-                ctx_end = read_context(ir)
-                official = ir["LapLastLapTime"]
-                if official and official > 0:
-                    ctx_end["official_lap_time"] = round(float(official), 3)
-                jobs.put((rows, ctx_start, ctx_end, ir["SessionNum"] or 0))   # saved in the background
-            rows, on_pit, lap_no, ctx_start, tick = [], False, lap, read_context(ir), 0
-        on_pit = on_pit or bool(ir["OnPitRoad"])
-        row = read_row(ir)
-        session.cue(row["dist"], row["speed"] or 0.0)   # heads-up before a staged corner
-        tick += 1
-        if not dynamic or busy(row) or tick % straight_every == 0:
-            rows.append(row)
+        session.logging = True
+        cut.add(read_row(ir), lap, bool(ir["OnPitRoad"]), ir["SessionNum"], lambda: read_context(ir),
+                lambda: ir["LapLastLapTime"])
 
 
 def main() -> None:
