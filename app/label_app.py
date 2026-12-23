@@ -39,13 +39,12 @@ def load_coach_scores() -> dict:
     return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"versions": []}
 from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
 import case_study as cs  # noqa: E402
+import line_study as ls  # noqa: E402
 from make_third_review import disagreements, make as make_third, third_of  # noqa: E402
 from lap_tools import LINE_ROUGH_M, TOO_CLOSE_X, lap_source, line_error, line_feature_errors, video_score, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment, segment_time, time_error  # noqa: E402
 
 PORT = 8765
 MARGIN_M = 60          # traces show a little before and after the complex
-LINE_BEND_M = 40        # bend direction from heading change over this many meters
-LINE_BEND_MIN = 0.05    # heading change (sine) below this = straight: keep the last bend's inside
 TURN_IN_SMOOTH = 5     # smoothing for turn-in (samples, about 1 m each)
 TURN_IN_MIN_DEG = 10   # a corner needs at least this much steering to have a turn-in
 PHASE_MIN_M = 10       # a corner phase shorter than this is merged into the next
@@ -590,17 +589,7 @@ def line_offset(run: dict, ref: dict, step: int = STEP_M) -> list | None:
     h /= np.maximum(np.linalg.norm(h, axis=1, keepdims=True), 1e-9)
     gap = a - b
     side = h[:, 0] * gap[:, 1] - h[:, 1] * gap[:, 0]                 # + = left of the reference
-    w = LINE_BEND_M // step
-    cross = h[:-w, 0] * h[w:, 1] - h[:-w, 1] * h[w:, 0]               # + = bending left
-    bend = np.concatenate([np.full(w // 2, np.nan), cross, np.full(w - w // 2, np.nan)])
-    sign, cur = np.zeros(len(b)), 1.0
-    for i, c in enumerate(bend):
-        if c == c and abs(c) > LINE_BEND_MIN:
-            cur = 1.0 if c > 0 else -1.0
-        sign[i] = cur
-    first = next((i for i, c in enumerate(bend) if c == c and abs(c) > LINE_BEND_MIN), None)
-    if first is not None:
-        sign[:first] = sign[first]
+    sign = ls.bend_side(b, step)
     inside = side * sign
     return [None if x != x else round(float(x), 2) for x in inside]
 
@@ -670,6 +659,9 @@ class State:
         self.sheets: dict[str, Sheet] = {}
         self.sessions: dict[tuple[str, str], Session] = {}
         self.lap_folders: dict[str, Path] = {}
+        self.stretches: dict[str, tuple] = {}       # My lines: session -> (its files' signature, its runs)
+        self.studies: dict[tuple, list] = {}
+        self.lines_lock = threading.Lock()
         self.lock = threading.Lock()
 
     def path_of(self, rel: str) -> Path:
@@ -1079,6 +1071,97 @@ class State:
         se = self.own_session(g["sessions"][0])
         return cs.add_garage61(self.root, group, filename, text, se.lap(cs.corner_list(se.corners)[0][1]["ref_lap"]))
 
+    # ---- my lines: every run through a corner vs your absolute fastest (read-only, nothing is saved)
+    def line_groups(self) -> list[dict]:
+        """Every track and car with corners known, most recently driven first. A session needs no label sheet
+        of its own: the newest one with a sheet gives the corners."""
+        groups: dict[str, list[str]] = {}
+        for p in (self.root / "laps").glob("*/"):
+            if ls.lap_files(p):
+                groups.setdefault(cs.group_of(p.name), []).append(p.name)
+        out = []
+        for g, ss in groups.items():
+            ss.sort(key=cs.driven_at, reverse=True)
+            base = next((n for n in ss if corners_for(self.root, n, CURRENT_REFERENCE)), None)
+            if base:
+                out.append({"group": g, "sessions": ss, "base": base})
+        return sorted(out, key=lambda e: cs.driven_at(e["sessions"][0]), reverse=True)
+
+    def _studies(self, names: list[str], base: Session) -> list[tuple[dict, dict, dict]]:
+        """(section, corner, study) for every corner with a run, kept until a lap file changes."""
+        for n in set(self.stretches) - set(names):              # one choice of laps in memory at a time
+            del self.stretches[n]
+        for n in names:
+            folder = self.root / "laps" / n
+            sig = ls.signature(folder)
+            if self.stretches.get(n, (None,))[0] != sig:
+                self.stretches[n] = (sig, [{**s, "session": n} for s in ls.load_stretches(folder)])
+        key = (base.folder.name, tuple((n, self.stretches[n][0]) for n in names))
+        if key not in self.studies:
+            stretches = [s for n in names for s in self.stretches[n][1]]
+            measure = lambda seg, ff: {**corner_features(seg), **extra_features(seg, ff)}
+            found = [(cx, c, ls.study(stretches, c, measure, time_phases)) for cx, c in cs.corner_list(base.corners)]
+            self.studies = {key: [x for x in found if x[2]]}
+        return self.studies[key]
+
+    def lines(self, q: dict) -> dict:
+        """One corner: all your runs, what the fastest did differently, and one picked run against it in the
+        shape the label screen draws."""
+        g = next((e for e in self.line_groups() if e["group"] == q.get("group")), None)
+        if g is None:
+            raise ValueError("Pick a track first.")
+        names = [n for n in g["sessions"] if q.get("session", "all") in ("all", n)]
+        if not names:
+            raise ValueError("That session isn't there anymore.")
+        base = self.own_session(next((n for n in names if corners_for(self.root, n, CURRENT_REFERENCE)), g["base"]))
+        with self.lines_lock:
+            found = self._studies(names, base)
+        if not found:
+            raise ValueError("No clean run through a whole corner here yet.")
+        gain = lambda st: st["usual_s"] - st["best"]["time_s"] if st["usual_s"] is not None else None
+        i = next((n for n, (_, c, _) in enumerate(found) if c["name"] == q.get("corner")), None)
+        if i is None:                                            # start where repeating your best is worth most
+            i = max(range(len(found)), key=lambda n: gain(found[n][2]) or 0)
+        cx, c, st = found[i]
+        runs, best = st["runs"], st["best"]
+        pick = next((r for r in runs if r["id"] == q.get("run") and r["session"] == q.get("run_session") and r is not best), None)
+        typical = pick is None
+        if typical:                                              # closest to your usual time, with a line if possible
+            pool = [r for r in runs if not r["kind"] and r is not best] or [r for r in runs if r is not best] or [best]
+            mid = st["usual_s"] if st["usual_s"] is not None else best["time_s"]
+            pick = min(pool, key=lambda r: (not r["line"], abs(r["time_s"] - mid)))
+        a, b = cx["start_m"] - MARGIN_M, cx["end_m"] + MARGIN_M
+        tr = traces(pick["grid"], best["grid"], a, b)
+        at = int(np.argmin(np.abs(np.array(tr["dist"]) - c["start_m"])))
+        tr["gap"] = [round(x - tr["gap"][at], 3) for x in tr["gap"]]        # zero at the corner, whatever came before
+        both = pick["line"] and best["line"]
+        if not both:                                             # a line with GPS jumps is worse than none
+            tr["line"] = None
+            for who, r in (("run", pick), ("ref", best)):
+                if not r["line"]:
+                    tr[who].pop("lat", None)
+                    tr[who].pop("lon", None)
+        grid = np.array(tr["dist"], dtype=float)
+
+        def about(r: dict) -> dict:
+            number = r["lap"].rsplit("_try" if "_try" in r["lap"] else "_lap", 1)[-1].lstrip("0") or "0"
+            other = r["line"] and best["line"] and r is not best
+            return {**{k: r[k] for k in ("id", "session", "time_s", "kind", "line", "off", "faster", "way")},
+                    "name": ("try " if "_try" in r["lap"] else "lap ") + number, "reset": r["try"], "best": r is best, "picked": r is pick,
+                    "parts_s": r.get("parts_s", []), "side": ls.sideways(r["grid"], best["grid"], grid) if other else None}
+
+        diffs = [{**d, "label": FEATURES[d["key"]][0], "vals": [_clean(r["f"].get(d["key"])) for r in runs]} for d in st["diffs"]]
+        return {"lines": True, "i": i, "n": len(found), "names": [x["name"] for _, x, _ in found], "gains": [gain(s) for _, _, s in found],
+                "info": {"corner": c["name"], "session": pick["session"], "corner_delta_s": pick["time_s"] - best["time_s"],
+                         "reference": CURRENT_REFERENCE},
+                "corner": {"start_m": c["start_m"], "end_m": c["end_m"]},
+                "complex_span": {"start_m": cx["start_m"], "end_m": cx["end_m"]},
+                "traces": tr, "track": base.outline(base.lap(cs.corner_list(base.corners)[0][1]["ref_lap"])),
+                "features": feature_table(pick["seg"], best["seg"], cs.line_row(pick["seg"], best["seg"]) if both else pd.Series(dtype=float), {}),
+                "phases": [],
+                "study": {"runs": [about(r) for r in runs], "typical": typical, "n_sessions": len(names), "min_runs": ls.MIN_RUNS,
+                          "best_s": best["time_s"], "diffs": diffs, **{k: st[k] for k in ("usual_s", "n_normal", "gaps", "where", "speeds", "split", "part_names")}}}
+
     # ---- after labeling
     def make_relabel(self, rel: str) -> dict:
         p = self.path_of(rel)
@@ -1179,6 +1262,10 @@ def make_handler(state: State):
                     self._json(state.case(q))
                 elif u.path == "/api/case_item":
                     self._json(state.case_item(q))
+                elif u.path == "/api/line_groups":
+                    self._json({"groups": state.line_groups()})
+                elif u.path == "/api/lines":
+                    self._json(state.lines(q))
                 elif u.path == "/api/item":
                     self._json(state.item(q["sheet"], int(q.get("i", 0))))
                 else:
