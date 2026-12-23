@@ -59,23 +59,23 @@
   #study { flex-direction:column; min-height:0; overflow:hidden; } #studyBody { flex:1; min-height:0; overflow:auto; }
   #studyBody h4 { margin:10px 0 5px; font-size:13px; } #studyBody svg { display:block; overflow:visible; }
   .ltop { display:flex; align-items:center; gap:14px; font-size:12px; margin-bottom:6px; white-space:nowrap; } .ltop button { padding:3px 8px; }
-  .sumOnly { display:none; } body.sum .sumOnly { display:inline; } body.sum .notSum { display:none; } body.sum { --ref:#14185c; }
-  .shades { display:inline-block; width:90px; height:9px; border-radius:3px; margin-right:6px; vertical-align:middle; background:linear-gradient(90deg,#14185c,#2563c8,#269ea5,#8cc89b,#cdd5a5); }
-  .sline { display:inline-block; width:20px; height:4px; border-radius:2px; margin-right:7px; vertical-align:middle; } .ltop .seg, #legend .seg { align-items:center; flex-wrap:nowrap; gap:4px; }
+  body.lines { --ref:#14185c; } body.lines:not(.pick) #runkey, body:not(.pick) .pickOnly { display:none !important; }
+  .shades { display:inline-block; width:90px; height:9px; border-radius:3px; margin-right:6px; vertical-align:middle; background:linear-gradient(90deg,#14185c,#2563c8,#198296,#469650,#aa9114); }
+  .sline { display:inline-block; width:20px; height:4px; border-radius:2px; margin-right:7px; vertical-align:middle; } #legend .linesOnly button + button { margin-left:4px; } .ltop .seg, #legend .seg { align-items:center; flex-wrap:nowrap; gap:4px; }
   .wtag { display:inline-block; min-width:20px; text-align:center; border:1.5px solid #1d2330; border-radius:4px; margin-right:7px; font-size:12px; }
   table.rec tr.go { cursor:pointer; } table.rec tr.go:hover td { background:#eef3ff; } table.rec tr.on td { background:#e6ecfb; } table.rec tr.on .wtag { background:#1d2330; color:#fff; }
-  table.ways td:last-child, table.tops td:last-child { text-align:right; } table.tops td:first-child { font-weight:400; } table.rec td.top { color:#17663a; font-weight:700; } #studyBody p { margin:4px 0; }
-  body.sum #mapkey [data-k="others"] .tk { background:#2563c8 !important; } body.sum #mapkey [data-k="others"] .tk + .tk { background:#8cc89b !important; }
-  body.sum #mapkey [data-k="gap"], body.sum #mapkey [data-k="ticks"] { display:none; }
+  table.ways td:last-child, table.tops td:last-child { text-align:right; } table.tops td:first-child { font-weight:400; } #studyBody p { margin:4px 0; }
+  body.lines:not(.pick) #mapkey [data-k="gap"], body.lines:not(.pick) #mapkey [data-k="ticks"] { display:none; }
+  .loss-s { display:inline-block; border-radius:4px; padding:0 5px; color:var(--ink) !important; } .lossKey i { display:inline-block; width:60px; height:10px; border-radius:3px; margin:0 5px; vertical-align:middle; background:linear-gradient(90deg,#f1f3f7,#fde9b0,#f9bd8a,#f08c7c); }
+  #topN { display:flex; align-items:center; gap:4px; } #studyBody h3 { margin:0 0 4px; font-size:14.5px; } #studyBody h3.next { margin-top:16px; padding-top:12px; border-top:2px solid var(--line); }
   .ld { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; }
   .lrow { display:flex; justify-content:space-between; align-items:baseline; gap:10px; font-size:13px; }
   .won { display:flex; gap:6px; } .won div { flex:1; background:#f1f3f7; border-radius:6px; padding:4px 8px; font-size:12px; line-height:1.3; border:1px solid transparent; }
-  .won b { display:block; font-size:13px; white-space:nowrap; } .won .best { background:#e3f5ea; border-color:#17663a; } .won .sp { flex:1.9; }
+  .won b { display:block; font-size:13px; white-space:nowrap; } .won .sp { flex:1.9; }
   .dot { cursor:pointer; } .dot:hover circle:first-child { stroke:#1d2330; stroke-width:2.5; }
   table.rec td { padding:3px 6px; } table.rec td:first-child { font-weight:600; } table.rec tr.dim td:first-child { font-weight:400; }
   table.rec td.n, table.rec td:last-child, table.rec th { white-space:nowrap; } table.rec th.n { text-align:right; } table.rec .chip { margin:0; }
-  #others path { stroke:#8a93a3; stroke-width:1; opacity:.75; fill:none; } #others path.fast { stroke:#1d2330; stroke-width:1.4; opacity:.85; }
-  #others path.out { stroke-dasharray:4 3; opacity:.6; } #others path.hot { stroke:#d6453d !important; stroke-width:3.2 !important; opacity:1; }
+  #others path { fill:none; } .fade path[data-r]:not(.hot) { opacity:.22; } path[data-r].hot { stroke-width:3.6; }
   /* examples: the item screen, read-only, with your answer and Keep / Reject where the form sits */
   #examples { flex:1; min-height:0; overflow-y:auto; display:grid; gap:14px; align-content:start;
               padding:24px max(16px, calc((100% - 1080px) / 2)) 72px; }
@@ -236,7 +236,8 @@
   </div>
   <div id="info">
     <div class="card" id="mapcard">
-      <div class="top"><span class="mute" title="Scroll to zoom, drag to move, double-click to reset"><span class="notLines">Your line vs the reference</span><span class="linesOnly">All your lines</span> (scroll to zoom)</span>
+      <div class="top"><span class="mute" title="Scroll to zoom, drag to move, double-click to reset"><span class="notLines">Your line vs the reference (scroll to zoom)</span></span>
+        <span class="linesOnly"><span id="topN" title="How many of your fastest runs to draw, on the map and on the traces"></span></span>
         <span style="flex:1"></span><button id="exBtn" onclick="toggleExaggerate()" title="Draw the gap between the lines 5 times bigger">Gap ×5<kbd>L</kbd></button></div>
       <svg id="map"></svg>
       <svg id="track"></svg>
@@ -247,7 +248,7 @@
         <span class="k" data-k="T"><svg width="12" height="14"><path d="M6 2V12" stroke="#374151" stroke-width="3.2" stroke-linecap="round"/></svg><b class="pill">T</b> throttle on</span>
         <span class="k" data-k="gap">Gap shading <small>0</small><i class="ramp"></i><small><span id="gapMax">2</span> m</small></span>
         <span class="k" data-k="ticks"><i class="tk" style="background:#74c476;width:10px;height:2px"></i>10 m ticks</span>
-        <span class="k linesOnly" data-k="others"><i class="tk" style="background:#1d2330;width:10px;height:2px"></i><i class="tk" style="background:#8a93a3;width:10px;height:2px"></i>other runs</span>
+        <span class="k linesOnly" data-k="others"><i class="tk" style="background:#2563c8;width:10px;height:2px"></i><i class="tk" style="background:#469650;width:10px;height:2px"></i>other runs</span>
       </div>
     </div>
     <div class="card" id="evid">
@@ -263,12 +264,13 @@
   </div>
   <div class="card" id="charts">
     <div id="legend">
-      <span><span class="sw" style="background:var(--run)"></span><span id="runname">This run</span></span>
+      <span id="runkey"><span class="sw" style="background:var(--run)"></span><span id="runname">This run</span></span>
       <span><span class="sw" style="background:var(--ref)"></span><span id="refname">Reference</span></span>
+      <span class="linesOnly"><i class="shades"></i>to slowest shown</span>
       <span class="notLines"><span class="sw" style="background:#e9ecf2;height:10px"></span>Corner</span>
       <span class="loss"><span class="sw" style="border-top:2px dashed #e08a00;height:0"></span>Loss starts</span>
       <span class="grow" style="flex:1"></span>
-      <span class="seg linesOnly"><button data-p="summary" onclick="setPanel('summary')">Summary</button><button data-p="study" onclick="setPanel('study')">Repeat my best</button><button data-p="traces" onclick="setPanel('traces')" title="Speed, pedals and time gap of the picked run against your fastest">Traces</button><kbd title="T steps through these">T</kbd></span>
+      <span class="seg linesOnly"><button data-p="overview" onclick="setPanel('overview')">Overview</button><button data-p="traces" onclick="setPanel('traces')" title="Speed, pedals and time gap of the runs shown, against your fastest">Traces</button><kbd title="T switches between these">T</kbd></span>
       <span class="seg"><button id="pSteer" onclick="togglePanel('steer')">Steering<kbd>S</kbd></button><button id="pGear" onclick="togglePanel('gear')">Gear<kbd>G</kbd></button></span>
       <span class="seg"><button id="vCorner" onclick="setView('corner')">Corner</button><button id="vSection" onclick="setView('section')">Section</button></span>
     </div>
@@ -276,9 +278,8 @@
   </div>
 
   <div class="card linesOnly" id="study">
-    <div class="ltop"><span class="sumOnly"><i class="shades"></i>fastest to slowest</span>
-      <span class="notSum"><i class="ld" style="background:var(--ref)"></i>Fastest</span><span class="notSum"><i class="ld" style="background:var(--run)"></i>Picked</span><span class="notSum"><i class="ld" style="background:#1d2330"></i>Next fastest</span><span class="notSum"><i class="ld" style="border:1.5px solid #8a93a3"></i>Rest</span>
-      <span style="flex:1"></span><span class="seg"><button data-p="summary" onclick="setPanel('summary')">Summary</button><button data-p="study" onclick="setPanel('study')">Repeat my best</button><button data-p="traces" onclick="setPanel('traces')" title="Speed, pedals and time gap of the picked run against your fastest">Traces</button><kbd title="T steps through these">T</kbd></span></div>
+    <div class="ltop"><span><i class="shades"></i>fastest to slowest shown</span><span class="pickOnly"><i class="ld" style="background:var(--run)"></i>Picked</span><span class="lossKey">Time lost: 0<i></i>0.3 s+</span>
+      <span style="flex:1"></span><span class="seg"><button data-p="overview" onclick="setPanel('overview')">Overview</button><button data-p="traces" onclick="setPanel('traces')" title="Speed, pedals and time gap of the runs shown, against your fastest">Traces</button><kbd title="T switches between these">T</kbd></span></div>
     <div id="studyBody"></div>
   </div>
 
@@ -496,7 +497,7 @@ function showPage(page, tab) {          // page: home, case or item; tab: which 
     document.getElementById("runname").textContent = "This run";
   }
   document.body.classList.toggle("lines", tab === "lines");
-  if (tab !== "lines") document.body.classList.remove("sum");
+  if (tab !== "lines") document.body.classList.remove("pick");
   document.body.classList.toggle("case", tab !== "home");      // read-only: no form, nothing to tick
   document.body.classList.toggle("ex", tab === "examples");
 }
@@ -623,11 +624,13 @@ async function openCase(i) {
 
 // ------------------------------------------------------------ my lines (Albert, Dec 23)
 // Every run through a corner against your absolute fastest one, and what that one did differently. Read-only.
-const LINES = {groups:null, group:"", session:"all", corner:"", run:"", run_session:"", panel:"summary", way:"", showAll:false, exag:true, mapShow:{gap:false, ticks:false}};
-const REST = "#8a93a3", FASTER = "#1d2330";                // other runs, and your next fastest ones
+const LINES = {groups:null, group:"", session:"all", corner:"", run:"", run_session:"", panel:"overview", way:"", top:5, showAll:false, exag:true, mapShow:{gap:false, ticks:false}};
 if (typeof REMOTE !== "undefined") document.getElementById("linesLink").classList.add("hidden");   // home only: needs your lap files
-const inSummary = () => !!(S.data && S.data.lines && LINES.panel === "summary");
 const lineRuns = () => S.data.study.runs;
+const isPicked = () => !!(S.data && S.data.lines && !S.data.study.typical);       // you chose a run to compare, drawn in red
+const inWay = () => lineRuns().filter(r => !r.kind && !r.best && (!LINES.way || r.way === LINES.way));
+// The runs drawn on the map and the traces: your fastest one, then the next fastest up to the limit
+const shownRuns = () => [lineRuns().find(r => r.best), ...inWay().slice(0, LINES.top ? LINES.top - 1 : undefined)];
 const runName = r => `${r.name}${S.data.study.n_sessions > 1 ? `, ${sessWhen(r.session)}` : ""}`;
 function keepLines() {
   try { localStorage.setItem("lines", JSON.stringify({...LINES, groups:null, way:""})); } catch (e) {}
@@ -668,62 +671,68 @@ async function linesSet(v) {              // a new track, session or corner star
 }
 async function pickRun(r) {
   if (!r) return;
-  if (inSummary()) LINES.panel = "study";                 // from the summary, a click opens the comparison
-  else if (r.picked) return;
-  Object.assign(LINES, r.best ? {run:"", run_session:""} : {run:r.id, run_session:r.session});
-  try { await loadLines(); } catch (e) { linesMessage(e.message, true); }
+  const at = document.getElementById("studyBody").scrollTop;
+  Object.assign(LINES, r.best || r.picked && isPicked() ? {run:"", run_session:""} : {run:r.id, run_session:r.session});     // picking it again clears it
+  hotLine(null); document.getElementById("tip").style.display = "none";
+  try { await loadLines(); } catch (e) { return linesMessage(e.message, true); }
+  document.getElementById("studyBody").scrollTop = at;
 }
 function stepRun(k) {                     // left / right: the next faster or slower run
-  if (inSummary()) return;
-  const rs = lineRuns().filter(r => !r.best), i = rs.findIndex(r => r.picked);
+  const rs = lineRuns().filter(r => !r.best && !r.kind), i = isPicked() ? rs.findIndex(r => r.picked) : -1;
   pickRun(rs[i + k]);
 }
+function setTop(n) { LINES.top = n; keepLines(); drawPlots(); }
 function showPanel() {
-  const traces = LINES.panel === "traces";
+  const traces = LINES.panel === "traces", n = inWay().length + 1;
   document.getElementById("study").classList.toggle("hidden", traces);
   document.getElementById("charts").classList.toggle("hidden", !traces);
-  document.body.classList.toggle("sum", LINES.panel === "summary");
-  document.querySelectorAll("button[data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === LINES.panel));
+  document.body.classList.toggle("pick", isPicked());
+  document.querySelectorAll("button[data-p]").forEach(b => b.classList.toggle("on", (b.dataset.p === "traces") === traces));
+  document.getElementById("topN").innerHTML = "Show fastest " + [3, 5, 10, 0].map(k =>
+    `<button class="${LINES.top === k ? "on" : ""}" ${k && k >= n && LINES.top !== k ? "disabled" : ""} onclick="setTop(${k})">${k || `All ${n}`}</button>`).join("");
 }
-// ---- corner summary: every line shaded by speed, and the different ways through the corner
-const SHADES = [[20, 24, 92], [37, 99, 200], [38, 158, 165], [140, 200, 155], [205, 213, 165]];      // fastest to slowest
-function shade(r) {                       // by rank among the runs that count
-  const rs = lineRuns().filter(x => !x.kind), t = Math.max(rs.indexOf(r), 0) / Math.max(rs.length - 1, 1) * (SHADES.length - 1), i = Math.min(Math.floor(t), SHADES.length - 2);
-  return `rgb(${SHADES[i].map((v, k) => Math.round(v + (SHADES[i + 1][k] - v) * (t - i))).join(",")})`;
+// ---- the runs shown, shaded fastest to slowest, and the different ways through the corner
+const SHADES = [[20, 24, 92], [37, 99, 200], [25, 130, 150], [70, 150, 80], [170, 145, 20]];      // fastest to slowest
+function ramp(stops, f) {                  // f from 0 to 1 along a list of colors
+  const t = Math.min(Math.max(f, 0), 1) * (stops.length - 1), i = Math.min(Math.floor(t), stops.length - 2);
+  return `rgb(${stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * (t - i))).join(",")})`;
 }
+function shade(r) {                       // by rank among the runs drawn, so a short list still uses every color
+  const rs = shownRuns();
+  return ramp(SHADES, Math.max(rs.indexOf(r), 0) / Math.max(rs.length - 1, 1));
+}
+// Time lost, the darker the worse. The same scale everywhere: 0.1 and 0.3 s are the sheets' size steps
+const LOSS = [[241, 243, 247], [253, 233, 176], [249, 189, 138], [240, 140, 124]], LOSS_FULL_S = 0.3;
+const lossTag = (v, text) => `<span class="loss-s" style="background:${ramp(LOSS, v / LOSS_FULL_S)}">${text}</span>`;
 function setWay(w) { LINES.way = LINES.way === w ? "" : w; drawPlots(); }
-function drawSummary(box, W) {
-  const st = S.data.study, runs = st.runs, normal = runs.filter(r => !r.kind), sp = st.split;
+function summaryHtml(W) {
+  const st = S.data.study, runs = st.runs, normal = runs.filter(r => !r.kind), sp = st.split, pick = runs.find(r => r.picked);
   const span = Math.max(0.05, ...normal.map(r => r.time_s - st.best_s)), s2 = v => (v < 0.005 && v > -0.005 ? "0.00" : signed(v, 2));
   const parts = st.part_names.map(n => `<th class="n">${pretty(n)}</th>`).join("");
   let ways;
   if (!sp) ways = `<p>Too few clean runs with a GPS line to compare ways through this corner yet.</p>`;
   else if (!sp.ways.length) ways = `<p><b>One way so far.</b> Your ${sp.n} runs follow the same line, mostly within ${sp.spread_m.toFixed(1)} m of its middle. Try something clearly different and it will show up here as its own way.</p>`;
   else {
-    const a = sp.ways[0], b = sp.ways[1], low = st.part_names.map((_, i) => Math.min(...sp.ways.map(w => w.parts[i]))), high = st.part_names.map((_, i) => Math.max(...sp.ways.map(w => w.parts[i])));
+    const a = sp.ways[0], b = sp.ways[1];
     ways = `<p style="margin:0 0 6px"><b>${sp.clear ? `Way ${a.name} is your best way: usually ${(b.usual_s - a.usual_s).toFixed(2)} s quicker than ${b.name}.` : "No way is clearly faster yet. The differences could be luck."}</b>
         ${sp.separate ? "" : `<span class="mute">These are variations that blend into each other, not separate lines.</span>`}</p>
       <table class="rec ways"><tr><th>Way, vs your average line</th><th class="n">Runs</th><th class="n">Best</th><th class="n">Usual</th>${parts}<th class="n" title="Speed at the slowest point">Slowest</th></tr>
       ${sp.ways.map(w => `<tr tabindex="0" data-w="${w.name}" class="go ${LINES.way === w.name ? "on" : ""}"><td><b class="wtag">${w.name}</b>${esc(w.words)}</td><td class="n">${w.n}</td>
         <td class="n" ${w.has_best ? 'title="Your fastest run is one of these"' : ""}>${w.has_best ? "★ " : ""}${w.best_s.toFixed(2)}</td><td class="n"><b>${w.usual_s.toFixed(2)}</b></td>
-        ${w.parts.map((v, i) => `<td class="n ${v === low[i] && high[i] - low[i] >= 0.03 ? "top" : ""}">${s2(v)}</td>`).join("")}<td class="n">${Math.round(w.min_kmh)}</td></tr>`).join("")}</table>
-      <div class="mute" style="font-size:12px;margin-top:5px">Click a way to see only its lines. ★ = has your fastest run. Entry to full throttle: usual seconds lost to that run, best way in green.${sp.one_offs ? ` ${sp.one_offs} one-off line${sp.one_offs > 1 ? "s" : ""} not in any way.` : ""}</div>`;
+        ${w.parts.map(v => `<td class="n">${lossTag(v, s2(v))}</td>`).join("")}<td class="n">${Math.round(w.min_kmh)}</td></tr>`).join("")}</table>
+      <div class="mute" style="font-size:12px;margin-top:5px">Click a way to see only its lines. ★ = has your fastest run. Entry to full throttle: usual seconds lost to that run.${sp.one_offs ? ` ${sp.one_offs} one-off line${sp.one_offs > 1 ? "s" : ""} not in any way.` : ""}</div>`;
   }
-  const top = normal.slice(0, 5);
-  box.innerHTML = `<div class="lrow"><b>Your ${normal.length} run${normal.length === 1 ? "" : "s"}</b><span class="mute">fastest on the left</span></div>
-    <svg width="${W}" height="46" viewBox="0 0 ${W} 46">${dotStrip(normal.map(r => ({run:r, v:r.time_s})), W, 46, 4.5, st.best_s, st.best_s + span)}</svg>
-    <h4>Ways through the corner</h4>${ways}
-    <h4 style="margin-top:14px">Your fastest lines</h4>
+  const shown = shownRuns().slice(0, 10), out = [...new Set(runs.filter(r => r.kind).map(r => r.kind))], left = runs.length - normal.length;
+  const red = !isPicked() ? "" : `<p><b style="color:#b42318">Red: ${esc(runName(pick))}</b>, ${signed(pick.time_s - st.best_s, 2)} s${pick.kind ? ` (${pick.kind}, not counted)` : ""}${pick.line ? "" : ", no usable GPS line"}. <a onclick="pickRun(lineRuns().find(r => r.picked))">Clear</a></p>`;
+  return `<div class="lrow"><h3>Summary</h3><a onclick="document.getElementById('repeat').scrollIntoView({behavior:'smooth'})">Repeat my best ↓</a></div>
+    <div class="lrow"><b>Your ${normal.length} run${normal.length === 1 ? "" : "s"}</b><span class="mute">fastest on the left · hollow = not drawn</span></div>
+    <svg id="timeStrip" width="${W}" height="46" viewBox="0 0 ${W} 46">${dotStrip(normal.map(r => ({run:r, v:r.time_s})), W, 46, 4.5, st.best_s, st.best_s + span)}</svg>${red}
+    <h4>Your fastest lines${LINES.way ? `, way ${LINES.way}` : ""}</h4>
     <table class="rec tops"><tr><th>Run</th><th class="n">Time</th><th class="n">Gap</th>${parts}${sp && sp.ways.length ? `<th class="n">Way</th>` : ""}</tr>
-    ${top.map(r => `<tr class="go" tabindex="0" data-r="${runs.indexOf(r)}"><td><i class="sline" style="background:${shade(r)}"></i>${esc(runName(r))}${r.reset ? ` <span class="mute">reset practice</span>` : ""}</td><td class="n">${r.time_s.toFixed(3)}</td><td class="n">${r.best ? "" : signed(r.time_s - st.best_s, 2)}</td>
-      ${r.parts_s.map(v => `<td class="n">${r.best ? "" : s2(v)}</td>`).join("")}${sp && sp.ways.length ? `<td class="n">${r.way || "–"}</td>` : ""}</tr>`).join("")}</table>
-    <div class="mute" style="font-size:12px;margin-top:5px">Click a run to compare it with your fastest.</div>`;
-  const press = (el, f) => { el.onclick = f; el.onkeydown = e => { if (e.key === "Enter") { e.stopPropagation(); f(); } }; };
-  box.querySelectorAll("tr[data-w]").forEach(tr => press(tr, () => setWay(tr.dataset.w)));
-  box.querySelectorAll("tr[data-r]").forEach(tr => {
-    press(tr, () => pickRun(runs[+tr.dataset.r]));
-    tr.onmouseenter = () => hotLine(runs[+tr.dataset.r]); tr.onmouseleave = () => hotLine(null);
-  });
+    ${shown.map(r => `<tr class="go ${r.picked && isPicked() ? "on" : ""}" tabindex="0" data-r="${runs.indexOf(r)}"><td><i class="sline" style="background:${shade(r)}"></i>${esc(runName(r))}${r.reset ? ` <span class="mute">reset practice</span>` : ""}</td><td class="n">${r.time_s.toFixed(3)}</td><td class="n">${r.best ? "" : lossTag(r.time_s - st.best_s, signed(r.time_s - st.best_s, 2))}</td>
+      ${r.parts_s.map(v => `<td class="n">${r.best ? "" : lossTag(v, s2(v))}</td>`).join("")}${sp && sp.ways.length ? `<td class="n">${r.way || "–"}</td>` : ""}</tr>`).join("")}</table>
+    <div class="mute" style="font-size:12px;margin-top:5px">${normal.length > 1 ? "Click a run, a dot or a line to compare it with your fastest, in red." : "Only one run here so far."}${left ? ` ${left} not counted (${out.join(", ")}).` : ""}</div>
+    <h4 style="margin-top:14px">Ways through the corner</h4>${ways}`;
 }
 function setPanel(p) { LINES.panel = p; keepLines(); drawPlots(); }
 function drawLines() {
@@ -737,15 +746,15 @@ function drawLines() {
       <select aria-label="Sessions" onchange="linesSet({session:this.value})">${opt("all", `All sessions (${g.sessions.length})`, LINES.session)}${g.sessions.map(s => opt(s, sessWhen(s), LINES.session)).join("")}</select></span></div>`;
   document.getElementById("chips").innerHTML = "";
   document.getElementById("caseNav").innerHTML = d.names.map((n, j) => `<button class="${j === d.i ? "on" : ""}" onclick="linesSet({corner:'${esc(n)}'})" title="Your usual run here is this much slower than your fastest">${esc(n)}${
-    d.gains[j] === null ? "" : ` <small>${d.gains[j].toFixed(2)} s</small>`}</button>`).join("") + `<span class="mute" style="font-size:12px">seconds to win by repeating your fastest</span>`;
+    d.gains[j] === null ? "" : ` <small>${lossTag(d.gains[j], d.gains[j].toFixed(2) + " s")}</small>`}</button>`).join("") + `<span class="mute" style="font-size:12px">usual time lost to your fastest</span>`;
   document.getElementById("refname").textContent = `Your fastest (${best.name})`;
   document.getElementById("runname").textContent = `${best === pick ? "Same run" : pick.name[0].toUpperCase() + pick.name.slice(1)}`;
   drawPlots();                            // draws the map, the charts and, through drawStudy, the panel beside them
 }
 // One row of dots, a dot per run. Dots that would overlap stack up, so a pile means "you often do this".
-function dotStrip(items, W, H, r, lo, hi) {   // items: {run, v, open}; returns svg text
+function dotStrip(items, W, H, r, lo, hi) {   // items: {run, v}; returns svg text. Filled = drawn on the map
   const X = v => r + 3 + Math.min(Math.max((v - lo) / (hi - lo || 1), 0), 1) * (W - 2 * r - 6), placed = [];
-  const rank = it => it.run.best ? 3 : it.run.picked && !inSummary() ? 2 : it.run.faster ? 1 : 0, size = it => rank(it) > 1 ? r + 1.5 : r;
+  const on = new Set(shownRuns()), red = isPicked(), rank = it => it.run.best ? 3 : it.run.picked && red ? 2 : on.has(it.run) ? 1 : 0, size = it => rank(it) > 1 ? r + 1.5 : r;
   const mid = H / 2, step = r * 0.6, max = H / 2 - r - 1;
   for (const it of [...items].sort((a, b) => rank(b) - rank(a))) {
     const x = X(it.v); let y = mid;
@@ -757,28 +766,30 @@ function dotStrip(items, W, H, r, lo, hi) {   // items: {run, v, open}; returns 
     placed.push({x, y, it});
   }
   return `<line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="#e5e7eb"/>` + placed.reverse().map(({x, y, it}) => {
-    const q = it.run, sum = inSummary(), big = q.best || q.picked && !sum, col = sum ? shade(q) : q.best ? "var(--ref)" : q.picked ? "var(--run)" : q.faster ? FASTER : REST;
-    return `<g class="dot" data-r="${lineRuns().indexOf(q)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${size(it)}" fill="${it.open || !(sum || big || q.faster) ? "#fff" : col}" stroke="${big && !it.open ? "#fff" : col}" stroke-width="${big && !it.open ? 1 : 1.3}" ${it.open ? 'stroke-dasharray="2 1.5"' : ""}/>
+    const q = it.run, k = rank(it), col = k === 2 ? "var(--run)" : k ? shade(q) : "#8a93a3";
+    return `<g class="dot" data-r="${lineRuns().indexOf(q)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${size(it)}" fill="${k ? col : "#fff"}" stroke="${k > 1 ? "#fff" : col}" stroke-width="${k > 1 ? 1 : 1.3}"/>
       <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r + 4}" fill="transparent"/></g>`;
   }).join("");
 }
 function drawStudy() {
-  const d = S.data, st = d.study, runs = st.runs, best = runs.find(r => r.best), pick = runs.find(r => r.picked);
   if (LINES.panel === "traces") return;
-  const box = document.getElementById("studyBody"), W = box.clientWidth - 6;
-  if (LINES.panel === "summary") { drawSummary(box, W); return wireDots(box, runs); }
-  // time: every run, fastest on the left; far slower ones sit at the right edge
-  const normal = runs.filter(r => !r.kind), span = Math.max(0.05, ...normal.map(r => r.time_s - st.best_s));
-  const left = runs.length - normal.length, kinds = [...new Set(runs.filter(r => r.kind).map(r => r.kind))];
-  const pickText = best === pick ? "Only one run here so far." : `<b style="color:#b42318">Red: ${esc(runName(pick))}</b>, ${signed(pick.time_s - st.best_s, 2)} s${pick.kind ? ` (${pick.kind})` : st.typical ? " (your typical run)" : ""}. <span class="mute">Click a dot or a line to pick another.</span>`;
-  const timeStrip = `<div class="lrow"><b>Your ${normal.length} run${normal.length === 1 ? "" : "s"}</b><span class="mute">fastest on the left${left ? ` · dashed = not counted (${kinds.join(", ")})` : ""}</span></div>
-    <svg id="timeStrip" width="${W}" height="46" viewBox="0 0 ${W} 46">${dotStrip(runs.map(r => ({run:r, v:r.time_s, open:!!r.kind})), W, 46, 4.5, st.best_s, st.best_s + span)}</svg>
-    <div class="lrow" style="margin-bottom:8px"><span>${pickText}</span></div>`;
+  const st = S.data.study, runs = st.runs, box = document.getElementById("studyBody"), W = box.clientWidth - 6;
+  box.innerHTML = summaryHtml(W) + repeatHtml(W);
+  const press = (el, f) => { el.onclick = f; el.onkeydown = e => { if (e.key === "Enter") { e.stopPropagation(); f(); } }; };
+  box.querySelectorAll("tr[data-w]").forEach(tr => press(tr, () => setWay(tr.dataset.w)));
+  box.querySelectorAll("tr[data-r]").forEach(tr => {
+    press(tr, () => pickRun(runs[+tr.dataset.r]));
+    tr.onmouseenter = () => hotLine(runs[+tr.dataset.r]); tr.onmouseleave = () => hotLine(null);
+  });
+  wireDots(box, runs);
+}
+function repeatHtml(W) {
+  const st = S.data.study, runs = st.runs;
   // where it was won
-  const where = st.where.slice().sort((a, b) => a.s - b.s)[0], came = st.speeds.find(x => x.key === "entry_kmh");
+  const came = st.speeds.find(x => x.key === "entry_kmh");
   const SP = {entry_kmh:"in", min_kmh:"slowest", exit_kmh:"out"};
-  const won = !st.where.length ? "" : `<h4>Where it won time, vs your usual run</h4><div class="won">${st.where.map(p => `<div class="${p === where && p.s < -0.02 ? "best" : ""}">${pretty(p.name)}<b>${signed(p.s, 2)} s</b></div>`).join("")}
-      <div class="sp">Speed, km/h<b>${st.speeds.map(x => `${SP[x.key]} ${Math.round(x.fast)} <span class="mute">(${Math.abs(x.diff) < 0.5 ? "same" : signed(x.diff, 0)})</span>`).join(" · ")}</b></div></div>
+  const won = !st.where.length ? "" : `<h4>Where your usual run loses time to it</h4><div class="won">${st.where.map(p => `<div style="background:${ramp(LOSS, -p.s / LOSS_FULL_S)}">${pretty(p.name)}<b>${signed(-p.s, 2)} s</b></div>`).join("")}
+      <div class="sp">Its speed, km/h (vs usual)<b>${st.speeds.map(x => `${SP[x.key]} ${Math.round(x.fast)} <span class="mute">(${Math.abs(x.diff) < 0.5 ? "same" : signed(x.diff, 0)})</span>`).join(" · ")}</b></div></div>
     ${came && came.clear && came.diff >= 1.5 ? `<div class="mute" style="margin-top:4px;font-size:12.5px">It arrived ${came.diff.toFixed(0)} km/h faster, so part of this was won before the corner.</div>` : ""}`;
   // what it did differently
   const few = st.n_normal - 1 < st.min_runs, order = {repeat:0, once:1};
@@ -789,21 +800,20 @@ function drawStudy() {
              against:[``, "Faster runs do the opposite", "Your other faster runs lean the other way, so there may be time left here."], "":[``, "Nothing clear", "Within your normal spread, and no pattern in your other runs"]};
   const SW = Math.max(110, Math.round(W * 0.26));
   const strip = x => {
-    const it = runs.map((r, j) => ({run:r, v:x.vals[j], open:!!r.kind})).filter(i => i.v !== null && i.v !== undefined && (!i.run.kind || i.run.picked));
+    const it = runs.map((r, j) => ({run:r, v:x.vals[j]})).filter(i => i.v !== null && i.v !== undefined && (!i.run.kind || i.run.picked && isPicked()));
     const s = it.filter(i => !i.run.kind).map(i => i.v).sort((a, b) => a - b), q = p => s[Math.min(s.length - 1, Math.floor(p * s.length))];
     const lo = Math.min(q(0.05), x.fast), hi = Math.max(q(0.95), x.fast);      // one odd run shouldn't squash the rest
     return `<svg width="${SW}" height="30" viewBox="0 0 ${SW} 30">${dotStrip(it, SW, 30, 3, lo, hi === lo ? lo + 1 : hi)}</svg>`;
   };
   const unit = x => x.key === "peak_brake" || x.key === "min_throttle" ? v => Math.round(v * 100) + "%" : x.key.startsWith("line_") ? null : v => Math.round(v) + " m";
-  const table = !st.diffs.length ? `<p class="mute">${best === pick ? "Drive this corner a few more times to see what your fastest run did differently." : "Too few runs to compare yet."}</p>`
+  const table = !st.diffs.length ? `<p class="mute">${runs.length === 1 ? "Drive this corner a few more times to see what your fastest run did differently." : "Too few runs to compare yet."}</p>`
     : `<div class="lrow" style="margin-top:10px"><h4 style="margin:0">To repeat it, compared with your usual</h4><a onclick="LINES.showAll = !LINES.showAll; drawStudy()">${LINES.showAll ? "show fewer" : `show all ${st.diffs.length}`}</a></div>
     ${main.length ? "" : `<p style="margin:6px 0">No single input stands out: this was your usual run with small gains added up.</p>`}
     ${rows.length ? `<table class="rec"><tr><th>Do this</th><th class="n">Fastest</th><th class="n">Usual</th><th>All your runs <span class="mute" style="font-weight:400">low → high</span></th><th>Seen in others?</th></tr>
       ${rows.map(x => { const u = unit(x), v = V[x.says]; return `<tr class="${x.says in order ? "" : "dim"}"><td>${x.same ? `${esc(x.label)}: about the same` : esc(x.do)}</td><td class="n">${u ? u(x.fast) : ""}</td><td class="n">${u ? u(x.usual) : ""}</td>
         <td>${strip(x)}</td><td title="${esc(v[2])}">${v[0] ? `<span class="chip ${v[0]}">${v[1]}</span>` : `<span class="mute">${v[1]}</span>`}</td></tr>`; }).join("")}</table>` : ""}
     <div class="mute" style="font-size:12px;margin-top:6px">Meters are from the corner start.${st.gaps ? ` ${st.gaps} run${st.gaps > 1 ? "s" : ""} left out: samples missing.` : ""}</div>`;
-  box.innerHTML = timeStrip + won + table;
-  wireDots(box, runs);
+  return `<h3 class="next" id="repeat">Repeat my best</h3>` + won + table;
 }
 function wireDots(box, runs) {
   box.querySelectorAll(".dot").forEach(g => {
@@ -820,9 +830,13 @@ function runTip(ev, r) {
   tip.style.left = Math.min(ev.clientX + 12, innerWidth - tip.offsetWidth - 8) + "px";
   tip.style.top = Math.max(8, ev.clientY - tip.offsetHeight - 10) + "px";
 }
-function hotLine(r) {                     // the hovered run's line, drawn strong on the map
-  const g = document.getElementById("others"); if (!g) return;
-  g.querySelectorAll("path").forEach(p => p.classList.toggle("hot", !!r && lineRuns()[+p.dataset.r] === r));
+function hotLine(r) {                     // the hovered run, drawn strong on the map and the traces while the others fade
+  for (const id of ["others", "plot"]) {
+    const g = document.getElementById(id); if (!g) continue;
+    let any = false;
+    g.querySelectorAll("path[data-r]").forEach(p => { const on = !!r && lineRuns()[+p.dataset.r] === r; p.classList.toggle("hot", on); any = any || on; });
+    g.classList.toggle("fade", any);
+  }
 }
 
 // ------------------------------------------------------------ examples (Albert, Dec 22)
@@ -1331,42 +1345,47 @@ function drawPlots() {
   shown.forEach(p => p.h = Math.max(24, Math.floor(p.w * unit)));
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   const X = x => L + (x - x0) / (x1 - x0) * (W - L - R);
-  let out = "", y = 4;
+  let out = "", names = "", y = 4;         // names go on last, so no line runs through them
   const growsAt = d.info.gap_grows_at_m != null ? c.start_m + d.info.gap_grows_at_m : null;
   S.geo = {X, x0, x1, L, R, W, idx, panels:[]};
   for (const p of shown) {
     if (p.k === "line" && !T.line) continue;
     const series = (p.k === "gap" || p.k === "line") ? [["run", idx.map(j => T[p.k][j])]] :
       [["ref", T.ref[p.k] ? idx.map(j => T.ref[p.k][j]) : null], ["run", T.run[p.k] ? idx.map(j => T.run[p.k][j]) : null]];
+    if (d.lines) {                         // every run shown, slowest underneath, the picked one in red on top
+      if (!isPicked()) series.splice(series.findIndex(s => s[0] === "run"), 1);
+      series.unshift(...shownRuns().filter(r => r.tr && r.tr[p.k] && !(r.picked && isPicked())).reverse().map(r => ["run", idx.map(j => r.tr[p.k][j]), r]));
+    }
     let vals = series.flatMap(s => s[1] || []).filter(v => v !== null);
     if (p.k === "gap" || p.k === "line") vals.push(0);
     let lo = p.lo ?? Math.min(...vals), hi = p.hi ?? Math.max(...vals);
     if (p.lo === undefined) { const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad; }
     if (p.k === "gear") { lo = Math.floor(Math.min(...vals)) - 0.5; hi = Math.ceil(Math.max(...vals)) + 0.5; }
-    const Y = v => y + p.h - (v - lo) / (hi - lo) * p.h;
-    S.geo.panels.push({p, Y, y});
+    const top = y, Y = v => top + p.h - (v - lo) / (hi - lo) * p.h;
+    S.geo.panels.push({p, Y, y, series});
     out += `<rect x="${X(Math.max(c.start_m, x0))}" y="${y}" width="${Math.max(0, X(Math.min(c.end_m, x1)) - X(Math.max(c.start_m, x0)))}" height="${p.h}" fill="#e9ecf2"/>`;
     out += `<rect x="${L}" y="${y}" width="${W - L - R}" height="${p.h}" fill="none" stroke="#e5e7eb"/>`;
-    out += `<text x="${L + 6}" y="${y + 13}" font-size="11" font-weight="600" fill="#6b7280" paint-order="stroke" stroke="#fff" stroke-width="3">${p.name}</text>`;
+    names += `<text x="${L + 6}" y="${y + 13}" font-size="11" font-weight="600" fill="#6b7280" paint-order="stroke" stroke="#fff" stroke-width="3">${p.name}</text>`;
     const ticks = p.k === "gear" ? [] : p.lo !== undefined ? [] : [lo + (hi - lo) * 0.12, hi - (hi - lo) * 0.25];
     for (const t of ticks) out += `<text x="${L - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="10" fill="#9aa1ad">${Math.abs(hi - lo) < 3 ? t.toFixed(2) : Math.round(t)}</text>`;
     if (p.k === "gap" || p.k === "line") out += `<line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--ref)" stroke-width="1"/>`;
     if (growsAt !== null && growsAt >= x0 && growsAt <= x1)
       out += `<line x1="${X(growsAt)}" x2="${X(growsAt)}" y1="${y}" y2="${y + p.h}" stroke="#e08a00" stroke-width="1.5" stroke-dasharray="5 4"/>`;
-    for (const [who, v] of series) {
+    for (const [who, v, r] of series) {
       if (!v) continue;
       let path = "", pen = false;
       v.forEach((val, j) => {
         if (val === null) { pen = false; return; }
         path += (pen ? "L" : "M") + X(T.dist[idx[j]]).toFixed(1) + "," + Y(val).toFixed(1); pen = true;
       });
-      out += `<path d="${path}" fill="none" stroke="var(--${who})" stroke-width="${who === "run" ? 1.6 : 1.4}" ${p.k === "gear" ? 'stroke-linejoin="miter"' : ""}/>`;
+      out += `<path d="${path}" fill="none" ${r ? `data-r="${lineRuns().indexOf(r)}" stroke="${shade(r)}"` : `stroke="var(--${who})"`} stroke-width="${r ? 1.3 : d.lines ? 2 : who === "run" ? 1.6 : 1.4}" ${p.k === "gear" ? 'stroke-linejoin="miter"' : ""}/>`;
     }
     // ABS on the brake line, wheelspin or slide on the throttle line: the same line, recoloured where it happens
     const flagKey = p.k === "brake" ? "abs" : p.k === "throttle" ? "grip" : null;
-    if (flagKey) {
+    if (flagKey && (!d.lines || isPicked())) {
       let any = false;
-      for (const [who, v] of series) {
+      for (const [who, v, r] of series) {
+        if (r) continue;
         const fl = T[who] && T[who][flagKey];
         if (!v || !fl) continue;
         let path = "", pen = false;
@@ -1379,7 +1398,7 @@ function drawPlots() {
       const what = flagKey === "abs" ? "ABS" : "spin or slide (est.)";
       const has = flagKey === "abs" ? (T.run.abs || T.ref.abs) : true;
       const nameW = p.name.length * 6.6 + 14;
-      out += `<text x="${L + 6 + nameW}" y="${y + 13}" font-size="11" font-weight="600" fill="#6b7280" paint-order="stroke" stroke="#fff" stroke-width="3">${has ? `${what}${any ? "" : ": none here"} <tspan fill="var(--flag-run)">━</tspan><tspan fill="#b45309"> you</tspan> <tspan fill="var(--flag-ref)">━ ref</tspan>` : "ABS: not recorded for this lap"}</text>`;
+      names += `<text x="${L + 6 + nameW}" y="${y + 13}" font-size="11" font-weight="600" fill="#6b7280" paint-order="stroke" stroke="#fff" stroke-width="3">${has ? `${what}${any ? "" : ": none here"} <tspan fill="var(--flag-run)">━</tspan><tspan fill="#b45309"> ${d.lines ? "picked" : "you"}</tspan> <tspan fill="var(--flag-ref)">━ ${d.lines ? "fastest" : "ref"}</tspan>` : "ABS: not recorded for this lap"}</text>`;
     }
     if (p.k === "steer" && lo < 0 && hi > 0) {   // zero line: above it you steer left, below it right
       out += `<line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" stroke="#9aa1ad" stroke-width="1" stroke-dasharray="3 3"/>`;
@@ -1393,7 +1412,7 @@ function drawPlots() {
   const step = [25, 50, 100, 200, 250, 500, 1000].find(st => (W - L - R) * st / Math.max(x1 - x0, 1) >= 70) || 2000;
   for (let t = Math.ceil(x0 / step) * step; t <= x1; t += step)
     out += `<text x="${X(t)}" y="${y + 10}" text-anchor="middle" font-size="10" fill="#6b7280">${t} m</text>`;
-  out += `<line id="cursor" x1="0" x2="0" y1="4" y2="${y - gapY}" stroke="#1d2330" stroke-width="1" opacity="0"/>`;
+  out += names + `<line id="cursor" x1="0" x2="0" y1="4" y2="${y - gapY}" stroke="#1d2330" stroke-width="1" opacity="0"/>`;
   out += `<g id="meas"></g>`;
   S.geo.bottom = y - gapY;
   svg.innerHTML = out;
@@ -1403,6 +1422,12 @@ function drawPlots() {
   drawMap(c.start_m - 40, c.end_m + 40);
   drawTrack();
   if (d.lines) drawStudy();
+}
+function traceNear(j, y) {                // My lines: the run whose trace is under the pointer
+  const i = S.geo.idx.indexOf(j), P = S.geo.panels.find(p => y >= p.y && y <= p.y + p.p.h);
+  let hit = null, bd = 8;
+  for (const [, v, r] of P ? P.series : []) if (r && v[i] !== null) { const dd = Math.abs(P.Y(v[i]) - y); if (dd < bd) { bd = dd; hit = r; } }
+  return hit;
 }
 function nearest(xpix) {
   const g = S.geo, T = S.data.traces;
@@ -1417,6 +1442,7 @@ function hover(ev) {
   if (xpix < S.geo.L) return unhover();
   const j = nearest(xpix), T = S.data.traces, x = S.geo.X(T.dist[j]);
   const cur = document.getElementById("cursor"); cur.setAttribute("x1", x); cur.setAttribute("x2", x); cur.setAttribute("opacity", .5);
+  if (S.data.lines) { S.hot = traceNear(j, (ev.clientY - r.top) * (svg.viewBox.baseVal.height / r.height)); hotLine(S.hot); }
   const v = (who, k) => T[who][k] ? T[who][k][j] : null;
   const f = (a, dp) => a === null ? "–" : a.toFixed(dp);
   const fromCorner = Math.round(T.dist[j] - S.data.corner.start_m);
@@ -1429,8 +1455,9 @@ function hover(ev) {
     return `<tr><td>${name}</td><td class="n">${fa}</td><td class="n">${fb}</td><td class="n"><b>${df}</b></td></tr>`;
   };
   const tip = document.getElementById("tip");
-  tip.innerHTML = `<b>${T.dist[j]} m</b> <span class="mute">(${fromCorner >= 0 ? "+" : ""}${fromCorner} m from corner start)</span><table style="margin-top:3px">
-    <tr><th></th><th class="n" style="color:var(--run)">You</th><th class="n" style="color:var(--ref)">Ref</th><th class="n">Diff</th></tr>
+  const many = S.data.lines && !isPicked(), names = S.data.lines ? ["Picked", "Fastest"] : ["You", "Ref"];
+  tip.innerHTML = many ? runsTip(j, fromCorner) : `<b>${T.dist[j]} m</b> <span class="mute">(${fromCorner >= 0 ? "+" : ""}${fromCorner} m from corner start)</span><table style="margin-top:3px">
+    <tr><th></th><th class="n" style="color:var(--run)">${names[0]}</th><th class="n" style="color:var(--ref)">${names[1]}</th><th class="n">Diff</th></tr>
     ${row("Speed", "speed", 0, " km/h")}${row("Throttle", "throttle", 0, "%", 100)}${row("Brake", "brake", 0, "%", 100)}
     ${row("Steering", "steer", 0, "°")}${row("Yaw rate", "yaw_rate", 1, "")}${row("Gear", "gear", 0, "")}
     ${flagRow(j)}
@@ -1443,6 +1470,15 @@ function hover(ev) {
   tip.style.left = (ev.clientX + 14 + tw > innerWidth - 8 ? Math.max(8, ev.clientX - 14 - tw) : ev.clientX + 14) + "px";
   tip.style.top = Math.max(8, Math.min(ev.clientY + 14, innerHeight - th - 8)) + "px";
   mapDot(j);
+}
+function runsTip(j, fromCorner) {         // My lines with no run picked: the fastest few side by side
+  const T = S.data.traces, all = shownRuns(), five = all.slice(0, 5), num = (v, mul, dp) => v === null || v === undefined ? "–" : (v * mul).toFixed(dp);
+  const rows = S.hot && !five.includes(S.hot) ? [...five, S.hot] : five;
+  return `<b>${T.dist[j]} m</b> <span class="mute">(${fromCorner >= 0 ? "+" : ""}${fromCorner} m from corner start)</span><table style="margin-top:3px">
+    <tr><th></th><th class="n">km/h</th><th class="n">Throttle</th><th class="n">Brake</th><th class="n">Gap</th></tr>
+    ${rows.map(r => { const t = r.best ? T.ref : r.tr, at = k => t && t[k] ? t[k][j] : null, g = r.best ? null : at("gap");
+      return `<tr style="${r === S.hot ? "font-weight:700" : ""}"><td><i class="sline" style="background:${shade(r)}"></i>${esc(runName(r))}</td><td class="n">${num(at("speed"), 1, 0)}</td><td class="n">${num(at("throttle"), 100, 0)}%</td><td class="n">${num(at("brake"), 100, 0)}%</td><td class="n">${g === null ? "" : signed(g, 2)}</td></tr>`; }).join("")}</table>
+    ${S.drag ? "" : `<div class="mute" style="margin-top:3px">${all.length > rows.length ? `${all.length - rows.length} more drawn. ` : ""}Click a trace to pick it. Drag to measure a stretch</div>`}`;
 }
 function flagRow(j) {
   const T = S.data.traces, on = (who, k) => T[who][k] && T[who][k][j] === 1;
@@ -1466,8 +1502,10 @@ function measureStart(ev) {
   };
   const up = () => {
     removeEventListener("mousemove", move); removeEventListener("mouseup", up);
-    if (!S.drag.moved) S.meas = null;    // a plain click clears the measurement
+    const click = !S.drag.moved;
+    if (click) S.meas = null;            // a plain click clears the measurement
     S.drag = null; drawMeasure();
+    if (click && S.data.lines && S.hot) pickRun(S.hot);
   };
   addEventListener("mousemove", move); addEventListener("mouseup", up);
 }
@@ -1479,7 +1517,8 @@ function drawMeasure() {
   if (!G.idx.includes(a) && !G.idx.includes(b)) { g.innerHTML = ""; return; }
   const xa = G.X(Math.max(T.dist[a], G.x0)), xb = G.X(Math.min(T.dist[b], G.x1));
   const len = T.dist[b] - T.dist[a], dt = T.gap[b] - T.gap[a];
-  const txt = `${len} m · you ${dt > 0.0005 ? "lost" : dt < -0.0005 ? "gained" : "matched"}${Math.abs(dt) > 0.0005 ? " " + Math.abs(dt).toFixed(3) + " s" : ""}`;
+  const others = S.data.lines && !isPicked() ? shownRuns().filter(r => r.tr).map(r => r.tr.gap[b] - r.tr.gap[a]) : null;
+  const txt = others ? `${len} m${others.length ? ` · against your fastest: ${signed(Math.min(...others), 2)} to ${signed(Math.max(...others), 2)} s` : ""}` : `${len} m · you ${dt > 0.0005 ? "lost" : dt < -0.0005 ? "gained" : "matched"}${Math.abs(dt) > 0.0005 ? " " + Math.abs(dt).toFixed(3) + " s" : ""}`;
   const tw = txt.length * 6.4 + 16, mid = (xa + xb) / 2;
   const tx = Math.min(Math.max(mid - tw / 2, G.L + 2), G.W - G.R - tw - 2);
   g.innerHTML = `<rect x="${xa}" y="4" width="${Math.max(1, xb - xa)}" height="${G.bottom - 4}" fill="#1d2330" opacity=".07"/>
@@ -1490,6 +1529,7 @@ function drawMeasure() {
 }
 function unhover() {
   document.getElementById("tip").style.display = "none";
+  if (S.data && S.data.lines) { S.hot = null; hotLine(null); }
   const cur = document.getElementById("cursor"); if (cur) cur.setAttribute("opacity", 0);
   mapDot(null);
 }
@@ -1497,13 +1537,13 @@ function unhover() {
 // ------------------------------------------------------------ map
 function toggleExaggerate() { S.exag = !S.exag; if (S.data.lines) { LINES.exag = S.exag; keepLines(); } drawMap(S.data.corner.start_m - 40, S.data.corner.end_m + 40); }
 function drawMap(x0, x1) {
-  // the summary draws no picked run, so it doesn't matter if that one has no line
-  const T = inSummary() ? {...S.data.traces, run:S.data.traces.ref} : S.data.traces, svg = document.getElementById("map"), c = S.data.corner;
+  // My lines without a picked run (or with one that has no line) draws only your fastest and the runs shown
+  const LN = !!S.data.lines, ONE = LN && !(isPicked() && S.data.traces.run.lat), c = S.data.corner;
+  const T = ONE ? {...S.data.traces, run:S.data.traces.ref} : S.data.traces, svg = document.getElementById("map");
   document.getElementById("exBtn").className = S.exag ? "on" : "";
-  if (S.data.lines && (!T.ref.lat || !T.run.lat)) {
-    const who = T.ref.lat ? "The picked run" : "Your fastest run";
+  if (LN && !T.ref.lat) {
     svg.setAttribute("viewBox", `0 0 ${svg.clientWidth || 400} ${svg.clientHeight || 300}`);
-    svg.innerHTML = `<text x="10" y="150" font-size="13" fill="#4b5563">${who} has no usable GPS line.</text><text x="10" y="170" font-size="13" fill="#4b5563">${T.ref.lat ? "Pick another dot to see the lines." : "GPS is added after the session. The rest of this page still works."}</text>`;
+    svg.innerHTML = `<text x="10" y="150" font-size="13" fill="#4b5563">Your fastest run has no usable GPS line.</text><text x="10" y="170" font-size="13" fill="#4b5563">GPS is added after the session. The rest of this page still works.</text>`;
     S.mapXY = null; S.marks = null; S.others = []; S.mapIdx = []; applyMapShow(); return;
   }
   if (!T.ref.lat || !T.run.lat) { svg.innerHTML = `<text x="10" y="30" font-size="12" fill="#6b7280">No GPS for this lap.</text>`; S.mapXY = null; return; }
@@ -1536,11 +1576,10 @@ function drawMap(x0, x1) {
     }
     return rot(p, ang);
   };
-  const SUM = inSummary(), dim = r => SUM && LINES.way && r.way !== LINES.way;
-  // My lines: every other run, as its sideways distance from the fastest line
-  const others = S.data.lines ? S.data.study.runs.map((r, n) => ({r, n})).filter(o => o.r.side && (SUM ? !o.r.kind : !o.r.picked)) : [];
+  // My lines: the other runs shown, as their sideways distance from the fastest line
+  const others = LN ? shownRuns().filter(r => r.side && !(r.picked && !ONE)).map(r => ({r, n:lineRuns().indexOf(r)})) : [];
   const Q = (o, j) => { const b = raw("ref", j), n = refNormal(j), v = o.r.side[j]; return v === null ? null : rot([b[0] + EX * v * n[0], b[1] + EX * v * n[1]], ang); };
-  const fit = [...fitJ.flatMap(j => SUM ? [P("ref", j)] : [P("ref", j), P("run", j)]), ...others.filter(o => !o.r.kind).flatMap(o => fitJ.map(j => Q(o, j)).filter(Boolean))];
+  const fit = [...fitJ.flatMap(j => ONE ? [P("ref", j)] : [P("ref", j), P("run", j)]), ...others.flatMap(o => fitJ.map(j => Q(o, j)).filter(Boolean))];
   const xs = fit.map(p => p[0]), ys = fit.map(p => p[1]);
   const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
   const sc = Math.min((W - 2 * pad) / (maxx - minx || 1), (H - 2 * pad) / (maxy - miny || 1));
@@ -1565,12 +1604,12 @@ function drawMap(x0, x1) {
     for (const j of js) { const [x, y] = M(P(who, j)); path += (prev !== null && j - prev === 1 ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1); prev = j; }
     return `<path d="${path}" fill="none" stroke="var(--${who})" stroke-width="${w}" opacity="${op}" stroke-linecap="round"/>`;
   };
-  let out = `<g id="others">${others.sort((a, b) => SUM ? dim(b.r) - dim(a.r) || b.n - a.n : a.r.faster - b.r.faster).map(o => {
+  let out = `<g id="others">${others.sort((a, b) => b.n - a.n).map(o => {
     let path = "", pen = false;
     for (const j of idx.filter(inC)) { const q = Q(o, j); if (!q) { pen = false; continue; } const [x, y] = M(q); path += (pen ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1); pen = true; }
-    return `<path data-r="${o.n}" class="${o.r.kind ? "out" : o.r.faster ? "fast" : ""}" d="${path}" ${SUM ? `style="opacity:1;stroke:${dim(o.r) ? "#dfe3ea" : shade(o.r)};stroke-width:${dim(o.r) ? 1 : o.n < 5 || LINES.way ? 2 : 1.3}"` : ""}/>`; }).join("")}</g>`;
+    return `<path data-r="${o.n}" d="${path}" stroke="${shade(o.r)}" stroke-width="${others.length < 10 ? 2 : 1.3}"/>`; }).join("")}</g>`;
   S.otherAt = (o, j) => { const q = Q(o, j); return q && M(q); }; S.others = others;
-  out += line("ref", j => true, 1.4, .35) + (SUM ? "" : line("run", j => true, 1.4, .35));
+  out += line("ref", j => true, 1.4, .35) + (ONE ? "" : line("run", j => true, 1.4, .35));
   // the gap between the lines, shaded green: scaled to this corner's biggest gap so the whole
   // range from near-white to dark green is used (at least 0.5 m for full color)
   const cj = idx.filter(inC);
@@ -1581,20 +1620,20 @@ function drawMap(x0, x1) {
     return `rgb(${RAMP[i].map((v, k) => Math.round(v + (RAMP[i + 1][k] - v) * f)).join(",")})`;
   };
   document.getElementById("gapMax").textContent = gmax.toFixed(1);
-  out += `<g id="gapband" ${SUM ? `opacity="0"` : ""}>`;
+  out += `<g id="gapband" ${ONE ? `opacity="0"` : ""}>`;
   for (let n = 0; n + 1 < cj.length; n++) {
     const j = cj[n], j2 = cj[n + 1]; if (j2 - j !== 1) continue;
     const g = T.line ? T.line[j] : null; if (g === null || g === undefined) continue;
     const q = [M(P("ref", j)), M(P("run", j)), M(P("run", j2)), M(P("ref", j2))];
     out += `<path d="M${q.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join("L")}Z" fill="${gapCol(g)}" stroke="${gapCol(g)}" stroke-width=".6"/>`;
   }
-  out += `</g><g id="gapticks" ${SUM ? `opacity="0"` : ""}>`;
+  out += `</g><g id="gapticks" ${ONE ? `opacity="0"` : ""}>`;
   for (const j of cj.filter(j => T.dist[j] % 10 === 0)) {      // a tick every 10 m joins the same point of the lap
     const a = M(P("run", j)), b = M(P("ref", j)), g = T.line ? T.line[j] ?? 0 : 0;
     out += `<path d="M${a[0].toFixed(1)},${a[1].toFixed(1)}L${b[0].toFixed(1)},${b[1].toFixed(1)}" stroke="${gapCol(Math.max(Math.abs(g) * 1.3, gmax * 0.35))}" stroke-width="1.2"/>`;
   }
   out += `</g>`;
-  out += SUM ? line("ref", inC, 3.4, LINES.way && dim(S.data.study.runs.find(r => r.best)) ? .3 : 1) : line("ref", inC, 2.6, 1) + line("run", inC, 2.6, 1);
+  out += line("ref", inC, LN ? 3.2 : 2.6, 1) + (ONE ? "" : line("run", inC, 2.6, 1));
   // where each of you braked, was slowest, and got back on the throttle: a short cross-tick on the
   // line, with the letter set off to the side away from the other line so it never covers them
   const feat = Object.fromEntries(S.data.features.map(f => [f.key, f]));
@@ -1606,7 +1645,7 @@ function drawMap(x0, x1) {
   S.mapMarks = [];
   // each marker gets its own tick at its own spot; drawMarks lays the letters out in screen space
   S.marks = [];
-  for (const who of SUM ? ["ref"] : ["ref", "run"]) for (const [key, mark] of [["brake_on_m", "B"], ["turn_in_m", "I"], ["apex_m", "min"], ["throttle_on_m", "T"]]) {
+  for (const who of ONE ? ["ref"] : ["ref", "run"]) for (const [key, mark] of [["brake_on_m", "B"], ["turn_in_m", "I"], ["apex_m", "min"], ["throttle_on_m", "T"]]) {
     const v = feat[key] && feat[key][who];
     if (v === null || v === undefined) continue;
     const jj = at(c.start_m + v), [x, y] = M(P(who, jj)), n = normal(who, jj);
@@ -1615,7 +1654,7 @@ function drawMap(x0, x1) {
     S.marks.push({who, mark, v, x, y, n, side});
   }
   // the biggest sideways gap in the corner, in words, on the line map
-  if (T.line && !SUM) {
+  if (T.line && !ONE) {
     let jm = null; for (const j of idx.filter(inC)) if (T.line[j] !== null && (jm === null || Math.abs(T.line[j]) > Math.abs(T.line[jm]))) jm = j;
     if (jm !== null && Math.abs(T.line[jm]) >= 0.3) {
       const [x, y] = M(P("run", jm)), n = normal("run", jm), o = M(P("ref", jm));
@@ -1790,10 +1829,10 @@ function mapDot(j) {
   if (td) td.innerHTML = j === null || !S.trackXY ? "" : (([x, y]) =>
     `<circle cx="${x}" cy="${y}" r="3.5" fill="#1d2330" stroke="#fff" stroke-width="1.5"/>`)(S.trackXY(S.data.traces.dist[j]));
   const g = document.getElementById("mapdot"); if (!g) return;
-  if (inSummary()) j = null;
   if (j === null || !S.mapXY) { g.innerHTML = ""; return; }
   const a = S.mapXY("run", j), b = S.mapXY("ref", j);
   const k = S.mapBox ? S.mapBox[2] / S.mapHome[2] : 1;
+  if (S.data.lines && !(isPicked() && S.data.traces.run.lat)) { g.innerHTML = `<circle data-r="4" cx="${b[0]}" cy="${b[1]}" r="${4 * k}" fill="var(--ref)" stroke="#fff" stroke-width="1.5"/>`; return; }
   const ln = S.data.traces.line ? S.data.traces.line[j] : null;
   const dx = a[0] - b[0], dy = a[1] - b[1], L = Math.hypot(dx, dy) || 1;          // label beyond your dot
   const tx = a[0] + (L > 1e-6 ? dx / L : 0) * 14 * k, ty = a[1] + (L > 1e-6 ? dy / L : -1) * 14 * k;
@@ -1823,8 +1862,9 @@ document.addEventListener("keydown", e => {
     if (document.activeElement.tagName === "SELECT" || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (e.key === "Escape" && S.meas) { S.meas = null; return drawMeasure(); }
-    if (k === "t") return setPanel({summary:"study", study:"traces", traces:"summary"}[LINES.panel]);
-    if (e.key === "Escape" && inSummary() && LINES.way) return setWay("");
+    if (k === "t") return setPanel(LINES.panel === "traces" ? "overview" : "traces");
+    if (e.key === "Escape" && isPicked()) return pickRun(lineRuns().find(r => r.picked));
+    if (e.key === "Escape" && LINES.way) return setWay("");
     if (k === "s" && LINES.panel === "traces") return togglePanel("steer");
     if (k === "g" && LINES.panel === "traces") return togglePanel("gear");
     if (k === "l") return toggleExaggerate();

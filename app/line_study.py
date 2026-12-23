@@ -28,7 +28,6 @@ LINE_STEP_M = 3.0       # ... or this far in any direction
 LINE_FAR_M = 30.0       # a line this far from your fastest one isn't on the same road
 MIN_RUNS = 8            # fewer other runs than this can't show a pattern
 PATTERN_Z = 2.33        # how clear a pattern must be (about a 1 in 100 chance of being luck, per input)
-FASTER_SHARE = 0.25     # "your next fastest runs" = this share of the others
 TRIES = "tries.json"
 WAY_RUNS = 3            # a way through the corner needs at least this many runs; fewer are one-offs
 WAY_MAX = 3
@@ -337,9 +336,7 @@ def study(stretches: list[dict], c: dict, features: Callable[[pd.DataFrame, dict
             sp, d = normal_spread(x), float(best["f"][k] - np.median(x))
             speeds.append({"key": k, "fast": float(best["f"][k]), "usual": float(np.median(x)), "diff": d,
                            "clear": sp is not None and abs(d) > max(sp, 1.0)})
-    faster = sorted(others, key=lambda r: r["time_s"])[:max(3, round(len(others) * FASTER_SHARE))] if len(others) > 3 else []
     for r in runs:
-        r["faster"] = any(r is f for f in faster)
         r["way"] = None
     runs.sort(key=lambda r: r["time_s"])
     split = ways(runs, best, c)
