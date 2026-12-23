@@ -29,6 +29,8 @@ LINE_FAR_M = 30.0       # a line this far from your fastest one isn't on the sam
 MIN_RUNS = 8            # fewer other runs than this can't show a pattern
 PATTERN_Z = 2.33        # how clear a pattern must be (about a 1 in 100 chance of being luck, per input)
 TRIES = "tries.json"
+SLOW_S = 0.15          # a run this far over your usual, and this many normal spreads, is a bad run: left out
+SLOW_SPREADS = 3       # ... stricter than the label sheets' obvious mistake (0.3 s, 5 spreads), which stay as they are
 WAY_RUNS = 3            # a way through the corner needs at least this many runs; fewer are one-offs
 WAY_MAX = 3
 WAY_SHARE = 0.8         # ... and together the ways must cover at least this share of your runs
@@ -144,13 +146,15 @@ def runs_through(stretches: list[dict], c: dict) -> tuple[list[dict], int]:
             kind = "incident"                                # in a lap with resets, only this corner's own incidents count
         out.append({**s, "seg": seg, "kind": kind, "time_s": time_through(g, a, b), "line": line_ok(seg),
                     "off": bool((seg["surface"] == OFF_TRACK).any())})
-    good = [r["time_s"] for r in out if not r["kind"]]
-    if len(good) >= 3:                                       # the sheets' rule for an obvious mistake
+    for _ in range(2):                                       # again without the worst ones, which hide the merely bad
+        good = [r["time_s"] for r in out if not r["kind"]]
+        if len(good) < 3:
+            break
         med = float(np.median(good))
-        limit = med + max(0.3, 5 * 1.4826 * float(np.median(np.abs(np.array(good) - med))))
+        limit = med + max(SLOW_S, SLOW_SPREADS * 1.4826 * float(np.median(np.abs(np.array(good) - med))))
         for r in out:
             if not r["kind"] and r["time_s"] > limit:
-                r["kind"] = "big mistake"
+                r["kind"] = "too slow"
     return out, gaps
 
 

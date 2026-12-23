@@ -739,7 +739,7 @@ function summaryHtml(W) {
         <td class="n" ${w.has_best ? 'title="Your fastest run is one of these"' : ""}>${w.has_best ? "★ " : ""}${w.best_s.toFixed(2)}</td><td class="n"><b>${w.usual_s.toFixed(2)}</b></td>
         ${w.parts.map(v => `<td class="n">${lossTag(v, s2(v))}</td>`).join("")}<td class="n">${Math.round(w.min_kmh)}</td></tr>`).join("")}</table>`;
   }
-  const shown = shownRuns().slice(0, 10), out = [...new Set(runs.filter(r => r.kind).map(r => r.kind))], left = runs.length - normal.length;
+  const shown = shownRuns().slice(0, 10), why = runs.map(r => r.kind).filter(Boolean), out = [...new Set(why)].map(k => `${why.filter(x => x === k).length} ${k}`), left = runs.length - normal.length;
   const red = !isPicked() ? "" : `<p><b style="color:#b42318">${esc(pretty(runName(pick)))} ${signed(pick.time_s - st.best_s, 2)} s</b>${pick.kind ? ` · ${pick.kind}, not counted` : ""}${pick.line ? "" : " · no GPS line"} · <a onclick="pickRun(lineRuns().find(r => r.picked))">Clear</a></p>`;
   return `<div class="lrow"><h3>${normal.length} run${normal.length === 1 ? "" : "s"}${left ? ` <span class="mute" style="font-weight:400;font-size:12px" title="${esc(pretty(out.join(", ")))}${st.gaps ? `. ${st.gaps} more left out: missing samples` : ""}">${left} not counted</span>` : ""}</h3><a onclick="document.getElementById('repeat').scrollIntoView({behavior:'smooth'})">Repeat my best ↓</a></div>
     <svg id="timeStrip" width="${W}" height="46" viewBox="0 0 ${W} 46">${dotStrip(normal.map(r => ({run:r, v:r.time_s})), W, 46, 4.5, st.best_s, st.best_s + span)}</svg>${red}
@@ -802,7 +802,7 @@ function repeatHtml(W) {
   // where it was won
   const came = st.speeds.find(x => x.key === "entry_kmh");
   const SP = {entry_kmh:"in", min_kmh:"slowest", exit_kmh:"out"};
-  const won = !st.where.length ? "" : `<div class="won" title="Where your usual run loses time to your fastest">${st.where.map(p => `<div style="background:${ramp(LOSS, -p.s / LOSS_FULL_S)}">${pretty(p.name)}<b>${signed(-p.s, 2)} s</b></div>`).join("")}
+  const won = !st.where.length ? "" : `<div class="won" title="Where your usual run loses time to your fastest">${st.where.map(p => `<div style="background:${ramp(LOSS, -p.s / LOSS_FULL_S)}">${pretty(p.name)}<b>${Math.abs(p.s) < 0.005 ? "0.00" : signed(-p.s, 2)} s</b></div>`).join("")}
       <div class="sp">km/h (vs usual)<b>${st.speeds.map(x => `${SP[x.key]} ${Math.round(x.fast)} <span class="mute">(${Math.abs(x.diff) < 0.5 ? "same" : signed(x.diff, 0)})</span>`).join(" · ")}</b></div></div>
     ${came && came.clear && came.diff >= 1.5 ? `<div class="mute" style="margin-top:4px;font-size:12.5px">Arrived ${came.diff.toFixed(0)} km/h faster, so part was won before the corner.</div>` : ""}`;
   // what it did differently
