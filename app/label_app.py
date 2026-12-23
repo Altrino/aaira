@@ -433,32 +433,33 @@ def grip_flags(lap: pd.DataFrame) -> np.ndarray:
     return (flag & keep).astype(int)
 
 
+def sampled(lap: pd.DataFrame, grid: np.ndarray, cols: list[str]) -> dict:
+    """The lap's channels at each grid point, ready for the page."""
+    d, tr = lap["dist"].values, {}
+    for col in cols:
+        if col not in lap:
+            continue
+        v = lap[col].values.astype(float)
+        if np.isnan(v).all():
+            continue
+        if col in ("abs", "grip"):   # on/off flags: nearest meter, 0 or 1
+            idx = np.clip(np.searchsorted(d, grid, side="right") - 1, 0, len(d) - 1)
+            tr[col] = [None if math.isnan(x) else int(x > 0.5) for x in v[idx]]
+        elif col == "gear":
+            idx = np.clip(np.searchsorted(d, grid, side="right") - 1, 0, len(d) - 1)
+            tr[col] = [int(x) for x in v[idx]]
+        else:
+            nd = 7 if col in ("lat", "lon") else 3
+            tr[col] = [None if math.isnan(x) else round(float(x), nd) for x in np.interp(grid, d, v)]
+    return tr
+
+
 def traces(run: pd.DataFrame, ref: pd.DataFrame, a: float, b: float, step: int = STEP_M) -> dict:
     grid = np.arange(math.ceil(max(a, run["dist"].iloc[0], ref["dist"].iloc[0])),
                      math.floor(min(b, run["dist"].iloc[-1], ref["dist"].iloc[-1])) + 1, step)
     out = {"dist": grid.tolist()}
     for name, lap in (("run", run), ("ref", ref)):
-        d = lap["dist"].values
-        tr = {}
-        lap = lap.assign(grip=grip_flags(lap))
-        for col in ["speed", "throttle", "brake", "steer", "yaw_rate", "gear", "lat", "lon", "abs", "grip"]:
-            if col not in lap:
-                continue
-            v = lap[col].values.astype(float)
-            if np.isnan(v).all():
-                continue
-            if col in ("abs", "grip"):   # on/off flags: nearest meter, 0 or 1
-                idx = np.clip(np.searchsorted(d, grid, side="right") - 1, 0, len(d) - 1)
-                tr[col] = [None if math.isnan(x) else int(x > 0.5) for x in v[idx]]
-                continue
-            if col == "gear":
-                idx = np.clip(np.searchsorted(d, grid, side="right") - 1, 0, len(d) - 1)
-                tr[col] = [int(x) for x in v[idx]]
-            else:
-                y = np.interp(grid, d, v)
-                nd = 7 if col in ("lat", "lon") else 3
-                tr[col] = [None if math.isnan(x) else round(float(x), nd) for x in y]
-        out[name] = tr
+        out[name] = sampled(lap.assign(grip=grip_flags(lap)), grid, ["speed", "throttle", "brake", "steer", "yaw_rate", "gear", "lat", "lon", "abs", "grip"])
     out["line"] = line_offset(out["run"], out["ref"], step)
     t_run = np.interp(grid, run["dist"].values, run["t"].values)
     t_ref = np.interp(grid, ref["dist"].values, ref["t"].values)
@@ -1143,12 +1144,21 @@ class State:
                     tr[who].pop("lon", None)
         grid = np.array(tr["dist"], dtype=float)
 
+        def chart(r: dict) -> dict:
+            """This run's charts and its time gap to the fastest, zero at the corner; None where it wasn't recorded."""
+            lap, d = r["grid"], r["grid"]["dist"].values
+            gap = np.interp(grid, d, lap["t"].values) - np.interp(grid, best["grid"]["dist"].values, best["grid"]["t"].values)
+            tr = {**sampled(lap, grid, ["speed", "throttle", "brake", "steer", "yaw_rate", "gear"]), "gap": [round(float(x), 3) for x in gap - gap[at]]}
+            inside = (grid >= d[0]) & (grid <= d[-1])
+            return tr if inside.all() else {k: [x if ok else None for x, ok in zip(v, inside)] for k, v in tr.items()}
+
         def about(r: dict) -> dict:
             number = r["lap"].rsplit("_try" if "_try" in r["lap"] else "_lap", 1)[-1].lstrip("0") or "0"
             other = r["line"] and best["line"] and r is not best
-            return {**{k: r[k] for k in ("id", "session", "time_s", "kind", "line", "off", "faster", "way")},
+            return {**{k: r[k] for k in ("id", "session", "time_s", "kind", "line", "off", "way")},
                     "name": ("try " if "_try" in r["lap"] else "lap ") + number, "reset": r["try"], "best": r is best, "picked": r is pick,
-                    "parts_s": r.get("parts_s", []), "side": ls.sideways(r["grid"], best["grid"], grid) if other else None}
+                    "parts_s": r.get("parts_s", []), "side": ls.sideways(r["grid"], best["grid"], grid) if other else None,
+                    "tr": chart(r) if not r["kind"] and r is not best else None}
 
         diffs = [{**d, "label": FEATURES[d["key"]][0], "vals": [_clean(r["f"].get(d["key"])) for r in runs]} for d in st["diffs"]]
         return {"lines": True, "i": i, "n": len(found), "names": [x["name"] for _, x, _ in found], "gains": [gain(s) for _, _, s in found],
