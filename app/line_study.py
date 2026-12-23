@@ -30,6 +30,16 @@ MIN_RUNS = 8            # fewer other runs than this can't show a pattern
 PATTERN_Z = 2.33        # how clear a pattern must be (about a 1 in 100 chance of being luck, per input)
 FASTER_SHARE = 0.25     # "your next fastest runs" = this share of the others
 TRIES = "tries.json"
+WAY_RUNS = 3            # a way through the corner needs at least this many runs; fewer are one-offs
+WAY_MAX = 3
+WAY_SHARE = 0.8         # ... and together the ways must cover at least this share of your runs
+BEND_M = 40             # bend direction from heading change over this many meters
+BEND_MIN = 0.05         # heading change (sine) below this = straight: keep the last bend's inside
+WAY_GAP_M = 0.8         # two ways must be at least this far apart somewhere, on average
+WAY_FIT = 0.25          # ... and their runs clearly closer to their own way than to the next (silhouette)
+WAY_APART = 0.5         # above this the ways are truly separate; below, they blend into each other
+WAY_LUCK = 0.05         # a way is called faster only if shuffled times would do it less often than this
+WAY_WORDS_M = 0.3       # smallest sideways difference worth putting in a way's name
 
 # What you can do differently, in driving order: (smallest difference worth saying, biggest believable one,
 # what to do when the fastest run is higher, when it is lower). Position differences are meters of track.
@@ -186,6 +196,108 @@ def differences(runs: list[dict], best: dict) -> list[dict]:
     return out
 
 
+def _groups(X: np.ndarray, k_max: int) -> dict[int, list[list[int]]]:
+    """Lines joined step by step, most alike first (Ward's method): {how many groups: the groups}."""
+    groups, mean, out = [[i] for i in range(len(X))], [x for x in X], {}
+    while len(groups) > 1:
+        cost = lambda a, b: len(groups[a]) * len(groups[b]) / (len(groups[a]) + len(groups[b])) * ((mean[a] - mean[b]) ** 2).mean()
+        a, b = min(((i, j) for i in range(len(groups)) for j in range(i)), key=lambda p: cost(*p))
+        both = groups[a] + groups[b]
+        keep = [i for i in range(len(groups)) if i not in (a, b)]
+        groups, mean = [*(groups[i] for i in keep), both], [*(mean[i] for i in keep), X[both].mean(axis=0)]
+        if len(groups) <= k_max:
+            out[len(groups)] = groups
+    return out
+
+
+def _fit(X: np.ndarray, groups: list[list[int]]) -> float:
+    """How well the runs fit their own group compared with the nearest other one: 1 = separate, 0 = no groups."""
+    far = lambda i, g: np.sqrt(((X[g] - X[i]) ** 2).mean(axis=1)).mean()
+    score = []
+    for g in groups:
+        for i in g:
+            own, other = far(i, [j for j in g if j != i]), min(far(i, h) for h in groups if h is not g)
+            score.append((other - own) / max(own, other, 1e-9))
+    return float(np.mean(score))
+
+
+def bend_side(xy: np.ndarray, step: float) -> np.ndarray:
+    """Which side is the inside at each point of a line: +1 left, -1 right, held through straights."""
+    h = np.gradient(xy, axis=0)
+    h /= np.maximum(np.linalg.norm(h, axis=1, keepdims=True), 1e-9)
+    w = int(BEND_M // step)
+    if len(xy) <= w:
+        return np.ones(len(xy))
+    cross = h[:-w, 0] * h[w:, 1] - h[:-w, 1] * h[w:, 0]               # + = bending left
+    bend = np.concatenate([np.full(w // 2, np.nan), cross, np.full(w - w // 2, np.nan)])
+    clear = np.flatnonzero(np.abs(np.nan_to_num(bend)) > BEND_MIN)
+    if not len(clear):
+        return np.ones(len(xy))
+    last = np.maximum(np.searchsorted(clear, np.arange(len(xy)), side="right") - 1, 0)
+    return np.sign(bend[clear[last]])
+
+
+def ways(runs: list[dict], best: dict, c: dict) -> dict | None:
+    """Do your lines split into different ways through the corner, and is one faster? Groups runs by line only,
+    never by time, so the times are a fair test. Marks each run with its way (None = a one-off or no line).
+    No ways when the lines are all one way; None when there are too few to say."""
+    pool = [r for r in runs if not r["kind"] and r["line"]]
+    if not best["line"] or len(pool) < 2 * WAY_RUNS:
+        return None
+    grid = np.arange(np.ceil(c["start_m"]), c["end_m"], 5.0)
+    X = np.array([[np.nan if v is None else v for v in sideways(r["grid"], best["grid"], grid)] for r in pool], dtype=float)
+    seen = ~np.isnan(X).any(axis=0)
+    if seen.sum() < 5:
+        return None
+    ref = _xy(best["grid"], float(best["seg"]["lat"].iloc[0]), float(best["seg"]["lon"].iloc[0]))
+    inside = bend_side(np.column_stack([np.interp(grid, best["grid"]["dist"], v) for v in ref.T]), 5)[seen]      # +1 = left is inside
+    X, at = X[:, seen], grid[seen] - c["start_m"]
+    average = X.mean(axis=0)
+    spread = float(np.median(np.percentile(np.abs(X - np.median(X, axis=0)), 80, axis=0)))
+    found = None
+    for k, groups in sorted(_groups(X, 3 * WAY_MAX).items(), reverse=True):      # the most ways that hold up
+        real = [g for g in groups if len(g) >= WAY_RUNS]
+        if not 2 <= len(real) <= WAY_MAX or sum(map(len, real)) < WAY_SHARE * len(pool):
+            continue
+        mid = [X[g].mean(axis=0) for g in real]
+        apart = min(np.abs(a - b).max() for i, a in enumerate(mid) for b in mid[:i])
+        fit = _fit(X, real)
+        if apart >= WAY_GAP_M and fit >= WAY_FIT:
+            found = (real, fit)
+            break
+    if not found:
+        return {"ways": [], "spread_m": spread, "n": len(pool)}
+    real, fit = found
+    times = [np.array([pool[i]["time_s"] for i in g]) for g in real]
+    order = sorted(range(len(real)), key=lambda n: float(np.median(times[n])))
+    apex = corner_features(best["seg"])["apex_m"]
+    zones = [("in", at < apex - 20), ("mid-corner", np.abs(at - apex) <= 20), ("out", at > apex + 20)]
+    out = []
+    for name, n in zip("ABCD", order):
+        mine = [pool[i] for i in real[n]]
+        for r in mine:
+            r["way"] = name
+        off, words = (X[real[n]].mean(axis=0) - average) * inside, []               # + = tighter than your average line
+        for place, zone in zones:
+            if zone.any():
+                v = off[zone][np.argmax(np.abs(off[zone]))]
+                words.append((abs(v), f"{abs(v):.1f} m {'tighter' if v > 0 else 'wider'} {place}"))
+        top = sorted(words, reverse=True)[:2]                                        # the two places it differs most
+        words = [w for w in words if w in top and w[0] >= WAY_WORDS_M]
+        out.append({"name": name, "n": len(mine), "best_s": float(times[n].min()), "usual_s": float(np.median(times[n])),
+                    "words": ", ".join(w for _, w in words) or "close to your average line", "has_best": any(r is best for r in mine),
+                    "min_kmh": float(np.median([r["f"]["min_kmh"] for r in mine])),
+                    "parts": [float(np.median([r["parts_s"][i] for r in mine])) for i in range(len(best["parts_s"]))]})
+    # is the quickest way quicker than each other one, or could shuffled times look like this too?
+    rng, clear = np.random.default_rng(0), True
+    for n in order[1:]:
+        a, b = times[order[0]], times[n]
+        both, real_gap = np.concatenate([a, b]), float(np.median(b) - np.median(a))
+        luck = [(lambda x: np.median(x[len(a):]) - np.median(x[:len(a)]))(rng.permutation(both)) for _ in range(1000)]
+        clear = clear and float(np.mean(np.array(luck) >= real_gap)) < WAY_LUCK
+    return {"ways": out, "spread_m": spread, "n": len(pool), "separate": fit >= WAY_APART, "clear": bool(clear), "one_offs": len(pool) - sum(map(len, real))}
+
+
 def study(stretches: list[dict], c: dict, features: Callable[[pd.DataFrame, dict], dict],
           phases: Callable[[pd.DataFrame, pd.DataFrame, dict], list[dict]]) -> dict | None:
     """Everything about one corner. features(seg, fastest's features) and phases(seg, fastest seg, its features)
@@ -206,7 +318,10 @@ def study(stretches: list[dict], c: dict, features: Callable[[pd.DataFrame, dict
                 r["f"].update(line)
     others = [r for r in normal if r is not best]
     usual = float(np.median([r["time_s"] for r in others])) if others else None
-    per = [phases(r["seg"], best["seg"], ff) for r in others]
+    for r in normal:
+        r["phases"] = phases(r["seg"], best["seg"], ff)
+        r["parts_s"] = [p["s"] for p in r["phases"]]
+    per = [r["phases"] for r in others]
     names = [p["name"] for p in per[0]] if per else []
     where = [{"name": n, "from_m": per[0][i]["from_m"], "to_m": per[0][i]["to_m"], "s": -float(np.median([p[i]["s"] for p in per]))}
              for i, n in enumerate(names) if all(len(p) == len(names) for p in per)]
@@ -220,8 +335,10 @@ def study(stretches: list[dict], c: dict, features: Callable[[pd.DataFrame, dict
     faster = sorted(others, key=lambda r: r["time_s"])[:max(3, round(len(others) * FASTER_SHARE))] if len(others) > 3 else []
     for r in runs:
         r["faster"] = any(r is f for f in faster)
+        r["way"] = None
     runs.sort(key=lambda r: r["time_s"])
-    return {"runs": runs, "best": best, "usual_s": usual, "n_normal": len(normal), "gaps": gaps, "where": where,
+    split = ways(runs, best, c)
+    return {"split": split, "part_names": [p["name"] for p in best["phases"]], "runs": runs, "best": best, "usual_s": usual, "n_normal": len(normal), "gaps": gaps, "where": where,
             "speeds": speeds, "diffs": differences(runs, best)}
 
 

@@ -45,8 +45,6 @@ from lap_tools import LINE_ROUGH_M, TOO_CLOSE_X, lap_source, line_error, line_fe
 
 PORT = 8765
 MARGIN_M = 60          # traces show a little before and after the complex
-LINE_BEND_M = 40        # bend direction from heading change over this many meters
-LINE_BEND_MIN = 0.05    # heading change (sine) below this = straight: keep the last bend's inside
 TURN_IN_SMOOTH = 5     # smoothing for turn-in (samples, about 1 m each)
 TURN_IN_MIN_DEG = 10   # a corner needs at least this much steering to have a turn-in
 PHASE_MIN_M = 10       # a corner phase shorter than this is merged into the next
@@ -591,17 +589,7 @@ def line_offset(run: dict, ref: dict, step: int = STEP_M) -> list | None:
     h /= np.maximum(np.linalg.norm(h, axis=1, keepdims=True), 1e-9)
     gap = a - b
     side = h[:, 0] * gap[:, 1] - h[:, 1] * gap[:, 0]                 # + = left of the reference
-    w = LINE_BEND_M // step
-    cross = h[:-w, 0] * h[w:, 1] - h[:-w, 1] * h[w:, 0]               # + = bending left
-    bend = np.concatenate([np.full(w // 2, np.nan), cross, np.full(w - w // 2, np.nan)])
-    sign, cur = np.zeros(len(b)), 1.0
-    for i, c in enumerate(bend):
-        if c == c and abs(c) > LINE_BEND_MIN:
-            cur = 1.0 if c > 0 else -1.0
-        sign[i] = cur
-    first = next((i for i, c in enumerate(bend) if c == c and abs(c) > LINE_BEND_MIN), None)
-    if first is not None:
-        sign[:first] = sign[first]
+    sign = ls.bend_side(b, step)
     inside = side * sign
     return [None if x != x else round(float(x), 2) for x in inside]
 
@@ -1157,10 +1145,10 @@ class State:
 
         def about(r: dict) -> dict:
             number = r["lap"].rsplit("_try" if "_try" in r["lap"] else "_lap", 1)[-1].lstrip("0") or "0"
-            other = r["line"] and best["line"] and r is not best and r is not pick
-            return {**{k: r[k] for k in ("id", "session", "time_s", "kind", "line", "off", "faster")},
+            other = r["line"] and best["line"] and r is not best
+            return {**{k: r[k] for k in ("id", "session", "time_s", "kind", "line", "off", "faster", "way")},
                     "name": ("try " if "_try" in r["lap"] else "lap ") + number, "reset": r["try"], "best": r is best, "picked": r is pick,
-                    "side": ls.sideways(r["grid"], best["grid"], grid) if other else None}
+                    "parts_s": r.get("parts_s", []), "side": ls.sideways(r["grid"], best["grid"], grid) if other else None}
 
         diffs = [{**d, "label": FEATURES[d["key"]][0], "vals": [_clean(r["f"].get(d["key"])) for r in runs]} for d in st["diffs"]]
         return {"lines": True, "i": i, "n": len(found), "names": [x["name"] for _, x, _ in found], "gains": [gain(s) for _, _, s in found],
@@ -1172,7 +1160,7 @@ class State:
                 "features": feature_table(pick["seg"], best["seg"], cs.line_row(pick["seg"], best["seg"]) if both else pd.Series(dtype=float), {}),
                 "phases": [],
                 "study": {"runs": [about(r) for r in runs], "typical": typical, "n_sessions": len(names), "min_runs": ls.MIN_RUNS,
-                          "best_s": best["time_s"], "diffs": diffs, **{k: st[k] for k in ("usual_s", "n_normal", "gaps", "where", "speeds")}}}
+                          "best_s": best["time_s"], "diffs": diffs, **{k: st[k] for k in ("usual_s", "n_normal", "gaps", "where", "speeds", "split", "part_names")}}}
 
     # ---- after labeling
     def make_relabel(self, rel: str) -> dict:
