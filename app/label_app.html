@@ -1298,7 +1298,7 @@ function drawStrip() {
 
 // ------------------------------------------------------------ inputs table
 const CHECK_ORDER = ["brake_on_m", "peak_brake", "brake_build_m", "brake_release_m", "brake_off_m",
-  "throttle_off_m", "lift_m", "min_throttle", "turn_in_m", "line_entry_m", "steer_peak_deg", "steer_per_g_apex",
+  "throttle_off_m", "lift_to_brake_m", "lift_m", "min_throttle", "turn_in_m", "line_entry_m", "steer_peak_deg", "steer_per_g_apex",
   "steer_corrections", "yaw_peak_dps", "line_apex_m", "apex_m", "coast_m", "throttle_on_m", "throttle_after_apex",
   "pickup_to_full_m", "full_throttle_m", "throttle_lift", "gear_apex", "upshift_m", "line_exit_m", "line_max_m"];
 function toggleAll() { S.showAll = !S.showAll; drawFeatures(); }
@@ -1377,10 +1377,11 @@ function drawFeatures() {
   // inputs: the ones that differ more than usual, topped up with the next biggest
   // in rubric check order (v1.4): inputs as they happen in the corner, results (speeds, grip) last
   const rank = k => { const i = CHECK_ORDER.indexOf(k); return i < 0 ? CHECK_ORDER.length : i; };
-  let rows = S.data.features.slice().sort((a, b) => (b.clear - a.clear) || (rank(a.key) - rank(b.key)) || (b.score - a.score));
+  const shown = S.data.features.filter(r => !r.part_of_brake || evOf(r.key));   // a lift that only moved with the brake point isn't its own row
+  let rows = shown.slice().sort((a, b) => (b.clear - a.clear) || (rank(a.key) - rank(b.key)) || (b.score - a.score));
   const nClear = rows.filter(r => r.clear).length;
   if (!S.showAll) rows = rows.filter((r, n) => n < Math.max(nClear, 6) || evOf(r.key));   // rated rows always show
-  document.getElementById("allToggle").textContent = S.showAll ? "show fewer" : `show all ${S.data.features.length}`;
+  document.getElementById("allToggle").textContent = S.showAll ? "show fewer" : `show all ${shown.length}`;
   const t = document.getElementById("feat");
   t.innerHTML = `<tr><th></th><th title="Inputs in rubric check order, top to bottom; speeds and grip (results) last">What differs, in check order</th><th class="n">You</th><th class="n">Ref</th><th class="n" title="This difference compared with how much it normally changes lap to lap here">vs your usual</th></tr>` +
     rows.map(r => `<tr class="f ${r.clear ? "clear" : "dim"} ${evOf(r.key) ? "picked" : ""}" data-k="${r.key}" title="${esc(r.label)}">

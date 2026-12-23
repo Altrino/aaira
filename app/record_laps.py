@@ -54,7 +54,7 @@ import numpy as np
 import pandas as pd
 
 from focus_mode import FocusMode, after_line, is_jump
-from lap_tools import normal_spread, variance_settings, staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_events, load_track, resample_by_distance, segment, segment_time
+from lap_tools import lift_input, normal_spread, variance_settings, staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_events, load_track, resample_by_distance, segment, segment_time
 
 G = 9.80665
 RAD2DEG = 180 / math.pi
@@ -275,12 +275,13 @@ class Session:
         # iRacing's LapLastLapTime can lag a lap behind when we read it at the line.
         # Give it to whichever recent lap (this one or the one before) it matches.
         if official:
-            for k in [name] + self.saved[-1:]:
-                measured = float(self.laps[k]["t"].iloc[-1] - self.laps[k]["t"].iloc[0])
-                if abs(official - measured) < 0.5:
-                    self.ctx[k]["official_lap_time"] = official
-                    self._save_json("lap_context.json", self.ctx)
-                    break
+            # The closest one, not the first: laps are often within 0.5 s of each other.
+            off = {k: abs(official - float(self.laps[k]["t"].iloc[-1] - self.laps[k]["t"].iloc[0]))
+                   for k in [name] + self.saved[-1:]}
+            k = min(off, key=off.get)
+            if off[k] < 0.5:
+                self.ctx[k]["official_lap_time"] = official
+                self._save_json("lap_context.json", self.ctx)
         if self.started is None:          # count driving time from the start of the first lap
             self.started = time.time() - float(df["t"].iloc[-1])
         self.saved.append(name)
@@ -497,7 +498,11 @@ class Session:
             return "", []
         run = self._feats(name, a, b)
         scored = []
+        brakes = lambda k: self._feats(k, a, b).get("brake_on_m", np.nan) == self._feats(k, a, b).get("brake_on_m", np.nan)
+        lift = lift_input(brakes(name), sum(brakes(k) for k in base) > len(base) / 2)
         for f, floor in (S.get("live_inputs") or {}).items():
+            if f in ("throttle_off_m", "lift_to_brake_m") and f != lift:
+                continue
             vals = [self._feats(k, a, b).get(f) for k in base]
             vals = [v for v in vals if v is not None and v == v]
             v = run.get(f)

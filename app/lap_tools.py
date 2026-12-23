@@ -289,6 +289,13 @@ def normal_spread(values, settings: dict | None = None) -> float | None:
     return float(s["normal_spread_sigmas"]) * 1.4826 * float(np.median(np.abs(v - np.median(v))))
 
 
+def lift_input(run_brakes: bool, ref_brakes: bool) -> str:
+    """Which lift number to compare. Every braking zone starts with a lift, so when both runs brake the
+    lift point just moves with the brake point: naming it would call an earlier brake a lift. There only
+    the stretch between lifting and braking is the lift's own. Without braking, the lift point is."""
+    return "lift_to_brake_m" if run_brakes and ref_brakes else "throttle_off_m"
+
+
 def segment(lap: pd.DataFrame, start_m: float, end_m: float) -> pd.DataFrame:
     return lap[(lap["dist"] >= start_m) & (lap["dist"] <= end_m)].reset_index(drop=True)
 
