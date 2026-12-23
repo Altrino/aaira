@@ -40,6 +40,7 @@ def load_coach_scores() -> dict:
 from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
 import case_study as cs  # noqa: E402
 import line_study as ls  # noqa: E402
+from track_turns import read_corners  # noqa: E402
 from make_third_review import disagreements, make as make_third, third_of  # noqa: E402
 from lap_tools import lift_input, LINE_ROUGH_M, TOO_CLOSE_X, bend_side, lap_source, line_error, line_feature_errors, video_score, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment, segment_time, time_error  # noqa: E402
 
@@ -298,7 +299,7 @@ class Session:
         cf = corners_for(root, folder.name, ref)
         if cf is None:
             raise FileNotFoundError(f"No corners file for {folder.name}: rebuild its sheets.")
-        self.corners = json.loads(cf.read_text())
+        self.corners = read_corners(cf)
         self.folder = folder
         self.laps: dict[str, pd.DataFrame] = {}
         self.replay_file = ""
@@ -1097,7 +1098,7 @@ class State:
                 out.append({"group": g, "sessions": ss, "base": base})
         return sorted(out, key=lambda e: cs.driven_at(e["sessions"][0]), reverse=True)
 
-    def _studies(self, names: list[str], base: Session) -> list[tuple[dict, dict, dict]]:
+    def _studies(self, names: list[str], base: Session, group: list[str]) -> list[tuple[dict, dict, dict]]:
         """(section, corner, study) for every corner with a run, kept until a lap file changes."""
         for n in set(self.stretches) - set(names):              # one choice of laps in memory at a time
             del self.stretches[n]
@@ -1106,11 +1107,15 @@ class State:
             sig = ls.signature(folder)
             if self.stretches.get(n, (None,))[0] != sig:
                 self.stretches[n] = (sig, [{**s, "session": n} for s in ls.load_stretches(folder)])
-        key = (base.folder.name, tuple((n, self.stretches[n][0]) for n in names))
+        corners = []
+        for cx, c in cs.corner_list(base.corners):              # the same finish whichever of the track's sessions you pick
+            end = ls.focus_finish([self.root / "laps" / n for n in group], c)
+            corners.append(({**cx, "end_m": end}, {**c, "end_m": end, "focus_finish": True}) if end else (cx, c))
+        key = (base.folder.name, tuple(c["end_m"] for _, c in corners), tuple((n, self.stretches[n][0]) for n in names))
         if key not in self.studies:
             stretches = [s for n in names for s in self.stretches[n][1]]
             measure = lambda seg, ff: {**corner_features(seg), **extra_features(seg, ff)}
-            found = [(cx, c, ls.study(stretches, c, measure, time_phases)) for cx, c in cs.corner_list(base.corners)]
+            found = [(cx, c, ls.study(stretches, c, measure, time_phases)) for cx, c in corners]
             self.studies = {key: [x for x in found if x[2]]}
         return self.studies[key]
 
@@ -1125,7 +1130,7 @@ class State:
             raise ValueError("That session isn't there anymore.")
         base = self.own_session(next((n for n in names if corners_for(self.root, n, CURRENT_REFERENCE)), g["base"]))
         with self.lines_lock:
-            found = self._studies(names, base)
+            found = self._studies(names, base, g["sessions"])
         if not found:
             raise ValueError("No clean run through a whole corner here yet.")
         main = lambda st: st["compare"][st["k"]]
@@ -1174,7 +1179,7 @@ class State:
         return {"lines": True, "i": i, "n": len(found), "names": [x["name"] for _, x, _ in found], "gains": [gain(s) for _, _, s in found],
                 "info": {"corner": c["name"], "session": pick["session"], "corner_delta_s": pick["time_s"] - best["time_s"],
                          "reference": CURRENT_REFERENCE},
-                "corner": {"start_m": c["start_m"], "end_m": c["end_m"]},
+                "corner": {"start_m": c["start_m"], "end_m": c["end_m"], "focus_finish": c.get("focus_finish", False)},
                 "complex_span": {"start_m": cx["start_m"], "end_m": cx["end_m"]},
                 "traces": tr, "track": base.outline(base.lap(cs.corner_list(base.corners)[0][1]["ref_lap"])),
                 "features": feature_table(pick["seg"], best["seg"], cs.line_row(pick["seg"], best["seg"]) if both else pd.Series(dtype=float), {}),

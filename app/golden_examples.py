@@ -25,6 +25,7 @@ APP = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP))
 from excel_sheet import LABEL_COLS, read_sheet  # noqa: E402
 from lap_tools import TOO_CLOSE_X, line_feature_errors, time_error  # noqa: E402
+from track_turns import read_corners  # noqa: E402
 
 TARGETS = APP / "golden_targets.json"
 
@@ -58,7 +59,7 @@ def pro_reference(root: Path, row, evidence: dict) -> tuple[dict, dict]:
     "uncertain" = the differences that are within the video's own error, so the prompt won't lean on them."""
     folder = str(row["lap"]).rsplit("_lap", 1)[0]
     cf = next(iter(sorted((root / "pilot" / folder).glob("*_corners_external.json"))), None)
-    corners = json.loads(cf.read_text(encoding="utf-8")) if cf else {}
+    corners = read_corners(cf) if cf else {}
     src = corners.get("ref_source") or {}
     ref = {"driver": "pro", "name": src.get("name", ""), "source": src.get("source", "telemetry")}
     if ref["source"] != "video":

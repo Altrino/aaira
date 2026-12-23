@@ -506,7 +506,7 @@ def save_corners(track: dict, refs: dict, spread: pd.DataFrame, args, path: Path
     so the labeling app (label_app.py) shows exactly what the sheet measured."""
     sp = {r["corner"]: {k: v for k, v in r.items() if k in SPREAD_FEATURES and v == v and v is not None}
           for r in spread.to_dict("records")}
-    out = {"reference": args.reference, "laps_folder": str(args.laps.resolve()),
+    out = {"reference": args.reference, "turns_corrected": True, "laps_folder": str(args.laps.resolve()),
            "ref_lap_file": str(args.ref_lap.resolve()) if args.ref_lap else None,
            "ref_source": lap_source(args.ref_lap),     # telemetry, or video with its measured error
            "complexes": [{**cx, "ref_lap": refs[cx["name"]][0],
