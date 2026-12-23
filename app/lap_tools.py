@@ -145,16 +145,21 @@ def load_laps(folder: Path) -> dict[str, pd.DataFrame]:
     return laps
 
 
-def reset_jumps(lap: pd.DataFrame, time_col: str = "t") -> list[float]:
-    """Where an active reset (or any teleport) happened inside a lap: the distance jumps
-    backward, or forward much further than the car could drive in that time. Returns the
-    distances (m) just before each jump. Timing of such a lap is meaningless."""
+def jump_rows(lap: pd.DataFrame, time_col: str = "t") -> list[int]:
+    """The rows just before each active reset (or any teleport) inside a lap: the distance jumps
+    backward, or forward much further than the car could drive in that time."""
     d = lap["dist"].values
     t = lap[time_col].values
     v = lap["speed"].values / 3.6 if "speed" in lap else np.full(len(d), 100.0)
     dd, dt = np.diff(d), np.diff(t)
     could = np.maximum(v[:-1], v[1:]) * dt * 1.5 + 30      # generous: sample gaps are fine
-    return [float(d[i]) for i in np.nonzero((dd < -10) | (dd > could))[0]]
+    return [int(i) for i in np.nonzero((dd < -10) | (dd > could))[0]]
+
+
+def reset_jumps(lap: pd.DataFrame, time_col: str = "t") -> list[float]:
+    """Where the resets in a lap happened: the distances (m) just before each jump.
+    Timing of such a lap is meaningless."""
+    return [float(lap["dist"].values[i]) for i in jump_rows(lap, time_col)]
 
 
 # What a staged mistake changes, per cause: the inputs to compare with your normal runs.
