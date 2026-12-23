@@ -108,6 +108,7 @@ Labels save into the sheet as you go, plus a backup file next to it. Older .xlsx
 | label_app.py, label_app.html | The labeling screen (`label.bat`) |
 | ai_coach.py, ai_coach_prompt.md, ai_coach_settings.json | The AI Coach: builds its prompt from the rubric and your goldens, writes the facts it reads per corner, and scores its answers against your labels |
 | case_study.py | The Case study tab: your fastest corners or lap vs a pro's lap from video or a Garage 61 CSV export (kept in `raw\pro_laps`) |
+| example_review.py, example_tiers.json | The Examples tab: the corners proposed as examples for the AI Coach, and your Keep or Reject on each (saved in `pilot\example_picks.json`) |
 | add_gps_from_ibt.py | Adds GPS from the .ibt to a session's laps (the finish panel runs it) |
 | repair_old_session.py | Fixes sessions recorded before Dec 15 (lap times, missed off-tracks) |
 | pilot_pass_fail.py | Pilot pass/fail against the three targets |

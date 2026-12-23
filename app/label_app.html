@@ -47,6 +47,26 @@
   body.case #feat td:nth-child(2) { width:50%; }
   body.case #legend .loss { display:none; }
   #caseNav { display:none; } body.case #caseNav { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+  /* examples: the item screen, read-only, with your answer and Keep / Reject where the form sits */
+  #examples { flex:1; min-height:0; overflow-y:auto; display:grid; gap:14px; align-content:start;
+              padding:24px max(16px, calc((100% - 1080px) / 2)) 72px; }
+  #exPanel { display:none; }
+  body.ex #item { min-height:0; grid-template-columns:min(540px, 33vw) minmax(0,1fr) 340px; }
+  body.ex #exPanel { grid-row:1 / 3; grid-column:3; display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+  body.ex #legend .loss { display:inline; } body.ex #caseNav { display:none; }
+  #exBody { flex:1; min-height:0; overflow:auto; padding-right:4px; }
+  #exBody h4 { margin:12px 0 3px; font-size:12.5px; color:var(--mute); font-weight:600; } #exBody h4:first-child { margin-top:0; }
+  #exBody p { margin:0; } #exBody .part { margin-top:6px; font-size:13px; overflow-wrap:anywhere; } #exBody .part span { display:block; font-size:12px; color:var(--mute); }
+  #exTwin { margin-top:14px; border:1px solid #8a93a3; border-radius:8px; padding:8px 10px; }
+  #exTwin button { margin-top:8px; width:100%; }
+  #exFoot { flex:none; border-top:1px solid var(--line); padding-top:10px; margin-top:8px; }
+  #exFoot .seg { flex-wrap:nowrap; } #exFoot .seg button { flex:1; white-space:nowrap; }
+  #exFoot button.keep.on { background:#17663a; border-color:#17663a; color:#fff; } #exFoot button.reject.on { background:#9b2c22; border-color:#9b2c22; color:#fff; }
+  #exFoot button.on kbd { color:#fff; border-color:#ffffff80; } #exReason { margin:8px 0; } #exFoot input::placeholder { color:var(--mute); }
+  table.exl td { padding:7px 8px; vertical-align:top; } table.exl tr.go { cursor:pointer; } table.exl tr.go:hover td { background:#eef3ff; }
+  table.exl td:first-child { width:200px; white-space:nowrap; font-weight:600; } table.exl td:nth-child(3) { width:210px; }
+  table.exl td:nth-child(4) { width:70px; } table.exl th.n { text-align:right; } table.exl td:last-child { width:100px; }
+  table.exl tr.twin td { border-bottom-color:transparent; }
   .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
   .mute { color:var(--mute); }
   .chip { display:inline-block; padding:2px 8px; border-radius:20px; font-size:12px; background:#eef1f6; margin-right:4px; }
@@ -165,7 +185,7 @@
 <body>
 <header>
   <b>aaira</b>
-  <nav id="tabs"><a id="homeLink" class="on" onclick="goHome()">Label sheets</a><a id="caseLink" onclick="goCase()">Case study</a></nav>
+  <nav id="tabs"><a id="homeLink" class="on" onclick="goHome()">Label sheets</a><a id="caseLink" onclick="goCase()">Case study</a><a id="exLink" onclick="goExamples()">Examples</a></nav>
   <span class="grow"></span>
   <span id="where" class="mute"></span>
   <div class="bar" id="hbar"><i style="width:0"></i></div>
@@ -174,6 +194,7 @@
 
 <div id="home"></div>
 <div id="case" class="hidden"></div>
+<div id="examples" class="hidden"></div>
 
 <div id="item" class="hidden">
   <div class="card" id="head">
@@ -268,6 +289,15 @@
         <button onclick="move(1)">Skip →</button>
       </div>
       <div id="strip"></div>
+    </div>
+  </div>
+  <div class="card" id="exPanel">
+    <div id="exBody"></div>
+    <div id="exFoot">
+      <div class="seg"><button class="keep" id="exKeep" onclick="pickExample('keep')">Keep<kbd>K</kbd></button><button class="reject" id="exReject" onclick="pickExample('reject')">Reject<kbd>R</kbd></button></div>
+      <input type="text" id="exReason" placeholder="Why, or what to swap in (optional)" aria-label="Your comment">
+      <div class="seg"><button id="exPrev" onclick="openExample(EX.i - 1)">← Back</button><button onclick="goExamples()">All examples</button><button id="exNext" onclick="openExample(EX.i + 1)">Next →</button></div>
+      <div id="exMsg" class="mute" style="font-size:12px;margin-top:8px;min-height:18px"></div>
     </div>
   </div>
 </div>
@@ -416,10 +446,12 @@ async function ungold(sheet, item_id, btn) {
 }
 
 function showPage(page, tab) {          // page: home, case or item; tab: which one is lit
-  for (const id of ["home", "case", "item"]) document.getElementById(id).classList.toggle("hidden", id !== page);
+  for (const id of ["home", "case", "examples", "item"]) document.getElementById(id).classList.toggle("hidden", id !== page);
   document.getElementById("homeLink").classList.toggle("on", tab === "home");
   document.getElementById("caseLink").classList.toggle("on", tab === "case");
-  document.body.classList.toggle("case", tab === "case");
+  document.getElementById("exLink").classList.toggle("on", tab === "examples");
+  document.body.classList.toggle("case", tab === "case" || tab === "examples");      // read-only: no form, nothing to tick
+  document.body.classList.toggle("ex", tab === "examples");
 }
 
 // ------------------------------------------------------------ case study (Albert, Dec 22)
@@ -541,6 +573,110 @@ async function openCase(i) {
     d.names.map((n, j) => `<button class="${j === d.i ? "on" : ""}" onclick="openCase(${j})">${esc(n)}</button>`).join("");
   drawFeatures(); drawPlots();
 }
+
+// ------------------------------------------------------------ examples (Albert, Dec 22)
+// The AI Coach's shortlisted examples, each on the full traces and map, to keep or reject.
+const EX = {list:[], tiers:[], i:0};
+if (typeof REMOTE !== "undefined") document.getElementById("exLink").classList.add("hidden");   // home only: needs your lap files
+const exCause = e => e.cause_1 ? pretty(e.cause_1) + (e.direction && e.direction !== "n/a" ? ", " + e.direction : "") : "No label";
+const exPick = e => e.pick === "keep" ? `<span class="chip good">✓ Keep</span>` : e.pick === "reject" ? `<span class="chip warn">✕ Reject</span>` : `<span class="mute">To check</span>`;
+const exTier = e => EX.tiers.find(t => t.id === e.tier);
+const exTwin = e => e.pair ? EX.list.findIndex(o => o.pair === e.pair && o !== e) : -1;
+async function loadExamples() { const r = await api("/api/examples"); EX.list = r.examples; EX.tiers = r.tiers; }
+function clearBar() {
+  for (const id of ["where", "count"]) document.getElementById(id).textContent = "";
+  document.getElementById("hbar").style.visibility = "hidden";
+}
+async function goExamples() {
+  S.sheet = null; S.data = null; location.hash = "examples";
+  showPage("examples", "examples"); clearBar();
+  const box = document.getElementById("examples");
+  try { await loadExamples(); } catch (e) { box.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  const done = EX.list.filter(e => e.pick).length, next = EX.list.findIndex(e => !e.pick && e.sheet);
+  box.innerHTML = `<div class="card" style="display:flex;align-items:center;gap:16px"><span style="flex:1"><b style="font-size:16px">Examples for the AI Coach</b>
+      <span class="mute">· ${done} of ${EX.list.length} checked</span><br>Open each one, look at the traces, then keep or reject it. The coach's prompt doesn't change until you've approved them.</span>
+      ${next < 0 ? "" : `<button class="primary" style="white-space:nowrap" onclick="openExample(${next})">${done ? "Continue" : "Start"}</button>`}</div>` +
+    EX.tiers.map(t => `<div class="card"><b>${esc(t.name)}</b> <span class="mute">· ${esc(t.about)}</span>
+      <table class="exl" style="margin-top:6px"><tr><th>Corner</th><th>What it teaches</th><th>Your label</th><th class="n">Loss</th><th>Your pick</th></tr>${EX.list.map((e, i) => e.tier !== t.id ? "" :
+        `<tr class="${e.sheet ? "go" : ""} ${exTwin(e) > i ? "twin" : ""}" ${e.sheet ? `tabindex="0"` : ""} data-i="${i}"><td>${e.sheet ? `<a>${esc(e.name)}</a>` : esc(e.name)}</td><td>${esc(e.teaches)}</td>
+          <td>${e.sheet ? esc(exCause(e)) : `<span class="mute">Not in your sheets</span>`}</td><td class="n">${typeof e.corner_delta_s === "number" ? signed(e.corner_delta_s, 2) + " s" : ""}</td>
+          <td>${exPick(e)}</td></tr>`).join("")}</table></div>`).join("");
+  box.querySelectorAll("tr.go").forEach(tr => {
+    tr.onclick = () => openExample(+tr.dataset.i);
+    tr.onkeydown = e => { if (e.key === "Enter") { e.stopPropagation(); openExample(+tr.dataset.i); } };
+  });
+}
+async function openExample(i) {
+  if (i < 0 || i >= EX.list.length) return;
+  await saveReason();
+  const e = EX.list[i];
+  let d;
+  try {
+    if (!e.sheet) throw new Error("This corner isn't in your label sheets.");
+    d = await api(`/api/item?sheet=${encodeURIComponent(e.sheet)}&i=${e.index}`);
+  } catch (err) { document.getElementById("exMsg").textContent = `${e.name}: ${err.message}`; return; }
+  EX.i = i; d.case = d.example = true;
+  S.sheet = null; S.data = d; S.i = d.i; S.meas = null; S.form = {ev:[], gIdeas:[]};
+  location.hash = `examples|${i}`;
+  showPage("item", "examples"); clearBar(); setMsg("");
+  const f = d.info;
+  document.getElementById("where").textContent = sessName(f.session);
+  document.getElementById("count").textContent = `Example ${i + 1} of ${EX.list.length}`;
+  document.getElementById("title").innerHTML = `${esc(e.name)} · ${signed(f.corner_delta_s, 3)} s vs ${esc(refLabel(f))}`;
+  document.getElementById("refname").textContent = refLabel(f);
+  document.getElementById("chips").innerHTML = `<span class="chip gold">${esc(exTier(e).name)}${e.pair ? ": " + esc(e.pair) : ""}</span>` +
+    (f.offtrack_here ? `<span class="chip warn">Off track: ${esc(f.offtrack_here)}</span>` : "");
+  for (const id of ["reveal", "note"]) document.getElementById(id).classList.add("hidden");
+  drawExample(); drawFeatures(); drawPlots();
+}
+function drawExample() {               // the right-hand panel: why it's here, your answer, its look-alike, your pick
+  const e = EX.list[EX.i], t = exTwin(e), o = EX.list[t];
+  const second = e.cause_2 ? ` <span class="mute">+ ${esc(pretty(e.cause_2).toLowerCase())}</span>` : "";
+  const parts = (e.evidence || "").split(" | ").filter(Boolean).map(x => {
+    const p = EV_PARTS.find(q => x.startsWith(q[1] + ": "));
+    return `<div class="part">${p ? `<span>${p[1]}</span>` : ""}${esc(p ? x.slice(p[1].length + 2) : x)}</div>`; }).join("");
+  const body = document.getElementById("exBody");
+  body.innerHTML = `<h4>What it teaches</h4><p><b>${esc(e.teaches)}</b></p>
+    <h4>Why it's here</h4><p>${esc(e.why)}</p>
+    ${o ? `<div id="exTwin"><div class="mute" style="font-size:12px">Its look-alike: same corner, same reference</div>
+      <b>${esc(o.name)}: ${esc(exCause(o))}</b><div style="font-size:13px;margin-top:3px">${esc(o.why)}</div>
+      <button onclick="openExample(${t})">Switch to it<kbd>C</kbd></button></div>` : ""}
+    <h4>Your label</h4><p><b>${esc(exCause(e))}</b>${second}</p>${parts || `<div class="part mute">No notes</div>`}
+    <p style="margin-top:8px;font-size:12.5px"><a href="#" id="exFix">Change this label</a></p>`;
+  body.scrollTop = 0;
+  document.getElementById("exFix").onclick = ev => { ev.preventDefault(); openSheet(e.sheet, e.index); };
+  document.getElementById("exReason").value = e.reason || "";
+  document.getElementById("exPrev").disabled = EX.i === 0;
+  document.getElementById("exNext").disabled = EX.i === EX.list.length - 1;
+  document.getElementById("exMsg").textContent = "";
+  drawPick();
+}
+function drawPick() {
+  const e = EX.list[EX.i];
+  for (const [id, v] of [["exKeep", "keep"], ["exReject", "reject"]]) {
+    const b = document.getElementById(id);
+    b.classList.toggle("on", e.pick === v); b.setAttribute("aria-pressed", e.pick === v);
+  }
+}
+let picking = Promise.resolve();        // one save at a time: clicking Reject right after typing sends two
+const queuePick = (e, pick, reason) => picking = picking.then(() => savePick(e, pick(e), reason));
+async function savePick(e, pick, reason) {
+  const say = t => document.getElementById("exMsg").textContent = t;
+  try {
+    await api("/api/example_pick", {item_id:e.item_id, pick, reason});
+    e.pick = pick; e.reason = reason;
+    drawPick(); say(pick ? `Saved. ${EX.list.filter(x => x.pick).length} of ${EX.list.length} checked.` : reason ? "Comment saved. Not decided yet." : "Cleared.");
+  } catch (err) { say(err.message); }
+}
+async function pickExample(v) {         // the same button again clears it
+  const e = EX.list[EX.i];
+  await queuePick(e, x => x.pick === v ? "" : v, document.getElementById("exReason").value.trim());
+}
+async function saveReason() {           // a comment is kept with or without a pick
+  const e = EX.list[EX.i], t = document.getElementById("exReason").value.trim();
+  if (S.data && S.data.example && e && t !== (e.reason || "")) await queuePick(e, x => x.pick, t);
+}
+document.getElementById("exReason").addEventListener("change", saveReason);
 
 async function goHome() {
   S.sheet = null; S.data = null; location.hash = "";
@@ -1379,6 +1515,21 @@ function mapDot(j) {
 
 // ------------------------------------------------------------ keys
 document.addEventListener("keydown", e => {
+  if (S.data && S.data.example) {                      // examples: keep or reject, same chart keys
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.activeElement.id === "exReason") { if (e.key === "Enter" || e.key === "Escape") document.activeElement.blur(); return; }
+    const k = e.key.toLowerCase(), t = exTwin(EX.list[EX.i]);
+    if (e.key === "Escape") { if (S.meas) { S.meas = null; drawMeasure(); } else goExamples(); return; }
+    if (k === "k") return pickExample("keep");
+    if (k === "r") return pickExample("reject");
+    if (k === "c" && t >= 0) return openExample(t);
+    if (k === "s") return togglePanel("steer");
+    if (k === "g") return togglePanel("gear");
+    if (k === "l") return toggleExaggerate();
+    if (e.key === "ArrowRight") return openExample(EX.i + 1);
+    if (e.key === "ArrowLeft") return openExample(EX.i - 1);
+    return;
+  }
   if (S.data && S.data.case) {                         // case study: move between corners, same chart keys
     if (document.activeElement.tagName === "SELECT" || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
@@ -1425,6 +1576,8 @@ const h = decodeURIComponent(location.hash.slice(1));
 try { const c = JSON.parse(localStorage.getItem("case") || "{}"); (h.startsWith("case") ? ["group", "session", "mode", "ref"] : ["group", "session"]).forEach(k => { if (c[k]) CASE[k] = c[k]; }); } catch (e) {}
 if (h.startsWith("case|") && CASE.ref) openCase(+h.split("|")[1]);
 else if (h.startsWith("case")) goCase();
+else if (h.startsWith("examples|")) loadExamples().then(() => openExample(+h.split("|")[1] || 0)).then(() => S.data || goExamples()).catch(goExamples);
+else if (h.startsWith("examples")) goExamples();
 else if (h.includes("|")) { const [s, i] = h.split("|"); openSheet(s, +i).catch(goHome); } else goHome();
 </script>
 </body>
