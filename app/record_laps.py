@@ -547,7 +547,8 @@ class Session:
             return getattr(self, "_corner_cache", [])
         try:
             from make_label_sheets import auto_track
-            found = [c for cx in auto_track(laps, self.out)["complexes"] for c in cx["corners"]]
+            track = auto_track(laps, self.out)
+            found, self.turns_confirmed = [c for cx in track["complexes"] for c in cx["corners"]], track["turns_confirmed"]
         except Exception:
             found = []
         self._corner_key, self._corner_cache = key, found
@@ -899,7 +900,8 @@ def run(ir, session: Session, dynamic: bool, experiments: bool, straight_every: 
             if sectors:
                 session.ir_sectors = sectors
                 session._save_json("sectors.json", {"start_pct": sectors, "track_length_m": length,
-                                                    "track_id": (ir["WeekendInfo"] or {}).get("TrackName", "")})
+                                                    "track_id": (ir["WeekendInfo"] or {}).get("TrackName", ""),
+                                                    "num_turns": int((ir["WeekendInfo"] or {}).get("TrackNumTurns") or 0)})
             print(f"Connected. Track length: {length} m. iRacing sectors: {len(sectors) or 'none (using 10 equal)'}")
             try:                           # same as pressing Alt+L: .ibt file with GPS, saved by iRacing
                 ir.telem_command(1)

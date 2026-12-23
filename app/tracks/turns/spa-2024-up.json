@@ -1,0 +1,22 @@
+{
+ "name": "Circuit de Spa-Francorchamps",
+ "trackId": "spa 2024 up",
+ "since": "2026-12-23",
+ "note": "The 19 numbers Formula 1 uses (formula1.com). Positions from Lovely Track Data. Kemmel has no number.",
+ "turn": [
+  {"name": "T1", "start": 0.046, "end": 0.077},
+  {"name": "T2", "start": 0.138, "end": 0.155},
+  {"name": "T3-T4", "start": 0.156, "end": 0.19},
+  {"name": "T5-T6", "start": 0.328, "end": 0.365},
+  {"name": "T7", "start": 0.371, "end": 0.4},
+  {"name": "T8", "start": 0.42, "end": 0.454},
+  {"name": "T9", "start": 0.462, "end": 0.49},
+  {"name": "T10-T11", "start": 0.532, "end": 0.605},
+  {"name": "T12-T13", "start": 0.63, "end": 0.68},
+  {"name": "T14", "start": 0.693, "end": 0.718},
+  {"name": "T15", "start": 0.727, "end": 0.754},
+  {"name": "T16", "start": 0.766, "end": 0.811},
+  {"name": "T17", "start": 0.869, "end": 0.906},
+  {"name": "T18-T19", "start": 0.953, "end": 0.986}
+ ]
+}

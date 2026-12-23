@@ -518,6 +518,7 @@ function showPage(page, tab) {          // page: home, case or item; tab: which 
 }
 
 // ------------------------------------------------------------ case study (Albert, Dec 22)
+const TURNS_CHIP = `<span class="chip" title="No checked list of turn numbers for this track yet, so corners are counted in track order">Turn numbers not confirmed</span>`;
 // Your fastest corners or lap vs an outside lap: a pro's lap from video, or a Garage 61 export. Read-only.
 const CASE = {groups:null, group:"", session:"all", mode:"lap", ref:"", note:""};
 if (typeof REMOTE !== "undefined") document.getElementById("caseLink").classList.add("hidden");   // home only: needs your lap files
@@ -588,7 +589,7 @@ async function drawCase() {
     <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-bottom:8px">
       ${L ? `<b style="font-size:20px">${signed(c.you_s - c.ref_s, 2)} s</b>
       <span>your fastest lap (${sessWhen(c.rows[0].session)}, lap ${c.rows[0].lap_no}) <b>${lapTime(c.you_s)}</b> vs ${esc(src.name || "the outside lap")}${/\d:\d\d\.\d/.test(src.name) ? "" : ` <b>${lapTime(c.ref_s)}</b>`}</span>`
-      : `<span><b style="font-size:16px">Your best of ${c.n_laps} laps</b> vs ${esc(src.name || "the outside lap")}</span>`}${trust}</div>
+      : `<span><b style="font-size:16px">Your best of ${c.n_laps} laps</b> vs ${esc(src.name || "the outside lap")}</span>`}${trust}${c.turns_confirmed === false ? TURNS_CHIP : ""}</div>
     ${L && (c.sectors || []).length ? `<div class="sectors">${c.sectors.map((x, i) => { const d = x.you_s - x.ref_s;
       return `<div><span class="mute">Sector ${i + 1}</span><b style="color:${Math.abs(d) < 0.005 ? "var(--ink)" : d > 0 ? "#b42318" : "#17663a"}">${signed(d, 2)} s</b><span class="mute">you ${x.you_s.toFixed(3)} · them ${x.ref_s.toFixed(3)}</span></div>`; }).join("")}</div>` : ""}
     ${L ? "" : `<div class="note" style="margin:0 0 8px">Not your real gap: you get the pick of ${c.n_laps} laps. Use it to see where you've already matched them. Your real gap is under Fastest lap.</div>`}
@@ -799,7 +800,7 @@ function drawLines() {
   const g = LINES.groups.find(x => x.group === LINES.group), opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
   const gName = x => pretty(x.replace(/_/g, " · ").replace(/-/g, " "));
   document.getElementById("title").innerHTML = `<div class="lhead"><span>${esc(d.info.corner)}: best ${st.best_s.toFixed(3)} s <span class="mute">${esc(runName(best))}</span>
-      ${best.reset ? `<span class="chip">reset practice</span>` : ""}${best.off ? `<span class="chip" title="It ran off the track here without an incident point, so it counts">off track, no penalty</span>` : ""}${d.corner.focus_finish ? `<span class="chip" title="Every run is timed to where Focus Mode stops the clock, so your tries and your laps compare fairly">Focus Mode finish</span>` : ""}</span>
+      ${best.reset ? `<span class="chip">reset practice</span>` : ""}${best.off ? `<span class="chip" title="It ran off the track here without an incident point, so it counts">off track, no penalty</span>` : ""}${d.corner.focus_finish ? `<span class="chip" title="Every run is timed to where Focus Mode stops the clock, so your tries and your laps compare fairly">Focus Mode finish</span>` : ""}${d.turns_confirmed === false ? TURNS_CHIP : ""}</span>
     <span id="topN" title="How many of your fastest runs to draw, everywhere on this page"></span>
     <span class="lpick"><select aria-label="Track and car" onchange="linesSet({group:this.value, session:'all', corner:''})">${LINES.groups.map(x => opt(x.group, gName(x.group), LINES.group)).join("")}</select>
       <select aria-label="Sessions" onchange="linesSet({session:this.value})">${opt("all", `All sessions (${g.sessions.length})`, LINES.session)}${g.sessions.map(s => opt(s, sessWhen(s), LINES.session)).join("")}</select></span></div>`;
@@ -1132,6 +1133,7 @@ function render() {
   chips.push(f.over_gate ? `<span class="chip warn">Slower than your typical run by ${sign(f.corner_vs_median_s)} s (noise is ±${f.gate_s})</span>`
                          : `<span class="chip good">Within your normal variation (${sign(f.corner_vs_median_s)} s vs typical, noise ±${f.gate_s})</span>`);
   if (f.obvious_mistake === "yes") chips.push(`<span class="chip warn">Obvious mistake</span>`);
+  if (f.turns_confirmed === false) chips.push(TURNS_CHIP);
   if (f.offtrack_here) chips.push(`<span class="chip warn">Off track: ${f.offtrack_here}</span>`);
   chips.push(`<span class="chip">Section ${sign(f.complex_delta_s)} s</span>`);
   const rs = f.ref_source || {};

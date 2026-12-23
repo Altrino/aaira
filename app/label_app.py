@@ -40,7 +40,7 @@ def load_coach_scores() -> dict:
 from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
 import case_study as cs  # noqa: E402
 import line_study as ls  # noqa: E402
-from track_turns import read_corners  # noqa: E402
+from track_turns import display_names, iracing_turns, read_corners  # noqa: E402
 from make_third_review import disagreements, make as make_third, third_of  # noqa: E402
 from lap_tools import lift_input, LINE_ROUGH_M, TOO_CLOSE_X, bend_side, lap_source, line_error, line_feature_errors, video_score, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment, segment_time, time_error  # noqa: E402
 
@@ -885,6 +885,7 @@ class State:
         info["lap_no"] = lap_number(row["lap"])
         info["ref_lap_no"] = ref_id.rsplit("_lap", 1)[-1].lstrip("0") if "_lap" in ref_id else ref_id
         info["session"] = se.folder.name
+        info["turns_confirmed"] = se.corners.get("turns_confirmed", True)    # older sheets: not marked
         source = se.ref_source() if ref_id == "external" else {"source": "telemetry"}
         info["ref_source"] = ref_info(source, c, float(row["corner_delta_s"]), a, b)
         info["pro"] = is_pro_sheet(sh.path)
@@ -1015,8 +1016,9 @@ class State:
             for _, c in corners:                    # each session's own fastest run here, then the fastest of those
                 mid, cand = (c["start_m"] + c["end_m"]) / 2, []
                 for se in sessions:
-                    hit = next((x for _, x in cs.corner_list(se.corners) if x["name"] == c["name"]), None) or \
-                        next((x for _, x in cs.corner_list(se.corners) if x["start_m"] <= mid < x["end_m"]), None)
+                    # by place first: sessions from before a track's numbers were checked use other names
+                    hit = next((x for _, x in cs.corner_list(se.corners) if x["start_m"] <= mid < x["end_m"]), None) or \
+                        next((x for _, x in cs.corner_list(se.corners) if x["name"] == c["name"]), None)
                     if hit:
                         cand.append((cs.corner_time(se.lap(hit["ref_lap"]), c), se, hit["ref_lap"]))
                 _, se, lap = min(cand, key=lambda x: x[0])
@@ -1036,7 +1038,7 @@ class State:
             say = [feats[x]["says"] for x in cs.SAY if x in feats and feats[x]["clear"]]
             rows.append({"corner": c["name"], "session": se.folder.name, "lap_no": lap_number(lap_id), "you_s": mine, "ref_s": theirs,
                          "gap_s": mine - theirs, "too_close": too_close(k["source"], mine - theirs), "says": say[:3]})
-        out = {"rows": rows, "n_laps": k["n_laps"], "source": {x: k["source"].get(x, "") for x in ("source", "name", "car", "every_m")},
+        out = {"rows": rows, "n_laps": k["n_laps"], "turns_confirmed": k["base"].corners.get("turns_confirmed", True), "source": {x: k["source"].get(x, "") for x in ("source", "name", "car", "every_m")},
                "you_s": sum(r["you_s"] for r in rows), "ref_s": sum(r["ref_s"] for r in rows)}
         first = k["corners"][0][1]["start_m"]
         if q.get("mode") == "lap":                  # the stretch before the first corner, so the gaps add up to the lap
@@ -1135,7 +1137,13 @@ class State:
             raise ValueError("No clean run through a whole corner here yet.")
         main = lambda st: st["compare"][st["k"]]
         gain = lambda st: main(st)["usual_s"] - main(st)["target_s"] if main(st) else None
-        i = next((n for n, (_, c, _) in enumerate(found) if c["name"] == q.get("corner")), None)
+        confirmed = base.corners.get("turns_confirmed", True)
+        names_of = [c["name"] for _, c, _ in found]
+        newest = self.root / "laps" / names[0]
+        if "turns_confirmed" not in base.corners and iracing_turns(newest) is not None:   # new laps on an older session's corners
+            names_of, confirmed = display_names(newest, [c for _, c, _ in found], base.length())
+        shown = {c["name"]: n for (_, c, _), n in zip(found, names_of)}
+        i = next((n for n, x in enumerate(names_of) if x == q.get("corner")), None)
         if i is None:                                            # start where repeating your best is worth most
             i = max(range(len(found)), key=lambda n: gain(found[n][2]) or 0)
         cx, c, st = found[i]
@@ -1175,13 +1183,15 @@ class State:
                     "parts_s": r.get("parts_s", []), "side": ls.sideways(r["grid"], best["grid"], grid) if other else None,
                     "tr": chart(r) if not r["kind"] and r is not best else None}
 
+        track = base.outline(base.lap(cs.corner_list(base.corners)[0][1]["ref_lap"]))
         compared = {k: cmp and {**cmp, "inputs": [{**x, "label": FEATURES[x["key"]][0]} for x in cmp["inputs"]]} for k, cmp in st["compare"].items()}
-        return {"lines": True, "i": i, "n": len(found), "names": [x["name"] for _, x, _ in found], "gains": [gain(s) for _, _, s in found],
-                "info": {"corner": c["name"], "session": pick["session"], "corner_delta_s": pick["time_s"] - best["time_s"],
+        return {"lines": True, "i": i, "n": len(found), "names": names_of, "turns_confirmed": confirmed, "gains": [gain(s) for _, _, s in found],
+                "info": {"corner": names_of[i], "session": pick["session"], "corner_delta_s": pick["time_s"] - best["time_s"],
                          "reference": CURRENT_REFERENCE},
                 "corner": {"start_m": c["start_m"], "end_m": c["end_m"], "focus_finish": c.get("focus_finish", False)},
                 "complex_span": {"start_m": cx["start_m"], "end_m": cx["end_m"]},
-                "traces": tr, "track": base.outline(base.lap(cs.corner_list(base.corners)[0][1]["ref_lap"])),
+                "traces": tr,
+                "track": track and {**track, "corners": [{**x, "name": shown.get(x["name"], x["name"])} for x in track["corners"]]},
                 "features": feature_table(pick["seg"], best["seg"], cs.line_row(pick["seg"], best["seg"]) if both else pd.Series(dtype=float), {}),
                 "phases": [],
                 "study": {"runs": [about(r) for r in runs], "typical": typical, "n_sessions": len(names), "min_runs": ls.MIN_RUNS,
