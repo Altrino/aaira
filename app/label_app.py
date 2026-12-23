@@ -43,7 +43,7 @@ from lap_tools import LINE_ROUGH_M, TOO_CLOSE_X, lap_source, line_error, line_fe
 
 PORT = 8765
 MARGIN_M = 60          # traces show a little before and after the complex
-LINE_BEND_PTS = 20      # bend direction from heading change over this many trace points (2 m each)
+LINE_BEND_M = 40        # bend direction from heading change over this many meters
 LINE_BEND_MIN = 0.05    # heading change (sine) below this = straight: keep the last bend's inside
 TURN_IN_SMOOTH = 5     # smoothing for turn-in (samples, about 1 m each)
 TURN_IN_MIN_DEG = 10   # a corner needs at least this much steering to have a turn-in
@@ -433,9 +433,9 @@ def grip_flags(lap: pd.DataFrame) -> np.ndarray:
     return (flag & keep).astype(int)
 
 
-def traces(run: pd.DataFrame, ref: pd.DataFrame, a: float, b: float) -> dict:
+def traces(run: pd.DataFrame, ref: pd.DataFrame, a: float, b: float, step: int = STEP_M) -> dict:
     grid = np.arange(math.ceil(max(a, run["dist"].iloc[0], ref["dist"].iloc[0])),
-                     math.floor(min(b, run["dist"].iloc[-1], ref["dist"].iloc[-1])) + 1, STEP_M)
+                     math.floor(min(b, run["dist"].iloc[-1], ref["dist"].iloc[-1])) + 1, step)
     out = {"dist": grid.tolist()}
     for name, lap in (("run", run), ("ref", ref)):
         d = lap["dist"].values
@@ -459,7 +459,7 @@ def traces(run: pd.DataFrame, ref: pd.DataFrame, a: float, b: float) -> dict:
                 nd = 7 if col in ("lat", "lon") else 3
                 tr[col] = [None if math.isnan(x) else round(float(x), nd) for x in y]
         out[name] = tr
-    out["line"] = line_offset(out["run"], out["ref"])
+    out["line"] = line_offset(out["run"], out["ref"], step)
     t_run = np.interp(grid, run["dist"].values, run["t"].values)
     t_ref = np.interp(grid, ref["dist"].values, ref["t"].values)
     gap = (t_run - t_ref)
@@ -572,7 +572,7 @@ def time_phases(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, ff: dict) -> list[
             for n, a, b in zip(names, cuts, cuts[1:])]
 
 
-def line_offset(run: dict, ref: dict) -> list | None:
+def line_offset(run: dict, ref: dict, step: int = STEP_M) -> list | None:
     """Sideways gap between your line and the reference at each point of the traces,
     in meters. + = toward the inside of the bend the reference is in at that point
     (bend direction from its heading change over about 40 m, held through straights)."""
@@ -589,7 +589,7 @@ def line_offset(run: dict, ref: dict) -> list | None:
     h /= np.maximum(np.linalg.norm(h, axis=1, keepdims=True), 1e-9)
     gap = a - b
     side = h[:, 0] * gap[:, 1] - h[:, 1] * gap[:, 0]                 # + = left of the reference
-    w = LINE_BEND_PTS
+    w = LINE_BEND_M // step
     cross = h[:-w, 0] * h[w:, 1] - h[:-w, 1] * h[w:, 0]               # + = bending left
     bend = np.concatenate([np.full(w // 2, np.nan), cross, np.full(w - w // 2, np.nan)])
     sign, cur = np.zeros(len(b)), 1.0
@@ -866,7 +866,8 @@ class State:
         return out
 
     # ---- one item
-    def item(self, rel: str, i: int) -> dict:
+    def item(self, rel: str, i: int, step: int = STEP_M) -> dict:
+        """One run for the labeling screen. step = meters between trace points (the AI Coach reads finer)."""
         sh = self.sheet(rel)
         i = max(0, min(i, len(sh.df) - 1))
         row = sh.df.iloc[i]
@@ -903,7 +904,7 @@ class State:
             "staged": staged if labels.get("cause_1") or labels.get("invalid_reason") else ("hidden" if staged else ""),
             "corner": {"start_m": c["start_m"], "end_m": c["end_m"]},
             "complex_span": {"start_m": cx["start_m"], "end_m": cx["end_m"]},
-            "traces": traces(run, ref, a, b),
+            "traces": traces(run, ref, a, b, step),
             "track": se.outline(ref),
             "features": feature_table(run_c, ref_c, row, {**spread, **se.input_spread(c, ref_id)}, se.grip(c["name"]), source, (c["start_m"], c["end_m"])),
             "phases": time_phases(run_c, ref_c, corner_features(ref_c)),

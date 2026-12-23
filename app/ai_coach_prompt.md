@@ -23,10 +23,11 @@ Rotation: pedals and steering work together, brake with steering on entry and th
 - "Brake trace" lists each stretch where one run braked harder, in track order. Same peak but more brake in a stretch is still a pressure or release difference: early in the zone it is how hard the brakes were applied, late it is the release.
 - "Throttle trace" and "Lifts without braking" do the same for throttle. Throttle in the table while braking is only a downshift blip.
 - "Line shape" takes each bend in turn. Radius says how sharp the arc was. Wider or tighter says where the car sat: tighter = closer to the inside than the reference. A run can be wide and sharp at once, so name both.
+- "[after the loss starts]" marks what began too late to be the cause.
 - The table is the trace itself, finest where the pedals move. Use it to check anything the summaries leave open.
 
 ## How to decide
-1. Find where the time gap grows. The cause is at or before that point, never after it.
+1. Start from "Loss starts", the dashed line the driver labels from. cause_1 is the first input difference that led to it. The corner runs on past that point, but nothing that begins after it can be cause_1, however large it is. It can still be named in so.
 2. Already clearly slower at the corner's start, with the same inputs: previous_corner.
 3. Check the inputs in this order and stop at the first real difference: brake point, peak brake, brake release, lift, line. The next real difference is cause_2.
 4. A real difference is one a driver would act on and that fits the time loss. As a guide: brake point 3-4 m, peak brake 5%, release 6 m, line 1 m. "Outside usual" makes it stronger, but a difference inside the usual range still counts when the time is lost right there.

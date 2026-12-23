@@ -33,13 +33,14 @@ PROMPT = APP / "ai_coach_prompt.md"
 SETTINGS = APP / "ai_coach_settings.json"
 RELEASE_LEVELS = (0.6, 0.4, 0.2)
 MIN_ZONE_M = 6              # a brake touch shorter than this is not a braking zone
+MEASURE_M = 1               # everything is measured on a point every meter; the table below shows fewer
 TRACE_STEP_M = 20           # trace rows where both pedals are steady
 TRACE_FINE_M = 6            # and where either lap is braking or on part throttle
 BRAKE_DIFF = 0.05           # a stretch with this much more or less brake is named (his notes name 5% differences)
 THROTTLE_DIFF = 0.15
 STRETCH_MIN_M = 6           # a shorter stretch is a blip
 LIFT_DEPTH = 0.10           # throttle eased this much after full throttle = a lift
-YAW_SMOOTH = 9              # points (2 m each) averaged before reading a radius
+YAW_SMOOTH = 17             # points (1 m each) averaged before reading a radius
 BEND_YAW = 5                # deg/s: turning one way faster than this is a bend...
 BEND_PEAK = 8               # ...if it gets at least this fast...
 BEND_SHARE = 0.3            # ...and it starts and ends at this share of its own hardest turning
@@ -118,23 +119,27 @@ def stretches(d: np.ndarray, run: np.ndarray, ref: np.ndarray, least: float) -> 
     return sorted(out)
 
 
-def _stretch_words(found: list[tuple[float, float, float]], pedal: str) -> str:
-    return "; ".join(f"{a:.0f}-{b:.0f} m {'more' if x > 0 else 'less'} {pedal} (up to {x * 100:+.0f}%)" for a, b, x in found)
+def _late(m: float, loss_at: float | None) -> str:
+    return " [after the loss starts]" if loss_at is not None and m > loss_at else ""
 
 
-def pedal_shape(d: np.ndarray, run: dict, ref: dict) -> list[str]:
+def _stretch_words(found: list[tuple[float, float, float]], pedal: str, loss_at: float | None) -> str:
+    return "; ".join(f"{a:.0f}-{b:.0f} m {'more' if x > 0 else 'less'} {pedal} (up to {x * 100:+.0f}%){_late(a, loss_at)}" for a, b, x in found)
+
+
+def pedal_shape(d: np.ndarray, run: dict, ref: dict, loss_at: float | None = None) -> list[str]:
     """Where the two brake traces and the two throttle traces part, how fast the brake built, and every lift."""
     out = []
     if max(run["brake"].max(), ref["brake"].max()) > PEDAL_ON:
-        found = _stretch_words(stretches(d, run["brake"], ref["brake"], BRAKE_DIFF), "brake")
+        found = _stretch_words(stretches(d, run["brake"], ref["brake"], BRAKE_DIFF), "brake", loss_at)
         out.append(f"- Brake trace: {found or f'within {BRAKE_DIFF:.0%} all the way'}.")
     # throttle during braking is only a downshift blip
     off_brake = (run["brake"] <= PEDAL_ON) & (ref["brake"] <= PEDAL_ON)
-    found = _stretch_words(stretches(d, np.where(off_brake, run["throttle"], 0), np.where(off_brake, ref["throttle"], 0), THROTTLE_DIFF), "throttle")
+    found = _stretch_words(stretches(d, np.where(off_brake, run["throttle"], 0), np.where(off_brake, ref["throttle"], 0), THROTTLE_DIFF), "throttle", loss_at)
     out.append(f"- Throttle trace (outside braking): {found or f'within {THROTTLE_DIFF:.0%} all the way'}.")
     lifts = {}
     for who, t in (("you", run), ("reference", ref)):
-        lifts[who] = [f"{d[z[0]]:.0f}-{d[z[-1]]:.0f} m down to {t['throttle'][z].min() * 100:.0f}%"
+        lifts[who] = [f"{d[z[0]]:.0f}-{d[z[-1]]:.0f} m down to {t['throttle'][z].min() * 100:.0f}%{_late(d[z[0]], loss_at)}"
                       for z in _runs(t["throttle"] < 1 - LIFT_DEPTH)
                       if z[0] > 0 and d[z[-1]] - d[z[0]] >= STRETCH_MIN_M and t["brake"][z].max() <= PEDAL_ON]
     if any(lifts.values()):
@@ -165,7 +170,7 @@ def bends(d: np.ndarray, yaw: np.ndarray) -> list[tuple[int, np.ndarray]]:
     return sorted(found, key=lambda x: x[1][0])
 
 
-def line_shape(d: np.ndarray, run: dict, ref: dict, line: np.ndarray) -> list[str]:
+def line_shape(d: np.ndarray, run: dict, ref: dict, line: np.ndarray, loss_at: float | None = None) -> list[str]:
     """Each bend of the reference against yours: when you turned, how sharp, and where you were on the road."""
     yr, yf = smooth(run["yaw_rate"]), smooth(ref["yaw_rate"])
     rr, rf = radius(run["speed"], yr), radius(ref["speed"], yf)
@@ -181,7 +186,7 @@ def line_shape(d: np.ndarray, run: dict, ref: dict, line: np.ndarray) -> list[st
         a, b = rr[kr], rf[kf]
         sharp = "same radius" if abs(a / b - 1) < 0.05 else "sharper" if a < b else "rounder"
         where = [f"{w} {line_words(None if np.isnan(line[k]) else float(line[k]))}" for w, k in (("start", f[0]), ("tightest point", kf), ("end", f[-1]))]
-        out.append(f"- {name} ({d[f[0]]:.0f}-{d[f[-1]]:.0f} m): tightest radius {a:.0f} m vs {b:.0f} m ({sharp}), "
+        out.append(f"- {name} ({d[f[0]]:.0f}-{d[f[-1]]:.0f} m){_late(d[f[0]], loss_at)}: tightest radius {a:.0f} m vs {b:.0f} m ({sharp}), "
                    f"{_m(d[kr] - d[kf], 'later', 'earlier')}; started turning {_m(d[hit[0]] - d[f[0]], 'later', 'earlier')}, "
                    f"straight again {_m(d[hit[-1]] - d[f[-1]], 'later', 'earlier')}; on the road: {', '.join(where)}.")
     return out
@@ -219,9 +224,13 @@ def facts(item: dict) -> str:
     words = lambda k: F[k]["label"].lower() + " same" if F[k]["says"] == "same" else F[k]["says"] + mark(k)
     said = lambda *keys: ", ".join(words(k) for k in keys if k in F)
 
+    grows = info.get("gap_grows_at_m")
+    loss_at = None if grows is None else a + grows
+
     out = [f"Session: {info['session']}. Corner {info['corner']}, {a}-{b} m (its braking zone to the next).",
            f"Lost {info['corner_delta_s']} s to the reference (fastest run of this corner). Against your typical run: {info['corner_vs_median_s']} s."
            + (f" Off track: {info['offtrack_here']}." if info.get("offtrack_here") else ""),
+           "Loss starts: " + (f"{loss_at:.0f} m (a quarter of the loss is there). The cause is before this point." if loss_at is not None else "no clear point."),
            "Time lost by part: " + ", ".join(f"{p['name']} {a + p['from_m']}-{a + p['to_m']} m {p['s']:+.3f} s" for p in item["phases"]) + ".",
            *brake_lines(zones["run"], zones["ref"])]
     if not zones["run"] and not zones["ref"]:
@@ -231,16 +240,16 @@ def facts(item: dict) -> str:
     out += [f"- Speed: {said('entry_kmh', 'min_kmh', 'apex_m', 'exit_kmh')}.",
             f"- Throttle: {said('coast_m', 'throttle_on_m', 'full_throttle_m', 'throttle_lift')}.",
             line_facts(t, a, b, [("at the brakes", zones["ref"][0]["on"] if zones["ref"] else None), ("turn-in", ref_at("turn_in_m")),
-                                 ("slowest point", ref_at("apex_m")), ("full throttle", ref_at("full_throttle_m"))]),
+                                 ("where the loss starts", loss_at), ("slowest point", ref_at("apex_m")), ("full throttle", ref_at("full_throttle_m"))]),
             f"- Turning: {said('turn_in_m', 'steer_peak_deg', 'yaw_peak_dps', 'steer_corrections')}."]
     seg = {w: {k: np.nan_to_num(col(w, k)[inside]) for k in ("brake", "throttle", "speed", "yaw_rate")} for w in ("run", "ref")}
-    out += pedal_shape(d[inside], seg["run"], seg["ref"])
+    out += pedal_shape(d[inside], seg["run"], seg["ref"], loss_at)
     if t.get("line"):
         gap_m = np.array([np.nan if x is None else x for x in t["line"]], dtype=float)
-        out += line_shape(d[inside], seg["run"], seg["ref"], gap_m[inside])
+        out += line_shape(d[inside], seg["run"], seg["ref"], gap_m[inside], loss_at)
     for flag, name in (("abs", "ABS on"), ("grip", "wheelspin or slide on throttle (estimated)")):
         if t["run"].get(flag) and t["ref"].get(flag):
-            n = [int(2 * np.nansum(col(w, flag)[inside])) for w in ("run", "ref")]
+            n = [int(MEASURE_M * np.nansum(col(w, flag)[inside])) for w in ("run", "ref")]
             if max(n) >= 6:
                 out.append(f"- {name}: {n[0]} m vs {n[1]} m.")
 
@@ -249,7 +258,7 @@ def facts(item: dict) -> str:
     grew = [(np.interp(min(m + GROW_M, b), grid, gap) - g, int(m)) for m, g in zip(grid, gap) if m + GROW_M <= b]
     if grew:
         g, m = max(grew)
-        out.insert(3, f"Gap grew most at {m}-{m + GROW_M} m ({g:+.3f} s).")
+        out.insert(4, f"Gap grew most at {m}-{m + GROW_M} m ({g:+.3f} s).")
     out.append("m | km/h you/ref | brake % | throttle % (while braking: only downshift blips) | steer deg | yaw deg/s | radius m | line m (+ = closer to the inside) | time behind s")
     cols = {k: (col("run", k), col("ref", k)) for k in ("speed", "brake", "throttle", "steer", "yaw_rate")}
     arc = [radius(cols["speed"][i], smooth(cols["yaw_rate"][i])) for i in (0, 1)]
@@ -257,7 +266,7 @@ def facts(item: dict) -> str:
     start = max(a - TRACE_STEP_M, d[0])
     base = float(np.interp(a, d, t["gap"]))
     last = -np.inf
-    for m in np.arange(start, b + 1, 2):
+    for m in np.arange(start, b + 1, MEASURE_M):
         near = float(np.abs(busy - m).min()) if busy.size else np.inf
         if m - last < (TRACE_FINE_M if near <= 2 else TRACE_STEP_M) or (m > a and near > TRACE_NEAR_M):
             continue
@@ -298,7 +307,7 @@ def build_prompt(state) -> str:
         if g["item_id"] in skip:
             continue
         try:
-            d = state.item(g["sheet"], g["index"])
+            d = state.item(g["sheet"], g["index"], MEASURE_M)
         except OSError as e:      # its lap files are gone: leave that example out, but say so
             print(f"Left out {g['item_id']}: {e}")
             continue
@@ -342,7 +351,7 @@ def find_items(state, ids: set[str]) -> dict[str, dict]:
             continue
         for i, item_id in enumerate(sheet.df["item_id"].astype(str)):
             if item_id in ids and item_id not in out:
-                out[item_id] = state.item(rel, i)
+                out[item_id] = state.item(rel, i, MEASURE_M)
     return out
 
 
