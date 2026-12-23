@@ -526,13 +526,38 @@ def _xy(seg: pd.DataFrame, lat0: float, lon0: float) -> np.ndarray:
     return np.column_stack([x, y])
 
 
+BEND_M = 40            # bend direction from heading change over this many meters
+BEND_MIN = 0.05        # heading change (sine) below this = straight: the nearest bend's inside counts
+
+
+def bend_side(xy: np.ndarray, step: float) -> np.ndarray:
+    """Which side is the inside at each point of a line: +1 left, -1 right. On a straight, the nearest bend decides,
+    so the way into a corner counts as that corner, not the one before."""
+    h = np.gradient(xy, axis=0)
+    h /= np.maximum(np.linalg.norm(h, axis=1, keepdims=True), 1e-9)
+    w = int(BEND_M // step)
+    if len(xy) <= w:
+        return np.ones(len(xy))
+    cross = h[:-w, 0] * h[w:, 1] - h[:-w, 1] * h[w:, 0]               # + = bending left
+    bend = np.concatenate([np.full(w // 2, np.nan), cross, np.full(w - w // 2, np.nan)])
+    clear = np.flatnonzero(np.abs(np.nan_to_num(bend)) > BEND_MIN)
+    if not len(clear):
+        return np.ones(len(xy))
+    i = np.arange(len(xy))
+    after = np.minimum(np.searchsorted(clear, i), len(clear) - 1)
+    before = np.maximum(after - 1, 0)
+    near = np.where(np.abs(clear[before] - i) < np.abs(clear[after] - i), before, after)
+    return np.sign(bend[clear[near]])
+
+
 def line_features(run: pd.DataFrame, ref: pd.DataFrame, ref_apex_m: float) -> dict:
     """Where the car is on track compared with the reference, in meters.
 
     Both segments are on the same 1 m grid of lap distance, so row i of each is the
     same point of progress round the lap. The gap between the two GPS positions at
     that point, measured sideways to the reference's direction, is the line offset.
-    Positive = closer to the inside of the corner than the reference.
+    Positive = closer to the inside than the reference, of the bend it is in at that point:
+    in an S-shaped corner the inside changes sides.
     """
     keys = ["line_entry_m", "line_apex_m", "line_exit_m", "line_max_m"]
     m = min(len(run), len(ref))
@@ -544,8 +569,7 @@ def line_features(run: pd.DataFrame, ref: pd.DataFrame, ref_apex_m: float) -> di
     heading /= np.maximum(np.linalg.norm(heading, axis=1, keepdims=True), 1e-9)
     gap = a - b
     side = heading[:, 0] * gap[:, 1] - heading[:, 1] * gap[:, 0]   # + = left of reference
-    turn = np.sign(np.sum(heading[:-1, 0] * heading[1:, 1] - heading[:-1, 1] * heading[1:, 0]))
-    inside = side * (turn if turn != 0 else 1.0)                    # + = toward the inside
+    inside = side * bend_side(b, 1)                                # + = toward the inside
     i_apex = int(np.clip(round(ref_apex_m), 0, m - 1))
     i_in = min(int(m * 0.15), m - 1)
     return {

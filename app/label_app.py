@@ -41,7 +41,7 @@ from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_
 import case_study as cs  # noqa: E402
 import line_study as ls  # noqa: E402
 from make_third_review import disagreements, make as make_third, third_of  # noqa: E402
-from lap_tools import LINE_ROUGH_M, TOO_CLOSE_X, lap_source, line_error, line_feature_errors, video_score, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment, segment_time, time_error  # noqa: E402
+from lap_tools import LINE_ROUGH_M, TOO_CLOSE_X, bend_side, lap_source, line_error, line_feature_errors, video_score, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment, segment_time, time_error  # noqa: E402
 
 PORT = 8765
 MARGIN_M = 60          # traces show a little before and after the complex
@@ -70,7 +70,7 @@ FEATURES = {
     "throttle_off_m": ("Off throttle", "m"), "speed_at_ref_brake_kmh": ("Speed at ref's brake point", "km/h"),
     "speed_lost_kmh": ("Speed scrubbed", "km/h"), "throttle_after_apex": ("Throttle used after slowest point", "%"),
     "pickup_to_full_m": ("Pickup to full throttle", "m"), "turn_in_m": ("Turn-in", "m"),
-    "steer_unwind_m": ("Steering unwind", "m"),
+    "steer_unwind_m": ("Steering unwind", "m"), "round_pct": ("Roundness", "%"), "tight_m": ("Smallest radius", "m"),
     # grip use: share of the most grip this car showed in this corner at that speed and direction (lap_tools.grip_limit)
     "grip_entry_pct": ("Grip used, entry", "%"), "grip_exit_pct": ("Grip used, exit", "%"),
     "grip_low_pct": ("Grip used, weakest 20 m", "%"),
@@ -590,7 +590,7 @@ def line_offset(run: dict, ref: dict, step: int = STEP_M) -> list | None:
     h /= np.maximum(np.linalg.norm(h, axis=1, keepdims=True), 1e-9)
     gap = a - b
     side = h[:, 0] * gap[:, 1] - h[:, 1] * gap[:, 0]                 # + = left of the reference
-    sign = ls.bend_side(b, step)
+    sign = bend_side(b, step)
     inside = side * sign
     return [None if x != x else round(float(x), 2) for x in inside]
 
@@ -864,7 +864,7 @@ class State:
         """One run for the labeling screen. step = meters between trace points (the AI Coach reads finer)."""
         sh = self.sheet(rel)
         i = max(0, min(i, len(sh.df) - 1))
-        row = sh.df.iloc[i]
+        row = sh.df.iloc[i].copy()
         se = self.session_of(row)
         cx, c = se.where(row["complex"], row["corner"])
         run = se.lap(row["lap"])
@@ -891,6 +891,9 @@ class State:
         spread = se.spread(row["corner"]) or (sh.spread.get(row["corner"], {}) if sh.df["lap"].map(
             lambda x: str(x).rsplit("_lap", 1)[0]).nunique() == 1 else {})
         run_c, ref_c = segment(run, c["start_m"], c["end_m"]), segment(ref, c["start_m"], c["end_m"])
+        for k, v in cs.line_row(run_c, ref_c).items():       # measured now: older sheets can have inside and outside swapped
+            if v == v:
+                row[k] = v
         return {
             "i": i, "n": len(sh.df), "done": sh.done(), "blind": is_blind(sh.path), "round": round_of(sh.path),
             "info": info, "labels": labels, "pending": sh.pending,
@@ -1119,7 +1122,8 @@ class State:
             found = self._studies(names, base)
         if not found:
             raise ValueError("No clean run through a whole corner here yet.")
-        gain = lambda st: st["usual_s"] - st["best"]["time_s"] if st["usual_s"] is not None else None
+        main = lambda st: st["compare"][st["k"]]
+        gain = lambda st: main(st)["usual_s"] - main(st)["target_s"] if main(st) else None
         i = next((n for n, (_, c, _) in enumerate(found) if c["name"] == q.get("corner")), None)
         if i is None:                                            # start where repeating your best is worth most
             i = max(range(len(found)), key=lambda n: gain(found[n][2]) or 0)
@@ -1129,7 +1133,7 @@ class State:
         typical = pick is None
         if typical:                                              # closest to your usual time, with a line if possible
             pool = [r for r in runs if not r["kind"] and r is not best] or [r for r in runs if r is not best] or [best]
-            mid = st["usual_s"] if st["usual_s"] is not None else best["time_s"]
+            mid = main(st)["usual_s"] if main(st) else best["time_s"]
             pick = min(pool, key=lambda r: (not r["line"], abs(r["time_s"] - mid)))
         a, b = cx["start_m"] - MARGIN_M, cx["end_m"] + MARGIN_M
         tr = traces(pick["grid"], best["grid"], a, b)
@@ -1160,7 +1164,7 @@ class State:
                     "parts_s": r.get("parts_s", []), "side": ls.sideways(r["grid"], best["grid"], grid) if other else None,
                     "tr": chart(r) if not r["kind"] and r is not best else None}
 
-        diffs = [{**d, "label": FEATURES[d["key"]][0], "vals": [_clean(r["f"].get(d["key"])) for r in runs]} for d in st["diffs"]]
+        compared = {k: cmp and {**cmp, "inputs": [{**x, "label": FEATURES[x["key"]][0]} for x in cmp["inputs"]]} for k, cmp in st["compare"].items()}
         return {"lines": True, "i": i, "n": len(found), "names": [x["name"] for _, x, _ in found], "gains": [gain(s) for _, _, s in found],
                 "info": {"corner": c["name"], "session": pick["session"], "corner_delta_s": pick["time_s"] - best["time_s"],
                          "reference": CURRENT_REFERENCE},
@@ -1170,7 +1174,8 @@ class State:
                 "features": feature_table(pick["seg"], best["seg"], cs.line_row(pick["seg"], best["seg"]) if both else pd.Series(dtype=float), {}),
                 "phases": [],
                 "study": {"runs": [about(r) for r in runs], "typical": typical, "n_sessions": len(names), "min_runs": ls.MIN_RUNS,
-                          "best_s": best["time_s"], "diffs": diffs, **{k: st[k] for k in ("usual_s", "n_normal", "gaps", "where", "speeds", "split", "part_names")}}}
+                          "best_s": best["time_s"], "compare": compared, "vals": {k: [_clean(r["f"].get(k)) for r in runs] for k in ls.DO},
+                          **{k: st[k] for k in ("k", "gaps", "split", "part_names")}}}
 
     # ---- after labeling
     def make_relabel(self, rel: str) -> dict:
