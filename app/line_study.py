@@ -1,9 +1,10 @@
 """My lines: every run you took through one corner, against your absolute fastest one. Used by the labeling
 screen's "My lines" tab. Read-only: it never touches the sheets.
 
-The question it answers is "I had one amazing run, how do I do that again?". So besides the lines, it lists
-what the fastest run did differently from your usual run, and checks each difference against your OTHER runs:
-if your faster runs also lean that way it's worth repeating, if only this run did it, it may have been luck.
+The question it answers is "I had a few amazing runs, how do I do that again?". So it compares the average of
+your best 3 (the same target as the driving app's Focus Mode), or your single fastest, with your usual run, and
+picks up to 3 things to do differently. Each is checked against your OTHER runs: if your faster runs also lean
+that way it's a pattern, if not it's only something to try. What happens before the time is lost comes first.
 
 A run is any unbroken stretch of recording that covers the whole corner: from full laps (*_lap*.csv), from the
 good parts of laps you reset, and from practice tries (*_try*.csv, written by the driving app's Focus Mode).
@@ -18,7 +19,7 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
-from lap_tools import (OFF_TRACK, _xy, corner_features, excluded_laps, jump_rows, lap_offtrack_kind, line_features,
+from lap_tools import (OFF_TRACK, _xy, bend_side, corner_features, excluded_laps, jump_rows, lap_offtrack_kind, line_features,
                        load_context, load_lap, lap_time, normal_spread, offtrack_policy, resample_by_distance, segment,
                        segment_time, too_fast)
 
@@ -31,12 +32,19 @@ PATTERN_Z = 2.33        # how clear a pattern must be (about a 1 in 100 chance o
 TRIES = "tries.json"
 SLOW_S = 0.15          # a run this far over your usual, and this many normal spreads, is a bad run: left out
 SLOW_SPREADS = 3       # ... stricter than the label sheets' obvious mistake (0.3 s, 5 spreads), which stay as they are
+TARGET_RUNS = 3         # compare with your best 3 ...
+TARGET_FROM = 6         # ... once there are this many runs; with fewer, with your fastest one
+STEPS = 3               # things to do differently, at most
+LOSS_START = 0.1        # the loss starts where the last of the first 10% of it is gone
+MIN_LOSS_S = 0.02       # a gap smaller than this has no place where it starts
+SHAPE_SMOOTH = 15       # smoothing for the radius you drive (samples, about 1 m each)
+SHAPE_NEAR_M = 60       # the bend to measure is the tightest one this close to the slowest point
+SHAPE_EDGE = 0.1        # ... and lasts while you turn at least this share of its tightest
+SHAPE_MOVE_M = 40       # your other runs have their tightest point within this distance of your fastest one's
 WAY_RUNS = 3            # a way through the corner needs at least this many runs; fewer are one-offs
 WAY_MAX = 3
 WAY_SHARE = 0.8         # ... and together the ways must cover at least this share of your runs
 TURN_AFTER_M = 100      # compare lines until this far past full throttle: the straight after only waters it down
-BEND_M = 40             # bend direction from heading change over this many meters
-BEND_MIN = 0.05         # heading change (sine) below this = straight: keep the last bend's inside
 WAY_GAP_M = 0.8         # two ways must be at least this far apart somewhere, on average
 WAY_FIT = 0.25          # ... and their runs clearly closer to their own way than to the next (silhouette)
 WAY_APART = 4.0         # ways are truly separate if somewhere the gap between them is this many times the spread within them
@@ -50,16 +58,19 @@ DO = {
     "brake_on_m": (3, None, "Brake {a} m later", "Brake {a} m earlier"),
     "peak_brake": (0.05, None, "Brake harder, {a}% more pedal", "Brake softer, {a}% less pedal"),
     "turn_in_m": (5, 30, "Turn in {a} m later", "Turn in {a} m earlier"),
-    "line_entry_m": (0.4, None, "Stay {a} m tighter at entry", "Stay {a} m wider at entry"),
+    "line_entry_m": (0.4, None, "Enter {a} m closer to the inside", "Enter {a} m further from the inside"),
     "brake_release_m": (5, None, "Release the brake more slowly, over {a} m more", "Release the brake quicker, over {a} m less"),
     "brake_off_m": (5, None, "Be off the brake {a} m later", "Be off the brake {a} m earlier"),
-    "line_apex_m": (0.4, None, "Be {a} m tighter at the slowest point", "Be {a} m wider at the slowest point"),
+    "line_apex_m": (0.4, None, "Be {a} m closer to the inside at the slowest point", "Be {a} m further from the inside at the slowest point"),
+    "round_pct": (3, None, "Drive a rounder line", "Drive a squarer line"),
+    "tight_m": (2, None, "Open up the tightest part", "Turn tighter at the tightest part"),
     "min_throttle": (0.05, None, "Keep {a}% more throttle in the lift", "Lift {a}% deeper"),
     "throttle_on_m": (5, None, "Pick up the throttle {a} m later", "Pick up the throttle {a} m earlier"),
     "pickup_to_full_m": (5, None, "Take {a} m longer to reach full throttle", "Reach full throttle {a} m sooner after pickup"),
     "steer_unwind_m": (5, 40, "Unwind the steering {a} m later", "Unwind the steering {a} m earlier"),
-    "line_exit_m": (0.4, None, "Finish {a} m tighter", "Finish {a} m wider"),
+    "line_exit_m": (0.4, None, "Finish {a} m closer to the inside", "Finish {a} m further from the inside"),
 }
+SHAPE = ("round_pct", "tight_m")
 SPEEDS = ["entry_kmh", "min_kmh", "exit_kmh"]      # what came of it, not something to do
 
 
@@ -171,33 +182,111 @@ def pattern(x: np.ndarray, times: np.ndarray) -> float:
     return r if abs(r) >= PATTERN_Z / np.sqrt(len(x) - 1) else 0.0
 
 
-def differences(runs: list[dict], best: dict) -> list[dict]:
-    """The fastest run against the middle of your other normal runs, input by input.
-    says: 'repeat' = your other faster runs lean the same way; 'once' = beyond your normal spread, but only
-    this run shows it; 'against' = your faster runs lean the other way; '' = about what you always do."""
-    others = [r for r in runs if not r["kind"] and r is not best]
-    times = np.array([r["time_s"] for r in others])
+def bend_shape(seg: pd.DataFrame, near_m: float, reach_m: float = SHAPE_NEAR_M, turn: float = 0.0) -> dict:
+    """How tight and how round you drove the main bend, from the radius at each meter (speed / yaw rate).
+    tight_m = the smallest radius. round_pct = smallest radius / average radius over the middle 80% of the turning:
+    100 = one even arc, lower = the turning is packed into a short part (squared off). Compare it only within one corner.
+    near_m = where to look for the tightest point; turn = +1 left or -1 right, 0 = whichever is tightest there."""
+    k = np.radians(seg["yaw_rate"].values.astype(float)) / np.maximum(seg["speed"].values.astype(float) / 3.6, 1.0)
+    if len(k) < 2 * SHAPE_SMOOTH or np.isnan(k).any():
+        return {}
+    k = np.convolve(np.pad(k, SHAPE_SMOOTH // 2, mode="edge"), np.ones(SHAPE_SMOOTH) / SHAPE_SMOOTH, "valid")
+    a, b = int(np.clip(near_m - reach_m, 0, len(k) - 1)), int(np.clip(near_m + reach_m, 1, len(k)))
+    turn = turn or float(np.sign(k[a + int(np.argmax(np.abs(k[a:b])))]))
+    u = np.maximum(k * turn, 0)
+    top = a + int(np.argmax(u[a:b]))
+    if u[top] <= 0:
+        return {}
+    low = np.flatnonzero(u < SHAPE_EDGE * u[top])
+    i, j = (low[low < top].max(initial=-1) + 1), low[low > top].min(initial=len(u))          # this bend only
+    done = np.cumsum(u[i:j])
+    n = np.searchsorted(done, 0.9 * done[-1]) - np.searchsorted(done, 0.1 * done[-1])
+    if n < SHAPE_SMOOTH:
+        return {}
+    return {"tight_m": float(1 / u[top]), "round_pct": float(min(100 * 0.8 * done[-1] / n / u[top], 100)),
+            "top_m": float(top), "from_m": float(i), "to_m": float(j - 1), "turn": turn}
+
+
+def loss_start(top: list[dict], rest: list[dict]) -> float | None:
+    """Where your usual run starts to lose time to the target, in meters from the corner start; None if it barely does."""
+    grid = np.arange(0.0, min(float(r["seg"]["dist"].iloc[-1] - r["seg"]["dist"].iloc[0]) for r in top + rest))
+    clock = lambda r: np.interp(grid, r["seg"]["dist"].values - r["seg"]["dist"].values[0], r["seg"]["t"].values - r["seg"]["t"].values[0])
+    gap = np.median([clock(r) for r in rest], axis=0) - np.mean([clock(r) for r in top], axis=0)
+    most = int(np.argmax(gap))
+    if gap[most] < MIN_LOSS_S:
+        return None
+    return float(grid[np.flatnonzero(gap[:most + 1] <= LOSS_START * gap[most])[-1]])
+
+
+def _place(key: str, f: dict, length: float, ff: dict, shape: dict) -> tuple[float, float]:
+    """The stretch of the corner an input happens in, in meters from its start."""
+    at = lambda k: f[k] if f.get(k) is not None and f[k] == f[k] else ff["apex_m"]
+    if key in SHAPE:
+        return shape["from_m"], shape["to_m"]
+    if key == "brake_release_m":
+        return at("brake_off_m") - at(key), at("brake_off_m")
+    if key == "pickup_to_full_m":
+        return at("throttle_on_m"), at("throttle_on_m") + at(key)
+    if key in ("line_apex_m", "min_throttle"):
+        x = ff["apex_m"]
+    else:
+        x = {"line_entry_m": 0.15 * length, "line_exit_m": length, "peak_brake": at("brake_on_m")}.get(key, at(key))
+    return x, x
+
+
+def compare(normal: list[dict], k: int, ff: dict, shape: dict) -> dict | None:
+    """Your best k runs against the middle of your other normal runs (normal is sorted fastest first): the time to
+    gain, where it goes, every input, and the few worth doing differently.
+    says: 'pattern' = your other faster runs lean the same way; 'try' = the best runs all did it, but your other runs
+    don't show that it helps; 'against' = your other faster runs lean the other way; '' = about what you always do."""
+    top, rest = normal[:k], normal[k:]
+    if len(top) < k or not rest:
+        return None
+    times, length = np.array([r["time_s"] for r in rest]), float(len(top[0]["seg"]) - 1)
+    lost_from = loss_start(top, rest)
+    col = lambda rs, key: np.array([r["f"].get(key, np.nan) for r in rs], dtype=float)
     out = []
     for key, (small, big, more, less) in DO.items():
-        x = np.array([r["f"].get(key, np.nan) for r in others], dtype=float)
-        mine = best["f"].get(key, np.nan)
+        mine, x = col(top, key), col(rest, key)
         ok = x[~np.isnan(x)]
-        if mine != mine or len(ok) < max(3, len(others) / 2):       # you rarely do this here (e.g. no braking)
+        if np.isnan(mine).any() or len(ok) < max(3, len(rest) / 2):      # you rarely do this here (e.g. no braking)
             continue
-        usual = float(np.median(ok))
-        d = float(mine - usual)
+        target, usual = float(np.median(mine)), float(np.median(ok))
+        d = target - usual
         if big and abs(d) > big:
             continue
         spread, lean = normal_spread(ok), pattern(x, times)
+        every = bool((np.sign(mine - usual) == np.sign(d)).all())
         says = ""
         if abs(d) >= small:
-            says = "repeat" if lean * d > 0 else "once" if spread is not None and abs(d) > spread else ""
-        if not says and lean * d < 0 and abs(d) >= small:
-            says = "against"
+            if every and lean * d > 0:
+                says = "pattern"
+            elif lean * d < 0:
+                says = "against"
+            elif every and (k > 1 or spread is not None and abs(d) > spread):   # one run alone must stand out to mean anything
+                says = "try"
         a = abs(d) * (100 if key in ("peak_brake", "min_throttle") else 1)
+        spots = [_place(key, {n: float(np.nanmedian(col(rs, n))) if np.isfinite(col(rs, n)).any() else np.nan for n in
+                              (key, "brake_on_m", "brake_off_m", "throttle_on_m")}, length, ff, shape) for rs in (top, rest)]
+        start = shape["top_m"] if key in SHAPE else min(p[0] for p in spots)
         out.append({"key": key, "do": (more if d > 0 else less).format(a=f"{a:.1f}" if key.startswith("line_") else f"{a:.0f}"),
-                    "fast": float(mine), "usual": usual, "diff": d, "same": abs(d) < small, "says": says, "lean": lean})
-    return out
+                    "target": target, "usual": usual, "diff": d, "same": abs(d) < small, "says": says, "lean": lean,
+                    "size": abs(d) / spread if spread else 0.0, "from_m": max(min(p[0] for p in spots), 0.0),
+                    "to_m": min(max(p[1] for p in spots), length), "at_m": start, "before": bool(lost_from is not None and start <= lost_from)})
+    # which ones to say: patterns, then what happens before the loss, then what stands out most. Said in the order they
+    # matter: before the loss first (a later difference is often only its result), then as you drive them
+    pool = sorted((x for x in out if x["says"] in ("pattern", "try")), key=lambda x: (x["says"] != "pattern", not x["before"], -x["size"]))
+    steps = []
+    for x in pool:
+        if not (x["key"] in SHAPE and any(y["key"] in SHAPE for y in steps)):   # round and tight are two sides of one thing
+            steps.append(x)
+    steps = sorted(steps[:STEPS], key=lambda x: (not x["before"], x["says"] != "pattern", x["at_m"]))
+    names = [p["name"] for p in top[0]["phases"]]
+    lost = lambda i: float(np.median([r["parts_s"][i] for r in rest]) - np.mean([r["parts_s"][i] for r in top]))
+    parts = [{"name": n, "s": lost(i)} for i, n in enumerate(names)] if all(len(r["parts_s"]) == len(names) for r in normal) else []
+    speeds = {n: [float(np.median(col(top, n))), float(np.median(col(rest, n)))] for n in SPEEDS}
+    return {"k": k, "target_s": float(np.mean([r["time_s"] for r in top])), "usual_s": float(np.median(times)), "lost_from_m": lost_from,
+            "parts": parts, "speeds": speeds, "inputs": out, "steps": [x["key"] for x in steps], "few": len(rest) < MIN_RUNS}
 
 
 def _groups(X: np.ndarray, k_max: int) -> dict[int, list[list[int]]]:
@@ -223,22 +312,6 @@ def _fit(X: np.ndarray, groups: list[list[int]]) -> float:
             own, other = far(i, [j for j in g if j != i]), min(far(i, h) for h in groups if h is not g)
             score.append((other - own) / max(own, other, 1e-9))
     return float(np.mean(score))
-
-
-def bend_side(xy: np.ndarray, step: float) -> np.ndarray:
-    """Which side is the inside at each point of a line: +1 left, -1 right, held through straights."""
-    h = np.gradient(xy, axis=0)
-    h /= np.maximum(np.linalg.norm(h, axis=1, keepdims=True), 1e-9)
-    w = int(BEND_M // step)
-    if len(xy) <= w:
-        return np.ones(len(xy))
-    cross = h[:-w, 0] * h[w:, 1] - h[:-w, 1] * h[w:, 0]               # + = bending left
-    bend = np.concatenate([np.full(w // 2, np.nan), cross, np.full(w - w // 2, np.nan)])
-    clear = np.flatnonzero(np.abs(np.nan_to_num(bend)) > BEND_MIN)
-    if not len(clear):
-        return np.ones(len(xy))
-    last = np.maximum(np.searchsorted(clear, np.arange(len(xy)), side="right") - 1, 0)
-    return np.sign(bend[clear[last]])
 
 
 def ways(runs: list[dict], best: dict, c: dict) -> dict | None:
@@ -279,17 +352,17 @@ def ways(runs: list[dict], best: dict, c: dict) -> dict | None:
     times = [np.array([pool[i]["time_s"] for i in g]) for g in real]
     order = sorted(range(len(real)), key=lambda n: float(np.median(times[n])))
     apex = corner_features(best["seg"])["apex_m"]
-    zones = [("in", at < apex - 20), ("mid-corner", np.abs(at - apex) <= 20), ("out", at > apex + 20)]
+    zones = [("entry", at < apex - 20), ("mid-corner", np.abs(at - apex) <= 20), ("exit", at > apex + 20)]
     out = []
     for name, n in zip("ABCD", order):
         mine = [pool[i] for i in real[n]]
         for r in mine:
             r["way"] = name
-        off, words = (X[real[n]].mean(axis=0) - average) * inside, []               # + = tighter than your average line
+        off, words = (X[real[n]].mean(axis=0) - average) * inside, []               # + = inside your average line
         for place, zone in zones:
             if zone.any():
                 v = off[zone][np.argmax(np.abs(off[zone]))]
-                words.append((abs(v), f"{abs(v):.1f} m {'tighter' if v > 0 else 'wider'} {place}"))
+                words.append((abs(v), f"{abs(v):.1f} m {'inside' if v > 0 else 'outside'} at {place}"))
         top = sorted(words, reverse=True)[:2]                                        # the two places it differs most
         words = [w for w in words if w in top and w[0] >= WAY_WORDS_M]
         out.append({"name": name, "n": len(mine), "best_s": float(times[n].min()), "usual_s": float(np.median(times[n])),
@@ -324,28 +397,20 @@ def study(stretches: list[dict], c: dict, features: Callable[[pd.DataFrame, dict
                 r["line"] = False
             else:
                 r["f"].update(line)
-    others = [r for r in normal if r is not best]
-    usual = float(np.median([r["time_s"] for r in others])) if others else None
+    shape = bend_shape(best["seg"], ff["apex_m"])
+    if shape:                                                # every run is measured on the bend your fastest one was tightest in
+        for r in runs:
+            r["f"].update({k: v for k, v in bend_shape(r["seg"], shape["top_m"], SHAPE_MOVE_M, shape["turn"]).items() if k in SHAPE})
     for r in normal:
         r["phases"] = phases(r["seg"], best["seg"], ff)
         r["parts_s"] = [p["s"] for p in r["phases"]]
-    per = [r["phases"] for r in others]
-    names = [p["name"] for p in per[0]] if per else []
-    where = [{"name": n, "from_m": per[0][i]["from_m"], "to_m": per[0][i]["to_m"], "s": -float(np.median([p[i]["s"] for p in per]))}
-             for i, n in enumerate(names) if all(len(p) == len(names) for p in per)]
-    speeds = []
-    for k in SPEEDS:
-        x = [r["f"][k] for r in others]
-        if x:
-            sp, d = normal_spread(x), float(best["f"][k] - np.median(x))
-            speeds.append({"key": k, "fast": float(best["f"][k]), "usual": float(np.median(x)), "diff": d,
-                           "clear": sp is not None and abs(d) > max(sp, 1.0)})
     for r in runs:
         r["way"] = None
     runs.sort(key=lambda r: r["time_s"])
-    split = ways(runs, best, c)
-    return {"split": split, "part_names": [p["name"] for p in best["phases"]], "runs": runs, "best": best, "usual_s": usual, "n_normal": len(normal), "gaps": gaps, "where": where,
-            "speeds": speeds, "diffs": differences(runs, best)}
+    normal.sort(key=lambda r: r["time_s"])
+    k = TARGET_RUNS if len(normal) >= TARGET_FROM else 1
+    return {"split": ways(runs, best, c), "part_names": [p["name"] for p in best["phases"]], "runs": runs, "best": best, "gaps": gaps,
+            "compare": {n: compare(normal, n, ff, shape) for n in {k, 1}}, "k": k}
 
 
 def sideways(run: pd.DataFrame, ref: pd.DataFrame, grid: np.ndarray) -> list:
