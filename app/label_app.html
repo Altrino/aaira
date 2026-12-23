@@ -79,7 +79,10 @@
   .step .num { width:22px; height:22px; border-radius:50%; background:#e9ecf2; display:grid; place-items:center; font-weight:700; font-size:12px; } .step.on .num { background:var(--accent); color:#fff; }
   .step .ev { grid-column:2 / 4; display:flex; align-items:center; gap:10px; font-size:12px; color:var(--mute); } #studyBody .step svg { flex:none; }
   .callout { background:var(--hi); color:#6b4700; border-radius:8px; padding:6px 10px; font-size:13px; font-weight:600; margin-bottom:8px; }
-  #studyMore { display:flex; gap:6px; border-top:1px solid var(--line); padding-top:8px; margin-top:6px; font-size:12.5px; white-space:nowrap; } #studyMore button { padding:4px 9px; }
+  #studyMore { display:flex; align-items:center; gap:4px; border-top:1px solid var(--line); padding-top:7px; margin-top:4px; font-size:12.5px; white-space:nowrap; } #studyMore:empty { display:none; } #studyMore button { padding:4px 9px; }
+  #studyTabs { flex:none; display:flex; gap:2px; margin:-8px 0 6px; border-bottom:1px solid #8a93a3; white-space:nowrap; }
+  #studyTabs button { flex:1 1 auto; border:0; border-bottom:3px solid transparent; border-radius:6px 6px 0 0; background:none; color:#4b5563; padding:7px 6px 5px; margin-bottom:-1px; font-size:13px; }
+  #studyTabs button:hover { background:#eef1f6; color:var(--ink); } #studyTabs button.on { color:var(--accent); font-weight:600; background:#eaf0fd; border-bottom-color:var(--accent); }
   body.lines.wide:not(.steps) #mapcard .top { gap:4px; } body.lines.wide:not(.steps) #exBtn kbd { display:none; }
   .band { display:inline-block; width:20px; height:10px; border-radius:2px; background:repeating-linear-gradient(90deg,#6b7280 0 5px,transparent 5px 8px) center/100% 1.5px no-repeat #cfd4de; margin-right:6px; vertical-align:middle; }
   .won { display:flex; gap:5px; margin-bottom:5px; } .won div { flex:1; background:#f1f3f7; border-radius:6px; padding:4px 8px; font-size:12px; line-height:1.3; border:1px solid transparent; }
@@ -290,6 +293,7 @@
   </div>
 
   <div class="card linesOnly" id="study">
+    <div id="studyTabs" role="tablist" aria-label="Views of this corner"></div>
     <div id="studyBody"></div>
     <div id="studyMore"></div>
   </div>
@@ -723,7 +727,7 @@ function stepRun(k) {                     // left / right: the next faster or sl
   pickRun(rs[i + k]);
 }
 function setTop(n) {
-  const one = LINES.one; LINES.top = n; LINES.one = false;       // choosing how many runs leaves "My fastest"
+  const one = LINES.one; LINES.top = n; LINES.one = false;       // choosing how many runs leaves "Fastest only"
   if (n === "ways") LINES.way = ""; if (one) firstStep(); keepLines(); drawPlots();
 }
 function showPanel() {
@@ -830,11 +834,14 @@ function dotStrip(items, W, H, r, lo, hi) {   // items: {run, v}; returns svg te
 function drawStudy() {
   const st = S.data.study, runs = st.runs, box = document.getElementById("studyBody"), W = box.clientWidth - 6;
   const press = (el, f) => { el.onclick = f; el.onkeydown = e => { if (e.key === "Enter") { e.stopPropagation(); f(); } }; };
-  const V = LINES.view, back = `<div style="margin-bottom:6px"><a onclick="setList('steps')">← What to do</a></div>`;
-  box.innerHTML = V === "runs" ? back + runsHtml(W) : V === "ways" ? back + waysHtml() : V === "inputs" ? back + inputsHtml(W) : answerHtml(W);
-  const nw = st.split ? st.split.ways.length : 0, more = [["runs", `Runs ${runs.filter(r => !r.kind).length}`], ["ways", nw ? `Ways ${nw}` : "Ways"], ["inputs", "All inputs"]];
-  document.getElementById("studyMore").innerHTML = more.map(([k, t]) => `<button class="${V === k ? "on" : ""}" onclick="setList('${V === k ? "steps" : k}')">${t}</button>`).join("") +
-    (st.k > 1 && (V === "steps" || V === "inputs") ? `<span style="flex:1"></span><button class="${LINES.one ? "on" : ""}" onclick="setOne(${!LINES.one})" title="Compare your usual with your single fastest run instead of your best ${st.k}">My fastest</button>` : "");
+  const V = LINES.view;
+  box.innerHTML = V === "runs" ? runsHtml(W) : V === "ways" ? waysHtml() : V === "inputs" ? inputsHtml(W) : answerHtml(W);
+  const nw = st.split ? st.split.ways.length : 0, tabs = [["steps", "What to do", "The time to gain and what to change first"],
+    ["runs", `All runs (${runs.filter(r => !r.kind).length})`, "Every run through this corner, fastest first"],
+    ["ways", nw ? `Ways (${nw})` : "Ways", "The different lines you take through this corner, and how fast each is"], ["inputs", "Inputs", "Every input: your best runs against your usual"]];
+  document.getElementById("studyTabs").innerHTML = tabs.map(([k, t, tip]) => `<button role="tab" aria-selected="${V === k}" class="${V === k ? "on" : ""}" onclick="setList('${k}')" title="${tip}">${t}</button>`).join("");
+  document.getElementById("studyMore").innerHTML = st.k > 1 && (V === "steps" || V === "inputs") ? `<span class="mute" style="margin-right:4px">Compare your usual with</span>` + [[false, `Best ${st.k}`], [true, "Fastest only"]].map(([one, t]) =>
+    `<button class="${!!LINES.one === one ? "on" : ""}" onclick="setOne(${one})">${t}</button>`).join("") : "";
   box.querySelectorAll("[data-step]").forEach(el => press(el, () => setStep(el.dataset.step)));
   box.querySelectorAll("tr[data-w]").forEach(tr => press(tr, () => setWay(tr.dataset.w)));
   box.querySelectorAll("tr[data-r]").forEach(tr => {
@@ -879,7 +886,7 @@ function answerHtml(W) {                  // what to do first, then the proof be
 }
 function inputsHtml(W) {
   const c = cmp(); if (!c) return `<p class="mute">Drive it a few more times to compare.</p>`;
-  return `<div class="lrow"><h3>All inputs</h3></div><table class="rec"><tr><th>Input</th><th class="n" title="Meters are from the corner start">${c.k > 1 ? `Best ${c.k}` : "Fastest"}</th><th class="n" title="Meters are from the corner start">Usual</th><th title="Every run, a dot each">Low → high</th><th title="Do your other faster runs do this too?">Pattern?</th></tr>
+  return `<table class="rec"><tr><th>Input</th><th class="n" title="Meters are from the corner start">${c.k > 1 ? `Best ${c.k}` : "Fastest"}</th><th class="n" title="Meters are from the corner start">Usual</th><th title="Every run, a dot each">Low → high</th><th title="Do your other faster runs do this too?">Pattern?</th></tr>
     ${c.inputs.map(x => { const u = unitOf(x.key), v = SAYS[x.says]; return `<tr class="go ${LINES.step === x.key ? "on" : ""} ${x.says === "pattern" || x.says === "try" ? "" : "dim"}" tabindex="0" data-step="${x.key}" title="${TIP[x.key] || ""}"><td>${x.same ? `${esc(x.label)}: same` : esc(x.do)}</td><td class="n">${u ? u(x.target) : ""}</td><td class="n">${u ? u(x.usual) : ""}</td>
       <td>${inputStrip(x, Math.max(100, Math.round(W * 0.2)), 26)}</td><td title="${v[2]}">${v[0] ? `<span class="chip ${v[0]}">${v[1]}</span>` : `<span class="mute">${v[1]}</span>`}</td></tr>`; }).join("")}</table>`;
 }
