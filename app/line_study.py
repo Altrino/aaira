@@ -33,11 +33,12 @@ TRIES = "tries.json"
 WAY_RUNS = 3            # a way through the corner needs at least this many runs; fewer are one-offs
 WAY_MAX = 3
 WAY_SHARE = 0.8         # ... and together the ways must cover at least this share of your runs
+TURN_AFTER_M = 100      # compare lines until this far past full throttle: the straight after only waters it down
 BEND_M = 40             # bend direction from heading change over this many meters
 BEND_MIN = 0.05         # heading change (sine) below this = straight: keep the last bend's inside
 WAY_GAP_M = 0.8         # two ways must be at least this far apart somewhere, on average
 WAY_FIT = 0.25          # ... and their runs clearly closer to their own way than to the next (silhouette)
-WAY_APART = 0.5         # above this the ways are truly separate; below, they blend into each other
+WAY_APART = 4.0         # ways are truly separate if somewhere the gap between them is this many times the spread within them
 WAY_LUCK = 0.05         # a way is called faster only if shuffled times would do it less often than this
 WAY_WORDS_M = 0.3       # smallest sideways difference worth putting in a way's name
 
@@ -244,7 +245,9 @@ def ways(runs: list[dict], best: dict, c: dict) -> dict | None:
     pool = [r for r in runs if not r["kind"] and r["line"]]
     if not best["line"] or len(pool) < 2 * WAY_RUNS:
         return None
-    grid = np.arange(np.ceil(c["start_m"]), c["end_m"], 5.0)
+    full = corner_features(best["seg"])["full_throttle_m"]
+    end = min(c["end_m"], c["start_m"] + full + TURN_AFTER_M) if full == full else c["end_m"]
+    grid = np.arange(np.ceil(c["start_m"]), end, 5.0)
     X = np.array([[np.nan if v is None else v for v in sideways(r["grid"], best["grid"], grid)] for r in pool], dtype=float)
     seen = ~np.isnan(X).any(axis=0)
     if seen.sum() < 5:
@@ -255,19 +258,21 @@ def ways(runs: list[dict], best: dict, c: dict) -> dict | None:
     average = X.mean(axis=0)
     spread = float(np.median(np.percentile(np.abs(X - np.median(X, axis=0)), 80, axis=0)))
     found = None
-    for k, groups in sorted(_groups(X, 3 * WAY_MAX).items(), reverse=True):      # the most ways that hold up
+    for groups in _groups(X, 3 * WAY_MAX).values():                       # the split the runs fit best
         real = [g for g in groups if len(g) >= WAY_RUNS]
         if not 2 <= len(real) <= WAY_MAX or sum(map(len, real)) < WAY_SHARE * len(pool):
             continue
         mid = [X[g].mean(axis=0) for g in real]
         apart = min(np.abs(a - b).max() for i, a in enumerate(mid) for b in mid[:i])
         fit = _fit(X, real)
-        if apart >= WAY_GAP_M and fit >= WAY_FIT:
+        if apart >= WAY_GAP_M and fit >= WAY_FIT and (not found or fit > found[1]):
             found = (real, fit)
-            break
     if not found:
         return {"ways": [], "spread_m": spread, "n": len(pool)}
-    real, fit = found
+    real = found[0]
+    mid = [X[g].mean(axis=0) for g in real]
+    within = np.sqrt(np.mean([X[g].var(axis=0, ddof=1) for g in real], axis=0)) + 0.1                 # GPS is good to about 0.1 m
+    separate = all((np.abs(a - b) / within).max() >= WAY_APART for i, a in enumerate(mid) for b in mid[:i])
     times = [np.array([pool[i]["time_s"] for i in g]) for g in real]
     order = sorted(range(len(real)), key=lambda n: float(np.median(times[n])))
     apex = corner_features(best["seg"])["apex_m"]
@@ -294,8 +299,8 @@ def ways(runs: list[dict], best: dict, c: dict) -> dict | None:
         a, b = times[order[0]], times[n]
         both, real_gap = np.concatenate([a, b]), float(np.median(b) - np.median(a))
         luck = [(lambda x: np.median(x[len(a):]) - np.median(x[:len(a)]))(rng.permutation(both)) for _ in range(1000)]
-        clear = clear and float(np.mean(np.array(luck) >= real_gap)) < WAY_LUCK
-    return {"ways": out, "spread_m": spread, "n": len(pool), "separate": fit >= WAY_APART, "clear": bool(clear), "one_offs": len(pool) - sum(map(len, real))}
+        clear = clear and float(np.mean(np.abs(luck) >= real_gap)) < WAY_LUCK
+    return {"ways": out, "spread_m": spread, "n": len(pool), "separate": bool(separate), "clear": bool(clear), "one_offs": len(pool) - sum(map(len, real))}
 
 
 def study(stretches: list[dict], c: dict, features: Callable[[pd.DataFrame, dict], dict],
