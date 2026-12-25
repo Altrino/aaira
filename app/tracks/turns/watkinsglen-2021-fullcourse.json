@@ -1,0 +1,17 @@
+{
+ "name": "Watkins Glen, full course with the Inner Loop",
+ "trackId": "watkinsglen 2021 fullcourse",
+ "note": "The track's 11 numbers, same as watkinsglen-2021-fullnoloop.json. The Inner Loop chicane has no number, so it keeps its name. Points from Lovely Track Data, checked against Albert's laps from December 25, 2026.",
+ "turn": [
+  {"name": "T1", "marker": 0.066},
+  {"name": "T2-T4", "marker": 0.1835},
+  {"name": "Inner Loop", "marker": 0.365},
+  {"name": "T5", "marker": 0.433},
+  {"name": "T6", "marker": 0.515},
+  {"name": "T7", "marker": 0.6085},
+  {"name": "T8", "marker": 0.7399},
+  {"name": "T9", "marker": 0.8004},
+  {"name": "T10", "marker": 0.8695},
+  {"name": "T11", "marker": 0.9366}
+ ]
+}
