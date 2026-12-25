@@ -300,7 +300,7 @@ class Overlay:
             tk.Label(grid, text=text, fg=DIM, bg=BG, font=SMALL, anchor="w").grid(row=0, column=c, sticky="w", padx=(0, 18))
         for i, r in enumerate(rows, 1):
             tk.Button(grid, text=r["corner"], font=(FONT[0], 12, "bold"), bg="#2b2b2b", fg=FG, activebackground="#3a3a3a",
-                      activeforeground=FG, bd=0, highlightthickness=1, highlightbackground="#8a8a8a", width=8, pady=2,
+                      activeforeground=FG, bd=0, highlightthickness=1, highlightbackground="#8a8a8a", width=10, pady=2,
                       command=lambda n=r["corner"]: self._picked(n)).grid(row=i, column=0, sticky="w", padx=(0, 18), pady=3)
             tk.Label(grid, text=f"{r['gain_s']:.2f} s", fg=FG, bg=BG, font=(FONT[0], 12, "bold")).grid(row=i, column=1, sticky="w")
             tk.Label(grid, text=f"{r['on_target']} of {r['laps']}", fg=FG, bg=BG, font=FONT).grid(row=i, column=2, sticky="w")
