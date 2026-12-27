@@ -307,26 +307,26 @@ FAR_BRAKING = 2.0      # the braking row checks point and pressure, both ways: a
 def against_optimum(corners: list[dict], top: int) -> list[dict]:
     """One entry per corner: which of your top runs (0 = all of them) fell short of your optimum, your fastest run there, on
     every measure, and what came with it. The fastest run itself isn't counted. chance: how often a run falls short when
-    the "optimum" is any run of yours instead, so how often luck alone explains a miss."""
+    the "optimum" is any run of yours instead, so your normal lap-to-lap variation."""
     out = []
     for c in corners:
         runs = sorted((r for r in c["runs"] if not r["incident"] and r["arc_m"] and "exit_kmh" in r), key=lambda r: r["t"])
         if len(runs) < max(MIN_RUNS, top):
             continue
         mine = slice(1, top or None)
-        off, luck = {}, {}
+        off, any_two = {}, {}
         for shown, extra in ETHOS.values():
             for name, (key, side, least) in {**shown, **extra}.items():
                 v = np.array([np.nan if r[key] is None else r[key] for r in runs], dtype=float)
                 if np.isfinite(v).all():
                     far = max(spread(list(v)), least) * (FAR_BRAKING if name in BRAKING else 1)
-                    luck[name] = side * (v[None, :] - v[:, None]) > far          # every run against every other
-                    off[name] = luck[name][0][mine]
+                    any_two[name] = side * (v[None, :] - v[:, None]) > far          # every run against every other
+                    off[name] = any_two[name][0][mine]
         off["arc"] = np.array([split_drop(r, runs[0]["arc_m"], runs[0]["grip_g"]) in ("tighter arc", "both") for r in runs[mine]])
         others, got = ~np.eye(len(runs), dtype=bool), {}
         for kind, (shown, _) in ETHOS.items():
             if all(k in off for k in shown):
-                got[kind] = np.any([off[k] for k in shown], axis=0), 1 - float(np.any([luck[k] for k in shown], axis=0)[others].mean())
+                got[kind] = np.any([off[k] for k in shown], axis=0), 1 - float(np.any([any_two[k] for k in shown], axis=0)[others].mean())
         out.append({"off": off, "got": got, "n": len(runs[mine])})
     return out
 
