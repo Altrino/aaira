@@ -288,44 +288,79 @@ def low_min_speed(corners: list[dict]) -> dict:
             "late_then_more": compare([x["more_brake"] for x in braked if x["late"]], [x["more_brake"] for x in braked if not x["late"]])}
 
 
-# The Driving Ethos's five ways to lose time: part -> the numbers that show it (number, which side of your usual, least
-# normal spread). Coasting isn't a part of its own (Albert, Dec 27): it counts where it ends up, as overslowed or late throttle.
+# The five ways to lose time in the Driving Ethos. The first measure of each is the one its bar shows, the rest are extra.
+# (what the lap records, the side that loses time, below this a normal spread is just rounding)
 ETHOS = {
-    "speed": {"slowed": [("min_kmh", -1, 0.5)], "throttle": [("throttle_on_m", 1, 3), ("full_throttle_m", 1, 3)]},
-    "unused": {"way_in": [("grip_entry_pct", -1, 1)], "way_out": [("grip_exit_pct", -1, 1)]},
-    "overused": {"slid": [("slide_m", 1, 3)]},
-    "path": {"tight": [("arc_m", -1, 0.5)], "long": [("path_m", 1, 0.3)]},
-    "exit": {"slow": [("exit_kmh", -1, 0.5)]}}
+    "speed": {"min_speed": ("min_kmh", -1, 0.5), "braking": ("brake_sum", 1, 0.3), "pickup": ("throttle_on_m", 1, 3)},
+    "exit": {"exit_speed": ("exit_kmh", -1, 0.5), "full": ("full_throttle_m", 1, 3)},
+    "unused": {"way_in": ("grip_entry_pct", -1, 1), "way_out": ("grip_exit_pct", -1, 1)},
+    "path": {"tight": ("arc_m", -1, 0.5), "long": ("path_m", 1, 0.3)},
+    "overused": {"slid": ("slide_m", 1, 3)}}
+OPTIMAL = 3            # your optimal in a corner = the average of this many best runs there that session
+MIN_SHOWN = 20         # normal runs a track, car, week or month needs before it gets a number
 
 
-def ethos(corners: list[dict]) -> dict:
-    """How often each kind of loss shows in your slowest fifth of runs in each corner, against your other runs there.
-    One run can show several kinds, so the kinds don't add up. Inside one kind the parts do: only that part, "more" for
-    two or more, and "none", all as shares of the slowest runs."""
-    rows: list[tuple[bool, dict]] = []
+def against_optimal(corners: list[dict]) -> list[dict]:
+    """Every normal run (all but the best few in its corner): which measures fell short of your optimal there, by more
+    than your normal spread, and what came with it."""
+    rows = []
     for c in corners:
-        runs = [r for r in c["runs"] if not r["incident"] and r["arc_m"] and "exit_kmh" in r]
+        runs = sorted((r for r in c["runs"] if not r["incident"] and r["arc_m"] and "exit_kmh" in r), key=lambda r: r["t"])
         if len(runs) < MIN_RUNS:
             continue
-        cut, arc, grip = np.quantile([r["t"] for r in runs], 1 - EDGE), np.median([r["arc_m"] for r in runs]), np.median([r["grip_g"] for r in runs])
-        usual = {}
-        for key, _, least in (n for parts in ETHOS.values() for ns in parts.values() for n in ns):
-            v = [r[key] for r in runs if r[key] is not None]
-            if len(v) >= MIN_RUNS:
-                usual[key] = float(np.median(v)), max(spread(v), least)
-        off = lambda r, ns: any(k in usual and r[k] is not None and side * (r[k] - usual[k][0]) / usual[k][1] > 1 for k, side, _ in ns)
-        for r in runs:
-            seen = {kind: {part: off(r, ns) for part, ns in parts.items()} for kind, parts in ETHOS.items()}
-            seen["speed"]["slowed"] &= split_drop(r, arc, grip) in ("overslowed", "both")      # a lower min speed the arc didn't need
-            rows.append((bool(r["t"] >= cut), seen))
-    slow, rest = [x for is_slow, x in rows if is_slow], [x for is_slow, x in rows if not is_slow]
+        top, mine = runs[:OPTIMAL], runs[OPTIMAL:]
+        off = [{} for _ in mine]                          # how far on the losing side, in normal spreads
+        for key, side, least in [*(m for ms in ETHOS.values() for m in ms.values()), ("peak_brake", 1, 0.01), ("brake_on_m", -1, 1)]:
+            v, best = [r[key] for r in runs if r[key] is not None], [r[key] for r in top if r[key] is not None]
+            if len(v) >= MIN_RUNS and len(best) == OPTIMAL:
+                wide = max(spread(v), least)
+                for r, o in zip(mine, off):
+                    if r[key] is not None:
+                        o[key] = side * (r[key] - np.mean(best)) / wide
+        arc, grip = np.mean([r["arc_m"] for r in top]), np.mean([r["grip_g"] for r in top])
+        for r, o in zip(mine, off):
+            short = lambda *keys: any(o.get(k, 0) > 1 for k in keys)
+            why = {"overslowed": ["slowed"], "tighter arc": ["arc"], "both": ["slowed", "arc"]}.get(split_drop(r, arc, grip), [])
+            rows.append({"off": {k: x > 1 for k, x in o.items()}, "with": {
+                "speed": why, "unused": ["early"] * short("brake_on_m"), "path": ["braked"] * short("brake_sum", "peak_brake"), "overused": [],
+                "exit": ["low"] * short("min_kmh") + ["late"] * short("throttle_on_m", "full_throttle_m")}})
+    return rows
+
+
+def ethos(rows: list[dict]) -> dict:
+    """How often your normal runs match your optimal, for each part of the Ethos. The runs that don't are split by what
+    came with it: one thing, "both", or "none" when nothing measured did. match and the causes add up to 100."""
     out = {}
-    for kind, parts in ETHOS.items():
-        if (got := compare([any(x[kind].values()) for x in slow], [any(x[kind].values()) for x in rest])):
-            seen = [[k for k, on in x[kind].items() if on] for x in slow]
-            share = lambda hit: 100 * sum(map(hit, seen)) / len(slow)
-            got["parts"] = {**{k: share(lambda o: o == [k]) for k in parts}, "more": share(lambda o: len(o) > 1), "none": share(lambda o: not o)}
-            out[kind] = got
+    for kind, measures in ETHOS.items():
+        match = {}
+        for name, (key, _, _) in measures.items():
+            hit = [not r["off"][key] for r in rows if key in r["off"]]
+            if len(hit) >= MIN_SHOWN:
+                match[name] = 100 * float(np.mean(hit))
+        main, (key, _, _) = next(iter(measures.items()))
+        if main not in match:
+            continue
+        had = [r for r in rows if key in r["off"]]
+        why: dict[str, float] = {}
+        for r in had:
+            if r["off"][key]:
+                w = r["with"][kind]
+                w = "none" if not w else "both" if len(w) > 1 else w[0]
+                why[w] = why.get(w, 0) + 100 / len(had)
+        out[kind] = {"match": match.pop(main), "n": len(had), "why": why, "also": match}
+    return out
+
+
+def ethos_by(sessions: dict) -> dict:
+    """The same five numbers for every track, car, week and month you drove. Newest first."""
+    rows = {s: against_optimal(sessions[s]["corners"]) for s in sorted(sessions, key=driven_at, reverse=True)}
+    of = {"track": lambda s: group_of(s).split("_")[0], "car": car_of, "week": lambda s: window_of(s, "week"), "month": lambda s: window_of(s, "month")}
+    out = {}
+    for by, name in of.items():
+        parts: dict[str, list] = {}
+        for s, r in rows.items():
+            parts.setdefault(name(s), []).extend(r)
+        out[by] = [{"key": k, "n": len(r), "match": {kind: e["match"] for kind, e in ethos(r).items()}} for k, r in parts.items() if r]
     return out
 
 
@@ -485,7 +520,7 @@ def summary(sessions: dict, taught: set[str] = frozenset()) -> dict:
             again.setdefault(group_of(s), []).append({"session": s, "best_lap_s": sessions[s]["best_lap_s"]})
     v = np.array(cold)
     return {
-        "points": points, "you": {**numbers(stats), **costs(every)} if stats else None, "habits": habits(every), "weak": weak_spots(every), "examples": {k: example(sessions, k, taught) for k in ("more_brake", "tight")}, "low": low_min_speed(every), "ethos": ethos(every),
+        "points": points, "you": {**numbers(stats), **costs(every)} if stats else None, "habits": habits(every), "weak": weak_spots(every), "examples": {k: example(sessions, k, taught) for k in ("more_brake", "tight")}, "low": low_min_speed(every), "ethos": ethos(against_optimal(every)), "ethos_by": ethos_by(sessions),
         "facts": {"laps": sum(x["laps"] for x in sessions.values()), "km": sum(x["laps"] * x["length_m"] for x in sessions.values()) / 1000,
                   "sessions": len(sessions), "corners": sum(len(c["runs"]) for x in sessions.values() for c in x["corners"]),
                   "tracks": len({group_of(s).split("_")[0] for s in sessions}), "since": min(map(driven_at, sessions), default="")},
