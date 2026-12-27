@@ -673,6 +673,7 @@ class State:
         self.studies: dict[tuple, list] = {}
         self.lines_lock = threading.Lock()
         self.profile_lock = threading.Lock()
+        self.found_corners: dict[tuple, tuple] = {}      # profile only: corners of tracks without a label sheet
         self.lock = threading.Lock()
 
     def path_of(self, rel: str) -> Path:
@@ -1128,9 +1129,9 @@ class State:
         return cs.add_garage61(self.root, group, filename, text, se.lap(cs.corner_list(se.corners)[0][1]["ref_lap"]))
 
     # ---- my lines: every run through a corner vs your absolute fastest (read-only, nothing is saved)
-    def line_groups(self) -> list[dict]:
+    def line_groups(self, sheetless: bool = False) -> list[dict]:
         """Every track and car with corners known, most recently driven first. A session needs no label sheet
-        of its own: the newest one with a sheet gives the corners."""
+        of its own: the newest one with a sheet gives the corners. sheetless: also those with no sheet at all (base None)."""
         groups: dict[str, list[str]] = {}
         for p in (self.root / "laps").glob("*/"):
             if ls.lap_files(p):
@@ -1139,7 +1140,7 @@ class State:
         for g, ss in groups.items():
             ss.sort(key=cs.driven_at, reverse=True)
             base = next((n for n in ss if corners_for(self.root, n, CURRENT_REFERENCE)), None)
-            if base:
+            if base or sheetless:
                 out.append({"group": g, "sessions": ss, "base": base})
         return sorted(out, key=lambda e: cs.driven_at(e["sessions"][0]), reverse=True)
 
@@ -1244,6 +1245,12 @@ class State:
     # ---- driver profile: habits across every track and car (read-only for the sheets, driver_profile.py)
     def profile(self) -> dict:
         def corners_of(name: str, g: dict) -> tuple[list[dict], float]:
+            if g["base"] is None:                          # no label sheet for this track and car yet
+                most = max(g["sessions"], key=lambda n: (len(ls.lap_files(self.root / "laps" / n)), n))
+                key = (most, ls.signature(self.root / "laps" / most))
+                if key not in self.found_corners:
+                    self.found_corners[key] = dp.find_corners(self.root / "laps" / most)
+                return self.found_corners[key]
             own = corners_for(self.root, name, CURRENT_REFERENCE) is not None
             base = self.own_session(name if own else g["base"])
             corners, length = [c for _, c in cs.corner_list(base.corners)], base.length()
@@ -1252,7 +1259,7 @@ class State:
 
         def outside(g: dict) -> list[tuple]:
             laps = []
-            for r in cs.reference_laps(self.root, g["group"]):
+            for r in cs.reference_laps(self.root, g["group"]) if g["base"] else []:
                 if not r["stitched"]:                       # one real lap, the fastest
                     base = self.own_session(g["base"])
                     lap, _, t = cs.load_reference(self.root, r["id"], base.length())
@@ -1260,7 +1267,7 @@ class State:
             return [min(laps, key=lambda x: x[0])[1:]] if laps else []
 
         with self.profile_lock:
-            return dp.build(self.root, self.line_groups(), corners_of, outside, self.first_labels(), self.sheet_runs())
+            return dp.build(self.root, self.line_groups(sheetless=True), corners_of, outside, self.first_labels(), self.sheet_runs())
 
     def sheet_runs(self) -> set[str]:
         """Every run in any label sheet, as '<lap>|<corner>'."""

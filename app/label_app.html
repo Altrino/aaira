@@ -1070,14 +1070,14 @@ function setTop(n) { PROF.top = n; try { localStorage.setItem("ethosTop", n); } 
 function setEthosBy(by) { PROF.ethos = by; try { localStorage.setItem("ethosBy", by); } catch (e) {} drawEthos(); }
 function drawEthos() { document.getElementById("ethosTop").innerHTML = profEthos(PROF.data); document.getElementById("ethosBy").innerHTML = profEthosBy(PROF.data); }
 const segBar = (now, xs, fn) => `<span class="seg">${xs.map(([k, n]) => `<button class="${k === now ? "on" : ""}" aria-pressed="${k === now}" onclick="${fn}(${typeof k === "number" ? k : `'${k}'`})">${n}</button>`).join("")}</span>`;
-const used = (n, all) => `<small class="used" title="${esc(`${n.toLocaleString()} runs counted here. Left out: ${PROF.top ? `runs outside your top ${PROF.top}, ` : ""}the fastest run itself, runs with an incident, corners with too few clean runs, and runs that don't record this`)}"><i><u style="width:${100 * n / all}%"></u></i>${n.toLocaleString()} of ${all.toLocaleString()} runs</small>`;
-// How far a row is below (or above) your normal: a clear gap only beyond 2 standard errors.
-const sureTo = e => 2 * Math.sqrt(e.chance * (100 - e.chance) / e.n);
-const ethosGap = e => Math.abs(e.match - e.chance) > sureTo(e) ? e.match - e.chance : 0;
-const GRADE_STEP = 8;                    // points below your normal per grade: a scale we chose, not a ranking against other drivers
-const fallen = e => Math.min(5, Math.max(0, -ethosGap(e)) / GRADE_STEP);                       // 0 = no clear gap, 5 = off the scale
-const canGrade = e => !!e && (ethosGap(e) !== 0 || sureTo(e) <= GRADE_STEP);                  // "no clear gap" from too few runs is not an A
-const gradeOf = e => !canGrade(e) ? "?" : "ABCDE"[Math.min(4, Math.ceil(fallen(e)))];
+const LEFT = {incident:"with an incident, until the car is back up to speed", before:"where you arrived much slower or faster than usual, so the corner before decided it", big:"over 0.3 s off your usual: a spin, a save or traffic"};
+const used = (n, all) => `<small class="used" title="${esc(`${n.toLocaleString()} runs counted here. Left out: ${PROF.top ? `runs outside your top ${PROF.top}, ` : ""}the fastest run itself, spoiled runs (listed below), corners with too few clean runs, and runs that don't record this`)}"><i><u style="width:${100 * n / all}%"></u></i>${n.toLocaleString()} of ${all.toLocaleString()} runs</small>`;
+// The grade, its error and how sure it is come from driver_profile.py: grade(). Clear = beyond 2 standard errors.
+const GRADE_STEP = 8;
+const canGrade = e => !!(e && e.grade), gradeOf = e => canGrade(e) ? e.grade : "?";
+const clearGap = e => e.error !== null && Math.abs(e.gap) > 2 * e.error ? Math.sign(e.gap) : 0;
+const fallen = e => Math.min(4.5, Math.max(0, -e.gap / GRADE_STEP));                           // 0 = the A mark, one mark per grade
+const howSure = e => !canGrade(e) ? "too little data to grade" : `${Math.min(99, Math.round(e.sure))}% sure${e.range[0] !== e.range[1] ? `, likely ${e.range[0]} to ${e.range[1]}` : ""}`;
 function statWheel(E) {                  // six axes like a Stand's stat chart (Albert, Dec 27): the Ethos's order, clockwise from the top
   const C = 200, at = (deg, r) => [C + r * Math.sin(deg * Math.PI / 180), C - r * Math.cos(deg * Math.PI / 180)].map(v => v.toFixed(1)), STEP = 18;
   const rows = ETHOS.map(([k, name], i) => ({name, e:E[k], deg:i * 60, low:i > 1 && i < 5}));
@@ -1094,32 +1094,45 @@ function statWheel(E) {                  // six axes like a Stand's stat chart (
     ${[..."EDCBA"].map((g, n) => `<text x="207" y="${(C - (n + 1) * STEP + 4).toFixed(0)}" class="lv">${g}</text>`).join("")}
     ${rows.map((r, i) => { const [x, y] = at(r.deg, 126); return `<text x="${x}" y="${y}" dy="10" class="gr">${gradeOf(r.e)}</text><text class="nm"><textPath href="#wl${i}" startOffset="50%">${r.name}</textPath></text>`; }).join("")}</svg>`;
 }
-function profSummary(E, rows, top, few) {
-  const gaps = rows.map(([k, name]) => [name, Math.max(0, -ethosGap(E[k])), E[k]]).sort((a, b) => b[1] - a[1]), some = gaps.filter(g => g[1]);
+function profSummary(P, E, rows, top) {
+  const gaps = rows.filter(([k]) => canGrade(E[k]) && E[k].grade !== "A").map(([k, name]) => [name, E[k]]).sort((a, b) => a[1].gap - b[1].gap), open = ETHOS.some(e => !canGrade(E[e[0]]));
   return `<div class="esum">${statWheel(E)}<div>
-    ${some.length ? `<h4>Your biggest gap: ${some[0][0].toLowerCase()}</h4><p>${some.slice(0, 3).map(([name, g]) => `${name}: ${g.toFixed(0)} points below your normal`).join("<br>")}</p>` : ETHOS.some(e => !canGrade(E[e[0]])) ? `<h4>Too few runs to say</h4><p>No gap shows in your ${top}, but some parts have too few runs to rule one out. Try "All".</p>` : `<h4>No clear gap</h4><p>Your ${top} are about as close to your fastest as any two of your runs.</p>`}
-    <p class="mute"><b>A</b> no clear gap to your fastest run<br>${[..."BCD"].map((g, i) => `<b>${g}</b> up to ${(i + 1) * GRADE_STEP} points below your normal<br>`).join("")}<b>E</b> more than that${ETHOS.some(e => !canGrade(E[e[0]])) ? "<br><b>?</b> too few runs to grade" : ""}</p>
-    <p class="mute">Graded against your own driving, so an A isn't the car's limit. The six can overlap: a low min speed also hurts the exit.${few ? ` <b>${few}.</b>` : ""}</p></div></div>`;
+    ${gaps.length ? `<h4>Your biggest gap: ${gaps[0][0].toLowerCase()}</h4><p>${gaps.slice(0, 3).map(([name, e]) => `${name}: ${(-e.gap).toFixed(0)} points below your normal, ±${(2 * e.error).toFixed(0)}`).join("<br>")}</p>` : open ? `<h4>Too little data to say</h4><p>Some parts can't be graded for your ${top}. Try "All".</p>` : `<h4>No gap stands out</h4><p>Your ${top} are about as close to your fastest as any two of your runs.</p>`}
+    <p class="mute"><b>A</b> within ${GRADE_STEP / 2} points of your normal<br>${[..."BCD"].map((g, i) => `<b>${g}</b> ${GRADE_STEP * (i + 0.5)} to ${GRADE_STEP * (i + 1.5)} points below<br>`).join("")}<b>E</b> more than that${open ? "<br><b>?</b> too little data to grade" : ""}</p>
+    <p class="mute">Graded against your own driving, so an A isn't the car's limit. The six can overlap: a low min speed also hurts the exit.</p>${profSure(P, E)}</div></div>`;
+}
+// How far to trust the page, and why: from the data itself, the same way for every driver.
+function profSure(P, E) {
+  const F = P.facts, V = ethosNow(P), all = P.ethos[0].corners, sure = ETHOS.filter(e => e[0] !== "overused" && canGrade(E[e[0]]) && E[e[0]].sure >= 80).length, why = [];
+  if (V.corners < all) why.push(`only ${V.corners} of ${all} corners have ${PROF.top} clean runs`);
+  if (F.tracks < 3) why.push(`${count(F.tracks, "track")}, so it may describe the track, not you`);
+  if (P.cars.length < 2) why.push("one car, so it may describe the car, not you");
+  if (V.corners < 30) why.push(`${count(V.corners, "corner")}: 30 or more give steadier grades`);
+  if (sure < 5) why.push("your runs differ a lot from corner to corner");
+  why.push("sliding is only a guess, since the laps have no tire slip");
+  return `<p class="mute"><b>How sure is this?</b> ${sure} of 6 grades ${sure === 1 ? "is" : "are"} at least 80% sure to stay the same with more laps like these.${why.length ? ` What limits it: ${why.join("; ")}.` : ""}</p>`;
 }
 function profEthos(P) {
   const V = ethosNow(P), E = V.all, rows = ETHOS.filter(e => E[e[0]]), all = P.ethos[0].corners, top = PROF.top ? `top ${PROF.top} runs` : "runs", few = V.corners < all ? `Only ${V.corners} of ${all} corners have ${PROF.top} clean runs` : "";
   return `<div class="progHead"><h3>You against our Driving Ethos</h3>${segBar(PROF.top, [3, 5, 10, 20, 0].map(n => [n, n ? "Top " + n : "All"]), "setTop")}</div>
-    ${rows.length ? profSummary(E, rows, top, few) : `<p>${few}. Pick a smaller number.</p>`}
+    ${rows.length ? profSummary(P, E, rows, top) : `<p>${few}. Pick a smaller number.</p>`}
     <p class="mute">How often your ${top} in a corner match your optimum: your fastest run there that session, not the car's limit.<br>Your normal: how often any two of your runs match each other.<br>Other colors: what came with the misses.</p>
-    ${rows.map(([k, name, what, also, sure, note]) => { const e = E[k], vs = Math.sign(ethosGap(e));
+    ${rows.map(([k, name, what, also, sure, note]) => { const e = E[k], vs = clearGap(e), low = canGrade(e) && e.grade !== "A" || vs < 0;
       const more = k === "braking" ? Object.entries(BRAKE_WAYS).map(([m, w]) => `${w} ${(100 - e.also[m]).toFixed(0)}%`) : Object.entries(also).filter(([m]) => m in e.also).map(([m, w]) => `${w} ${e.also[m].toFixed(0)}%`);
       const cut = Object.entries(e.why).filter(c => c[1] >= 0.5).sort((a, b) => (a[0] === "none") - (b[0] === "none") || b[1] - a[1]).map(([w, v]) => [ETHOS_WHY[w][0], v, ETHOS_WHY[w][1], w === "none"]);
-      return `<div class="eth"><div class="ehead"><span title="${esc([note, more.length ? (k === "braking" ? "Misses: " : "Also matching: ") + more.join(", ") : ""].filter(Boolean).join(". "))}"><b class="grade">${gradeOf(e)}</b><b>${name}</b> <small class="mute">${what}${sure ? ` · ${sure}` : ""}</small></span>${used(e.n, V.total)}</div>
-        <div class="ebar"><i class="${vs < 0 ? "pale" : ""}" style="flex:${e.match} 1 0;background:${vs < 0 ? "#b7dfc6" : "#1f7a4d"}"><b>${e.match.toFixed(0)}% match · ${vs < 0 ? "below" : vs ? "above" : "about"} your normal (${e.chance.toFixed(0)}%)</b><span>${vs < 0 ? "hard to repeat your fastest run here" : (canGrade(e) ? "no clear gap to your fastest run" : "too few runs to say")}</span></i>${cut.map(([w, v, col, pale]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}</div></div>`; }).join("")}
+      return `<div class="eth"><div class="ehead"><span title="${esc([note, more.length ? (k === "braking" ? "Misses: " : "Also matching: ") + more.join(", ") : ""].filter(Boolean).join(". "))}"><b class="grade">${gradeOf(e)}</b><b>${name}</b> <small class="mute">${what}${sure ? ` · ${sure}` : ""}${k === "overused" && canGrade(e) ? "" : ` · ${howSure(e)}`}</small></span>${used(e.n, V.total)}</div>
+        <div class="ebar"><i class="${low ? "pale" : ""}" style="flex:${e.match} 1 0;background:${low ? "#b7dfc6" : "#1f7a4d"}"><b>${e.match.toFixed(0)}% match · ${low ? "below" : vs > 0 ? "above" : "about"} your normal (${e.chance.toFixed(0)}%)</b><span>${vs < 0 ? "hard to repeat your fastest run here" : !canGrade(e) ? "too little data to say" : low ? "maybe a gap, not certain yet" : "no clear gap to your fastest run"}</span></i>${cut.map(([w, v, col, pale]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}</div></div>`; }).join("")}
+    <details class="efoot"><summary class="mute">Left out of the grades: ${Object.values(V.left).reduce((a, b) => a + b, 0)} of ${V.total} runs that don't show how you drive a corner</summary><ul>${Object.entries(LEFT).map(([k, w]) => `<li><b>${V.left[k]}</b> ${w}</li>`).join("")}</ul>Never counted at all: warm-up laps, staged mistakes, reset practice and runs with missing data. Big losses still show under "Where your time goes". Not visible in the laps, so not left out: traffic that costs less than 0.3 s, worn tires, fuel and weather.</details>
     <details class="efoot"><summary class="mute">Not measured yet: ${ETHOS_MISSING.length} more ideas</summary>${ETHOS_MISSING.join(", ")}.</details>`;
 }
 const HEAT = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#2370cd", "#1b64be", "#1757ac", "#0f4a96"];   // 30% to 90%, light to dark
 function profEthosBy(P) {
   const B = ethosNow(P).by, by = B[PROF.ethos] ? PROF.ethos : "track", name = {track:trackName, car:carName, week:k => windowName(k, "week"), month:k => windowName(k, "month")}[by];
+  const errs = B[by].flatMap(r => Object.values(r.match)).map(v => v[2]).filter(v => v !== null).sort((a, b) => a - b), off = errs.length ? Math.round(2 * errs[errs.length >> 1]) : 0;
   const cell = v => { if (!v) return `<td class="heat none" title="Too few runs">–</td>`;
-    const i = Math.max(0, Math.min(HEAT.length - 1, Math.floor((v[0] - 30) / 60 * HEAT.length))); return `<td class="heat" title="Your normal = about ${v[1].toFixed(0)}%"><i style="background:${HEAT[i]};color:${i > 4 ? "#fff" : "#13233f"}">${v[0].toFixed(0)}%</i></td>`; };
+    const i = Math.max(0, Math.min(HEAT.length - 1, Math.floor((v[0] - 30) / 60 * HEAT.length))); return `<td class="heat" title="Your normal = about ${v[1].toFixed(0)}%${v[2] ? `. Could be off by ${(2 * v[2]).toFixed(0)} points` : ""}"><i style="background:${HEAT[i]};color:${i > 4 ? "#fff" : "#13233f"}">${v[0].toFixed(0)}%</i></td>`; };
   return `<div class="progHead"><h3>Broken down</h3>${segBar(by, [["track", "By track"], ["car", "By car"], ["week", "By week"], ["month", "By month"]], "setEthosBy")}</div>
-    <p class="mute">Share of your ${PROF.top ? `top ${PROF.top}` : ""} runs that match your optimum. Darker = closer to it. Newest first.</p>
+    <p class="mute">Share of your ${PROF.top ? `top ${PROF.top}` : ""} runs that match your optimum. Darker = closer to it. Newest first.${off ? ` One row rests on few corners: a number can be off by about ${off} points, so read small differences as chance.` : ""}</p>
     <table class="heatmap"><tr><th></th>${ETHOS.map(c => `<th>${c[1]}</th>`).join("")}</tr>${B[by].map(r => `<tr><td><b>${esc(name(r.key))}</b> <small class="mute">${r.n} of ${r.total} runs</small></td>${ETHOS.map(c => cell(r.match[c[0]])).join("")}</tr>`).join("")}</table>`;
 }
 // Progress by week, month or session (Albert, Dec 26). Your choice is remembered.
@@ -1171,7 +1184,7 @@ function profDetails(P) {
   P.outside.forEach(o => { const low = o.rows.filter(r => r.fast_kmh <= -1.6), avg = o.rows.reduce((a, r) => a + r.fast_kmh, 0) / o.rows.length, late = low.filter(r => r.brake_m !== null && r.brake_m >= 3).length;      // 1.6 km/h: twice the error of a lap read from video
     out.push(drop("Against a faster driver", esc(`${o.name}, ${trackName(o.group)}`), `<p>Your fastest runs have a lower min speed than theirs in <b>${low.length} of ${o.rows.length}</b> corners, and average <b>${signed(avg, 1)} km/h</b>.${late ? ` In ${late} of those ${low.length} you already brake later, so braking even later is unlikely to be the fix.` : ""} <a onclick="goCase()">See it in Case study</a></p>`)); });
   if (L.n) out.push(drop("How you see yourself", `what your own ${L.n} labels name`, splitBar(Object.entries(L.roots).map(([k, n], i) => [k.toLowerCase(), 100 * n / L.n, ["#d6453d", "#3b6fd8", "#7c3aed", "#6b7280"][i % 4]])) + `<p class="mute">Your labels favor the runs picked for your sheets, so read this as a rough picture.</p>`));
-  out.push(drop("In your real car", "what to take with you", `<ul><li><b>Worth looking for there:</b> whether you add extra brake after braking late, and how well you repeat your best.</li>
+  out.push(drop("In your real car", "what to take with you", `<ul><li><b>Worth looking for there:</b> ${(bad => bad.length ? `whether ${bad[0][1]}, and ` : "")(profTraits(P).bad)}how well you repeat your best.</li>
     <li><b>Won't carry over:</b> brake points, pedal pressure and speeds. You also feel grip there that the sim can't give you.</li>
     <li><b>Check it, don't assume it:</b> compare your min speed between your fast and usual laps on a GPS lap timer. Build speed up in small steps.</li></ul>`));
   out.push(drop("How this is measured", "", `<ul><li>From your laps, by plain code, not AI. The coaching advice is fixed text based on our Driving Ethos. Your labels aren't used in any score.</li><li>Warm-up laps, staged mistakes and reset practice are left out.</li>

@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import datetime, timedelta
-from math import comb
+from math import comb, erf, sqrt
 from pathlib import Path
 
 import numpy as np
@@ -138,6 +138,19 @@ def measure(folder: Path, corners: list[dict], length_m: float) -> dict:
     whole = [full_lap_time(s["grid"], length_m) for s in stretches
              if s["parts"] == 1 and not s["bad"] and s["grid"]["dist"].iloc[0] < 50 and s["grid"]["dist"].iloc[-1] > length_m - 50]
     return {"corners": out, "laps": len({s["lap"] for s in stretches}), "length_m": length_m, "best_lap_s": round(min(whole), 3) if whole else None}
+
+
+def find_corners(folder: Path) -> tuple[list[dict], float]:
+    """Corners for a track and car without a label sheet, from the laps alone: the same finder the sheets use."""
+    from make_label_sheets import auto_track
+    whole = {s["lap"]: s["grid"] for s in ls.load_stretches(folder) if s["parts"] == 1 and not (s["try"] or s["kind"] or s["bad"])}
+    whole = {k: g for k, g in whole.items() if g["dist"].iloc[0] < 50}
+    if not whole:
+        raise ValueError("no complete clean lap to find the corners on")
+    longest = max(float(g["dist"].iloc[-1]) for g in whole.values())
+    whole = {k: g for k, g in whole.items() if g["dist"].iloc[-1] > longest - 50}
+    track = auto_track(whole, folder)
+    return [{"name": c["name"], "start_m": c["start_m"], "end_m": c["end_m"]} for x in track["complexes"] for c in x["corners"]], longest
 
 
 def load_store(root: Path) -> dict:
@@ -304,13 +317,74 @@ MIN_SHOWN = 20         # runs a track, car, week or month needs before it gets a
 FAR_BRAKING = 2.0      # the braking row checks point and pressure, both ways: at one spread four checks would fail too often by luck
 
 
-def against_optimum(corners: list[dict], top: int) -> list[dict]:
+GRADE_STEP = 8.0       # points below your normal per grade: a scale we chose, not a ranking against other drivers
+CARRIED = 2.0          # arriving this many spreads off your usual speed belongs to the corner before (Albert's label rule, Dec 26)
+CARRIED_KMH = 3.0      # and at least this much
+GRADE_CORNERS = 15     # corners a grade needs: with 12, grades claimed 69% sure were right 57% of the time
+MIN_TRACKS = 3         # fewer than this and the page may describe the track, not the driver
+
+
+def gap_and_error(parts: list[tuple[float, int, str]]) -> tuple[float, float]:
+    """parts: (points above your normal, runs, session) per corner. Returns the gap over all runs and its standard error.
+    Runs in one corner share one fastest run, so the corner is the sample, not the run (counting runs made the error
+    2 to 3 times too small). With 4 or more sessions it is also taken between sessions, and the larger one counts."""
+    d, n = np.array([p[0] for p in parts]), np.array([p[1] for p in parts], dtype=float)
+    gap = float((d * n).sum() / n.sum())
+    miss, errors = (d - gap) * n, []
+    for names in ([str(i) for i in range(len(parts))], [p[2] for p in parts]):
+        sums: dict[str, float] = {}
+        for name, m in zip(names, miss):
+            sums[name] = sums.get(name, 0.0) + float(m)
+        k = len(sums)
+        if k >= 4:
+            errors.append(sqrt(k / (k - 1) * sum(v * v for v in sums.values())) / float(n.sum()))
+    return gap, max(errors, default=float("inf"))
+
+
+def grade(gap: float, error: float, corners: int) -> dict:
+    """A to E from how far you are below your normal: A within half a step of it, then one step each. sure: the chance the
+    true value has this grade. range: the grades it has 8 times in 10. No grade when the error is over one step."""
+    below = -gap
+    if corners < GRADE_CORNERS or not error <= GRADE_STEP:
+        return {"grade": None}
+    error = max(error, 0.5)
+    at = lambda x: "ABCDE"[int(min(4, max(0, np.ceil((x - GRADE_STEP / 2) / GRADE_STEP))))]
+    under = lambda x: 0.5 * (1 + erf((x - below) / error / sqrt(2)))
+    i = "ABCDE".index(at(below))
+    lo = 0.0 if i == 0 else under(GRADE_STEP * (i - 0.5))
+    hi = 1.0 if i == 4 else under(GRADE_STEP * (i + 0.5))
+    return {"grade": at(below), "sure": 100 * (hi - lo), "range": [at(below - 1.28 * error), at(below + 1.28 * error)]}
+
+
+def left_out(runs: list[dict]) -> dict[str, list[dict]]:
+    """The runs of one corner that say nothing about how you drive it, by reason (Albert, Dec 27). Warm-up laps, staged
+    mistakes, resets and runs with missing data never get this far.
+    incident: an incident, up to where your speed is back to normal, or the rest of the lap after contact.
+    before: you arrived much slower or faster than usual, so the corner before (or a tow) decided it. Not when you were
+            already braking at the start: that is this corner's own early braking.
+    big: over 0.3 s slower than your usual: a spin, a save, traffic, a missed corner. Counted under big losses instead."""
+    out = {"incident": [r for r in runs if r["incident"]], "before": [], "big": []}
+    clean = [r for r in runs if not r["incident"]]
+    if len(clean) < MIN_RUNS:
+        return out
+    usual, arrive = float(np.median([r["t"] for r in clean])), [r["entry_kmh"] for r in clean]
+    mid, far = float(np.median(arrive)), max(CARRIED * spread(arrive), CARRIED_KMH)
+    for r in clean:
+        if r["t"] > usual + BIG_S:
+            out["big"].append(r)
+        elif abs(r["entry_kmh"] - mid) > far and not (r["brake_on_m"] is not None and r["brake_on_m"] < 5):
+            out["before"].append(r)
+    return out
+
+
+def against_optimum(corners: list[dict], top: int, session: str = "") -> list[dict]:
     """One entry per corner: which of your top runs (0 = all of them) fell short of your optimum, your fastest run there, on
     every measure, and what came with it. The fastest run itself isn't counted. chance: how often a run falls short when
     the "optimum" is any run of yours instead, so your normal lap-to-lap variation."""
     out = []
     for c in corners:
-        runs = sorted((r for r in c["runs"] if not r["incident"] and r["arc_m"] and "exit_kmh" in r), key=lambda r: r["t"])
+        skip = {id(r) for rs in left_out(c["runs"]).values() for r in rs}
+        runs = sorted((r for r in c["runs"] if id(r) not in skip and r["arc_m"] and "exit_kmh" in r), key=lambda r: r["t"])
         if len(runs) < max(MIN_RUNS, top):
             continue
         mine = slice(1, top or None)
@@ -327,7 +401,7 @@ def against_optimum(corners: list[dict], top: int) -> list[dict]:
         for kind, (shown, _) in ETHOS.items():
             if all(k in off for k in shown):
                 got[kind] = np.any([off[k] for k in shown], axis=0), 1 - float(np.any([any_two[k] for k in shown], axis=0)[others].mean())
-        out.append({"off": off, "got": got, "n": len(runs[mine])})
+        out.append({"off": off, "got": got, "n": len(runs[mine]), "session": session})
     return out
 
 
@@ -354,7 +428,9 @@ def ethos(corners: list[dict]) -> dict:
                 w = "none" if not on else "both" if len(on) > 1 else on[0]
                 why[w] = why.get(w, 0) + 100 / n
         also = {k: 100 * float(1 - np.concatenate(v).mean()) for k in {**extra, **(shown if len(shown) > 1 else {})} if (v := [c["off"][k] for c in here if k in c["off"]])}
-        out[kind] = {"match": 100 - sum(why.values()), "chance": 100 * sum(c["got"][kind][1] * c["n"] for c in here) / n, "n": n, "why": why, "also": also}
+        gap, error = gap_and_error([(100 * (1 - float(c["got"][kind][0].mean()) - c["got"][kind][1]), c["n"], c["session"]) for c in here])
+        out[kind] = {"match": 100 - sum(why.values()), "chance": 100 * sum(c["got"][kind][1] * c["n"] for c in here) / n, "n": n, "why": why, "also": also,
+                     "gap": gap, "error": error if np.isfinite(error) else None, "corners": len(here), **grade(gap, error, len(here))}
     return out
 
 
@@ -362,15 +438,20 @@ def ethos_views(sessions: dict) -> dict:
     """For each number of top runs: the whole picture, then the same numbers for every track, car, week and month, newest first."""
     of = {"track": lambda s: group_of(s).split("_")[0], "car": car_of, "week": lambda s: window_of(s, "week"), "month": lambda s: window_of(s, "month")}
     size = {s: sum(len(c["runs"]) for c in x["corners"]) for s, x in sessions.items()}      # every run, used or not
+    left = {"incident": 0, "before": 0, "big": 0}
+    for x in sessions.values():
+        for c in x["corners"]:
+            for why, rs in left_out(c["runs"]).items():
+                left[why] += len(rs)
     out = {}
     for top in TOPS:
-        got = {s: against_optimum(sessions[s]["corners"], top) for s in sorted(sessions, key=driven_at, reverse=True)}
+        got = {s: against_optimum(sessions[s]["corners"], top, s) for s in sorted(sessions, key=driven_at, reverse=True)}
         by: dict[str, dict[str, list]] = {k: {} for k in of}
         for s, corners in got.items():
             for k, name in of.items():
                 by[k].setdefault(name(s), []).extend(corners)
-        out[top] = {"corners": sum(map(len, got.values())), "total": sum(size.values()), "all": ethos([c for x in got.values() for c in x]),
-                    "by": {k: [{"key": name, "n": sum(c["n"] for c in x), "total": sum(size[s] for s in size if of[k](s) == name), "match": {kind: [e["match"], e["chance"]] for kind, e in ethos(x).items()}}
+        out[top] = {"corners": sum(map(len, got.values())), "total": sum(size.values()), "left": left, "all": ethos([c for x in got.values() for c in x]),
+                    "by": {k: [{"key": name, "n": sum(c["n"] for c in x), "total": sum(size[s] for s in size if of[k](s) == name), "match": {kind: [e["match"], e["chance"], e["error"]] for kind, e in ethos(x).items()}}
                                for name, x in parts.items() if x] for k, parts in by.items()}}
     return out
 
@@ -551,6 +632,9 @@ def build(root: Path, groups: list[dict], corners_of, outside, labels: list[tupl
     for g in groups:
         for s in g["sessions"]:
             if re.match(r"session_", s):                  # recorded before sessions were named after track and car
+                continue
+            if not driven_at(s):
+                skipped.append({"session": s, "why": "the folder name must be <track>_<car>_<YYYY-MM-DD_HHMM>"})
                 continue
             sig = [[n, t] for n, t in ls.signature(root / "laps" / s)]
             try:
