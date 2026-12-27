@@ -281,11 +281,12 @@ def flagged(c: dict) -> list[tuple[dict, dict]]:
             mid[k], wide[k] = float(np.median(v)), max(spread(v), least)
     cut, usual = np.quantile([r["min_kmh"] for r in runs], EDGE), float(np.median([r["t"] for r in runs]))
     grip = float(np.median([r["grip_g"] for r in runs]))
-    out = []
+    out, exits = [], [r["exit_kmh"] for r in runs if r.get("exit_kmh") is not None]
     for r in runs:
         off = {k: (r[k] - mid[k]) / wide[k] for k in mid if r[k] is not None}
         now = {"low": r["min_kmh"] <= cut, "lost_s": min(r["t"] - usual, CAP_S), "why": split_drop(r, mid["arc_m"], grip),
-               "tight": off["arc_m"] < -1, "slow_in": off["entry_kmh"] < -1}
+               "tight": off["arc_m"] < -1, "slow_in": off["entry_kmh"] < -1,
+               "exit_kmh": r["exit_kmh"] - float(np.median(exits)) if r.get("exit_kmh") is not None else None}
         if "brake_on_m" in off:
             now |= {"late": off["brake_on_m"] > 1, "early": off["brake_on_m"] < -1, "more_brake": max(off["peak_brake"], off["brake_sum"]) > 1}
             now["overbrake"] = now["more_brake"] and not now["late"]
@@ -477,7 +478,9 @@ def weak_spots(corners: list[dict]) -> dict:
         did, rest = ([x["lost_s"] for x in runs if x.get(k) is not None and bool(x[k]) == w] for w in (True, False))
         if min(len(did), len(rest)) >= 30:
             each = float(np.mean(did) - np.mean(rest))
-            out[k] = {"each_s": each, "usual_point": sum(bool(x.get(k)) and not x.get("late") and not x.get("early") for x in runs), "runs": len(did), "of": len(did) + len(rest),
+            way_out = [[x["exit_kmh"] for x in runs if x.get(k) is not None and bool(x[k]) == w and x["exit_kmh"] is not None] for w in (True, False)]
+            out[k] = {"each_s": each, "exit_kmh": float(np.mean(way_out[0]) - np.mean(way_out[1])) if all(way_out) else None,
+                      "usual_point": sum(bool(x.get(k)) and not x.get("late") and not x.get("early") for x in runs), "runs": len(did), "of": len(did) + len(rest),
                       "clear": bool(each > SURE * np.sqrt(np.var(did) / len(did) + np.var(rest) / len(rest)))}
     return out
 

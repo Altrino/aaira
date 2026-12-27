@@ -984,7 +984,7 @@ const FOLLOW = [                         // the numbers followed over time: key,
   ["one_go_pct", "One go to throttle", "%", 0, true, "Corners where you don't lift again after picking up the throttle."],
   ["clean_pct", "Clean corners", "%", 0, true, "Corner runs with no incident and within 0.3 s of your usual."],
   ["overbrake_s", "Overbraking, per 10 corners", " s", 2, false, "Time lost in runs where you braked more than usual without braking late. It shrinks when you do it less, and when it costs you less."],
-  ["tight_s", "Tight arcs, per 10 corners", " s", 2, false, "Time lost in runs where the car turned tighter than usual. It shrinks when you do it less, and when it costs you less."]];
+  ["tight_s", "Squaring too much, per 10 corners", " s", 2, false, "Time lost in runs where your arc at the slowest point was tighter than usual. It shrinks when you do it less, and when it costs you less."]];
 
 // The coach's read: [number it is followed by, short, title, what it means, the data behind it].
 function profTraits(P) {
@@ -997,7 +997,7 @@ function profTraits(P) {
   const more = low.overbrake, over = P.weak.overbrake, usual = over && over.usual_point > over.runs / 2, tight = low.tight;
   weak("overbrake", "overbrake_s", usual ? "you overbrake, even from your usual brake point" : "you overbrake", usual ? "You overbrake, even from your usual brake point" : "You sometimes overbrake",
     more && `In <b>${more.pct.toFixed(0)}%</b> of your lowest min speed runs, ${more.other_pct.toFixed(0)}% of the others.`);
-  weak("tight", "tight_s", "your arc gets too tight", "Your arc gets too tight",
+  weak("tight", "tight_s", "you square corners more than needed", "You sometimes square corners more than needed",
     tight && `In <b>${tight.pct.toFixed(0)}%</b> of your lowest min speed runs, ${tight.other_pct.toFixed(0)}% of the others.`);
   bad.sort((a, b) => b[5] - a[5]);
   put("pace_pct", true, ["repeatable", "You repeat yourself", `Within <b>${(100 - y.pace_pct).toFixed(1)}%</b> of your best.`],
@@ -1015,8 +1015,8 @@ function profTraits(P) {
 const COACH = {
   overbrake_s:{why:"More pedal than the corner needed. The speed you lose has to be built up again on the way out.",
     first:"Keep your brake point, use a little less pedal."},
-  tight_s:{why:"A tighter arc holds less speed with the same grip.",
-    first:"Use the whole track on the way in."},
+  tight_s:{why:P => `Turning in one short, tight part costs min speed.${P.weak.tight.exit_kmh === null || P.weak.tight.exit_kmh > 0 ? "" : ` It should buy a faster exit, but yours is <b>${Math.abs(P.weak.tight.exit_kmh).toFixed(1)} km/h</b> slower.`}`,
+    first:"Turn a little more evenly through the corner. Square it only when the exit gets faster."},
   pace_pct:{why:"A best you can't repeat is time you already know how to find.", first:"Pick one corner in Focus Mode and repeat your best run there."},
   brake_m:{why:"When it moves, the rest of the corner has to adapt.", first:"Pick one brake marker per corner and hit it every lap."},
   one_go_pct:{why:"The throttle came before the car was ready.", first:"Wait a moment longer, then go to throttle once."},
@@ -1038,7 +1038,7 @@ function profCoach(P, bad) {
   const xs = bad.filter(x => COACH[x[0]]).slice(0, 2);
   if (!xs.length) return "";
   return `<div class="card"><h3>What a coach would tell you</h3><div class="coach">${xs.map((x, i) => { const c = COACH[x[0]], e = P.examples[EXAMPLE[x[0]]];
-    return `<div><h4>${i + 1}. ${x[2]}</h4><dl><dt>Why</dt><dd>${c.why}</dd>${e ? `<dt>Example</dt><dd>${profExample(e)}</dd>` : ""}<dt>Try</dt><dd>${c.first}</dd></dl></div>`; }).join("")}</div></div>`;
+    return `<div><h4>${i + 1}. ${x[2]}</h4><dl><dt>Why</dt><dd>${typeof c.why === "function" ? c.why(P) : c.why}</dd>${e ? `<dt>Example</dt><dd>${profExample(e)}</dd>` : ""}<dt>Try</dt><dd>${c.first}</dd></dl></div>`; }).join("")}</div></div>`;
 }
 const splitBar = parts => `<div class="split">${parts.filter(p => p[1] >= 0.5).map(([name, pct, col, tip]) => `<div style="flex:${pct} 1 0" title="${esc(tip || "")}"><i style="background:${col}"></i><b>${pct.toFixed(0)}%</b> ${name}</div>`).join("")}</div>`;
 const CAUSE = {overbrake:"Braked more, but not later", late:"Braked later than usual", early:"Braked earlier than usual", tight:"Turned a tighter arc", slow_in:"Arrived slower"};
