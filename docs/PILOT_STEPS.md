@@ -2,11 +2,11 @@
 
 Goal: label 30 corner runs with rubric v1.1, to see whether the labels are decidable before building more. Tonight's data is dev data only; the test set comes from a later, fresh session.
 
-Rubric v1.2 adds `car_control` (lockup, snap or slide correction). v1.3 adds tie-breakers (line, rotation, car_control, throttle), a `previous_corner` cause (Y key) and "big mistake: label the first fault". v1.4 fixes the check order (brake point, pressure, release, lift, then line; first one outside your usual wins) and sorts the evidence table in that order.
+Rubric v1.2 adds `car_control` (lockup, snap or slide correction). v1.3 adds tie-breakers (line, rotation, car_control, throttle), a `previous_corner` cause (Y key) and "big mistake: label the first fault". v1.4 fixes the check order (brake point, pressure, release, lift, then line; first one outside your usual wins) and sorts the evidence table in that order. v1.5 separates pressure from release by the peak (about 4% or more higher = pressure; same peak, extra brake while easing off = release), puts `previous_corner` before an early lift when you arrive much slower than usual (2x), names line when it came first and forced the pedals, and wants a cause even on tiny losses.
 
 Pass/fail (proposed, confirm before labeling):
 1. At least 24 of 30 rows get a real cause (not insufficient_evidence).
-2. Blind relabel of all 30 matches cause_1 on at least 24.
+2. Blind relabel of all 30 matches cause_1 on at least 80% (90% before any prompt tuning). Losses smaller than your normal spread are scored apart and do not count.
 3. At most 6 of 30 rows need video.
 
 ## 0. One-time setup (5 min)

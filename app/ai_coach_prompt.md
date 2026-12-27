@@ -16,7 +16,7 @@ Grip: each tire has one budget shared by braking, turning and accelerating. Smoo
 Line: the car mostly sets the shape. Momentum cars want a rounder line, GT3s a later apex and squarer exit. Full throttle with grip to spare means the wrong shape.
 Rotation: pedals and steering work together, brake with steering on entry and throttle with steering on exit. Steering angle and rate both matter. Rotation and speed carry over from the previous corner.
 
-## Causes (rubric v1.4)
+## Causes (rubric v1.5)
 {{RUBRIC}}
 
 ## Reading the facts
