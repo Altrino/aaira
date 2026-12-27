@@ -38,7 +38,7 @@
   .eth { padding:10px 0; border-top:1px solid var(--line); } .ehead { display:flex; align-items:center; gap:10px; margin-bottom:6px; } .ehead small { font-size:12.5px; } .ehead .how { margin-left:auto; }
   .ebar { display:flex; gap:3px; } .ebar i { flex-basis:0; min-width:0; overflow:hidden; box-sizing:border-box; height:38px; padding:3px 6px; border-radius:4px; font-style:normal; font-size:12px; line-height:16px; white-space:nowrap; color:#fff; }
   .ebar b { display:block; font-size:13px; } .ebar .thin > * { visibility:hidden; } .ekey { font-size:12px; } .ekey:not(:empty) { margin-top:4px; }
-  .ebar .fine { background:repeating-linear-gradient(135deg, #1a7f45 0 7px, #125f33 7px 11px); } .ebar .fine.unsure { background:repeating-linear-gradient(135deg, #d9efe1 0 7px, #b9dec7 7px 11px); color:#0f4424; } .okText { color:#1a7f45; }
+  .ebar .fine { background:repeating-linear-gradient(135deg, #1a7f45 0 7px, #125f33 7px 11px); } .ebar .fine.unsure { background:#e5e8ed; color:#4b5563; } .okText { color:#1a7f45; }
   .how { font-size:12px; white-space:nowrap; padding:2px 8px; border-radius:9px; background:#fdf0d5; color:#7a4b00; } .how.ok { background:#e5f4ea; color:#17663a; } .missing { display:flex; flex-wrap:wrap; gap:5px; } .missing span { font-size:12px; padding:2px 8px; border-radius:9px; background:#f1f3f7; color:#4b5563; }
   .sizes { display:flex; gap:32px; font-size:13.5px; } .sizes b { font-size:20px; }
   #profile h4 + .trends { margin-top:6px; } .trends { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:18px; } .trend svg { display:block; width:100%; } .trend .big { font-size:26px; font-weight:650; } .trend small { font-size:14px; font-weight:500; }
@@ -1061,9 +1061,9 @@ function profEthos(P) {
   const E = P.ethos, rows = ETHOS.filter(e => E[e[0]]);
   if (!rows.length) return "";
   return `<div class="card"><h3>You against our Driving Ethos</h3>
-    <p>Each bar is all of your slowest runs, the slowest fifth in each corner. <b class="okText">Green stripes</b> = this loss wasn't seen there, so something else made the run slow. Pale stripes = the laps can't say for certain. One run can show several kinds.</p>
+    <p>Each bar is all of your slowest runs, the slowest fifth in each corner. <b class="okText">Green stripes</b> = this loss wasn't seen there, so something else made the run slow. Light gray = your laps can't say for certain. One run can show several kinds.</p>
     ${rows.map(([k, name, parts, how, why]) => { const e = E[k], sure = how === "Measured";
-      const cut = [...Object.entries(parts).map(([p, [word, col]]) => [word, e.parts[p], col, ""]), ["both", e.parts.more, "#4b5563", ""], [sure ? "not seen" : "no sign, not certain", e.parts.none, "", sure ? "fine" : "fine unsure"]].filter(c => c[1] >= 0.5);
+      const cut = [...Object.entries(parts).map(([p, [word, col]]) => [word, e.parts[p], col, ""]), ["both", e.parts.more, "#4b5563", ""], [sure ? "not seen" : "can't say for certain", e.parts.none, "", sure ? "fine" : "fine unsure"]].filter(c => c[1] >= 0.5);
       return `<div class="eth"><div class="ehead"><b>${name}</b><small class="mute">${e.pct.toFixed(0)}% of your slowest runs, ${e.other_pct.toFixed(0)}% of the others${e.clear ? "" : ": no clear difference"}</small>
           <span class="how ${sure ? "ok" : ""}" title="${esc(why)}">${sure ? "✓ " : how === "Partly" ? "~ " : "? "}${how}</span></div>
         <div class="ebar">${cut.map(([w, v, col, cls]) => `<i class="${cls}" style="flex:${v} 1 0;${col && `background:${col}`}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}</div><div class="ekey mute"></div></div>`; }).join("")}
