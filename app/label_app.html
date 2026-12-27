@@ -36,10 +36,9 @@
   .ask small { font-size:12.5px; } .ask { display:grid; grid-template-columns:270px 1fr; gap:14px; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
   .split { display:flex; gap:3px; font-size:13px; } .split > div { min-width:92px; } .split i { display:block; height:12px; border-radius:3px; margin-bottom:4px; }
   .eth { padding:8px 0; } .eth > span { display:block; margin-bottom:8px; } .eth small { font-size:12.5px; }
-  .ebar { display:flex; gap:3px; position:relative; } .ebar i { flex-basis:0; min-width:max-content; box-sizing:border-box; height:38px; padding:3px 7px; border-radius:4px; font-style:normal; font-size:12px; line-height:16px; white-space:nowrap; color:#fff; } .ebar i.pale { color:#374151; }
+  .ebar { display:flex; gap:3px; } .ebar i { flex-basis:0; min-width:max-content; box-sizing:border-box; height:38px; padding:3px 7px; border-radius:4px; font-style:normal; font-size:12px; line-height:16px; white-space:nowrap; color:#fff; } .ebar i.pale { color:#374151; }
   .ebar b { display:block; font-size:13px; }
-  .ebar s::before, .ebar s::after { content:""; position:absolute; width:2px; height:6px; background:var(--ink); } .ebar s { position:absolute; top:0; bottom:0; } .ebar s::before { top:-6px; } .ebar s::after { bottom:-6px; }
-  .efoot { font-size:12.5px; margin:6px 0 0; } .efoot s { display:inline-block; width:2px; height:11px; background:var(--ink); margin-right:6px; vertical-align:-1px; }
+  .efoot { font-size:12.5px; margin:6px 0 0; }
   .heatmap { width:100%; border-spacing:3px; border-collapse:separate; font-size:13px; } .heatmap th { font-size:12.5px; font-weight:600; vertical-align:bottom; text-align:center; } .heatmap td:first-child { white-space:nowrap; padding-right:10px; }
   .heat { width:12.5%; text-align:center; padding:0; } .heat i { display:block; font-style:normal; border-radius:4px; padding:5px 0; } .heat.none { color:var(--mute); }
   .sizes { display:flex; gap:32px; font-size:13.5px; } .sizes b { font-size:20px; }
@@ -1066,18 +1065,18 @@ const ETHOS_MISSING = ["Camber, crests and compressions", "Smooth weight transfe
 const ethosNow = P => P.ethos[PROF.top] || P.ethos[5];
 function setTop(n) { PROF.top = n; try { localStorage.setItem("ethosTop", n); } catch (e) {} drawEthos(); }
 function setEthosBy(by) { PROF.ethos = by; try { localStorage.setItem("ethosBy", by); } catch (e) {} drawEthos(); }
-function drawEthos() { document.getElementById("ethosTop").innerHTML = profEthos(PROF.data); document.getElementById("ethosBy").innerHTML = profEthosBy(PROF.data); fitEthos(); }
+function drawEthos() { document.getElementById("ethosTop").innerHTML = profEthos(PROF.data); document.getElementById("ethosBy").innerHTML = profEthosBy(PROF.data); }
 const segBar = (now, xs, fn) => `<span class="seg">${xs.map(([k, n]) => `<button class="${k === now ? "on" : ""}" aria-pressed="${k === now}" onclick="${fn}(${typeof k === "number" ? k : `'${k}'`})">${n}</button>`).join("")}</span>`;
 function profEthos(P) {
   const V = ethosNow(P), E = V.all, rows = ETHOS.filter(e => E[e[0]]), all = P.ethos[0].corners, top = PROF.top ? `top ${PROF.top} runs` : "runs";
   return `<div class="progHead"><h3>You against our Driving Ethos</h3>${segBar(PROF.top, [3, 5, 10, 20, 0].map(n => [n, n ? "Top " + n : "All"]), "setTop")}</div>
     <p class="mute">How often your ${top} in a corner match your optimum: your fastest run there that session.${V.corners < all ? ` Only ${V.corners} of ${all} corners have ${PROF.top} clean runs.` : ""} Other colors: what came with the misses.</p>
-    ${rows.map(([k, name, what, also, sure, note]) => { const e = E[k];
+    ${rows.map(([k, name, what, also, sure, note]) => { const e = E[k], gap = e.match - e.chance, vs = Math.abs(gap) > 2 * Math.sqrt(e.chance * (100 - e.chance) / e.n) ? Math.sign(gap) : 0;     // clear only beyond 2 standard errors
       const more = k === "braking" ? Object.entries(BRAKE_WAYS).map(([m, w]) => `${w} ${(100 - e.also[m]).toFixed(0)}%`) : Object.entries(also).filter(([m]) => m in e.also).map(([m, w]) => `${w} ${e.also[m].toFixed(0)}%`);
       const cut = Object.entries(e.why).filter(c => c[1] >= 0.5).sort((a, b) => (a[0] === "none") - (b[0] === "none") || b[1] - a[1]).map(([w, v]) => [ETHOS_WHY[w][0], v, ETHOS_WHY[w][1], w === "none"]);
       return `<div class="eth"><span title="${esc([note, more.length ? (k === "braking" ? "Misses: " : "Also matching: ") + more.join(", ") : ""].filter(Boolean).join(". "))}"><b>${name}</b> <small class="mute">${what}${sure ? ` · ${sure}` : ""}</small></span>
-        <div class="ebar" data-mark="${e.chance / e.match}">${[["match", e.match, "#1f7a4d"], ...cut].map(([w, v, col, pale]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}<s></s></div></div>`; }).join("") || `<p>Not enough runs for this yet. Pick a smaller number.</p>`}
-    ${rows.length ? `<p class="mute efoot"><s></s> Black marks = what luck alone would give. Green past them = you repeat your optimum.</p>` : ""}
+        <div class="ebar">${[[`match · ${vs < 0 ? "below" : vs ? "above" : "about"} luck (${e.chance.toFixed(0)}%)`, e.match, vs < 0 ? "#b7dfc6" : "#1f7a4d", vs < 0], ...cut].map(([w, v, col, pale]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}</div></div>`; }).join("") || `<p>Not enough runs for this yet. Pick a smaller number.</p>`}
+    ${rows.length ? `<p class="mute efoot">Luck = how often any two of your runs match. Pale green = clearly below it.</p>` : ""}
     <details class="efoot"><summary class="mute">Not measured yet: ${ETHOS_MISSING.length} more ideas</summary>${ETHOS_MISSING.join(", ")}.</details>`;
 }
 const HEAT = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#2370cd", "#1b64be", "#1757ac", "#0f4a96"];   // 30% to 90%, light to dark
@@ -1089,10 +1088,6 @@ function profEthosBy(P) {
     <p class="mute">Share of your ${PROF.top ? `top ${PROF.top}` : ""} runs that match your optimum. Darker is better. Newest first.</p>
     <table class="heatmap"><tr><th></th>${ETHOS.map(c => `<th>${c[1]}</th>`).join("")}</tr>${B[by].map(r => `<tr><td><b>${esc(name(r.key))}</b> <small class="mute">${count(r.n, "run")}</small></td>${ETHOS.map(c => cell(r.match[c[0]])).join("")}</tr>`).join("")}</table>`;
 }
-function fitEthos() {                    // thin parts are drawn wide enough for their label, so the mark goes by the green part as drawn
-  document.querySelectorAll("#profile .ebar").forEach(bar => { bar.lastElementChild.style.left = Math.min(100, 100 * bar.firstElementChild.offsetWidth * bar.dataset.mark / bar.clientWidth) + "%"; });
-}
-window.addEventListener("resize", fitEthos);
 // Progress by week, month or session (Albert, Dec 26). Your choice is remembered.
 const PROF = {by:"week", ethos:"track", top:5, data:null};
 try { PROF.by = localStorage.getItem("profBy") || "week"; PROF.ethos = localStorage.getItem("ethosBy") || "track"; PROF.top = +(localStorage.getItem("ethosTop") ?? 5); } catch (e) {}
@@ -1170,7 +1165,6 @@ async function goProfile() {
     <div class="two">${side("What you do well", "good", good)}${side("What holds you back", "bad", bad)}</div>
     ${profCoach(P, bad)}${profWhere(P)}<div class="card" id="profProg">${profProgress(P)}</div>
     <h2>Details</h2>${profDetails(P)}`;
-  fitEthos();
 }
 
 // ------------------------------------------------------------ examples (Albert, Dec 22)
