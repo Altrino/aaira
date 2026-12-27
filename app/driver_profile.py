@@ -1,16 +1,18 @@
-"""Your driver profile: the habits that show up in every track and car, and whether they are shrinking. Used by the
-labeling screen's "Profile" tab.
+"""Your driver profile: who you are as a driver, from every track and car together. Used by the labeling screen's
+"Profile" tab, which reads like a funnel: an introduction first, then the numbers, then the details (Albert, Dec 26).
+Single corners don't belong here: Case study and My lines do that.
 
 Built from the laps alone, by plain code: no AI, and no labels in any score. Labels only appear as "what you name most".
 
-Three numbers are tracked, one point per session:
-  room_s     how far your usual run is from your best, per corner. "Best" = the best you'd expect in 8 runs, so a
-             long session doesn't look worse just because it had more chances at one great run.
-  give_kmh   how much lower your min speed is in your usual runs than in your fastest third.
+Four numbers are followed, one point per session:
+  pace_pct       your usual corner time as a share of your best: 100 = every run is your best. "Best" = the best you'd
+                 expect in 8 runs, so a long session doesn't look worse just because it had more chances at one great run.
+  clean_pct      corner runs without a big loss (0.3 s over your usual, or an incident).
+  brake_m        how far your brake point usually moves from lap to lap.
+  give_kmh       how much lower your min speed is in your usual runs than in your fastest third.
 
 A low min speed is a result, not a cause (Albert, Dec 26). So your lowest min speed runs are split by what the car did
 at the slowest point: overslowed (about the usual arc, less grip used) or a tighter arc (which needs a lower speed).
-  big_pct    corner runs that lost more than 0.3 s to your usual, or had an incident.
 
 Each session is measured once and kept in pilot\\driver_profile.json, so the history survives deleted laps.
 """
@@ -18,7 +20,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from math import comb
 from pathlib import Path
 
@@ -26,9 +28,9 @@ import numpy as np
 
 import line_study as ls
 from case_study import driven_at, full_lap_time, group_of
-from lap_tools import corner_features
+from lap_tools import corner_features, segment_time
 
-VERSION = 2            # raise it when a measurement changes: every session is then measured again
+VERSION = 3            # raise it when a measurement changes: every session is then measured again
 STORE = "driver_profile.json"
 MIN_RUNS = 8           # runs a corner needs in one session before it counts
 BIG_S = 0.3            # over your usual by this much = a big loss (same as the label sheets' "easy win")
@@ -38,9 +40,11 @@ NEAR = 12              # samples (about 1 m each) either side of the slowest poi
 MOSTLY = 2 / 3         # a drop in min speed is put down to one reason when that explains at least this share of it
 MIN_CORNERS = 8        # corners needed before an input is judged
 SURE = 2.5             # a cost counts as clear when it is this many standard errors above zero
-MIN_SESSIONS = 6       # sessions needed before "getting better" can be said at all
+MIN_REPEATS = 5        # sessions needed, beyond one per window, to know how much sessions normally differ
 MOVED = 3              # standard errors a change must beat: about 2 in 100 by luck, since the page is looked at often
-RECENT = 3             # ... comparing this many newest sessions with the ones before
+WARM_LAPS = 3          # your first counted laps, compared with the rest of the session
+LIFTED = 0.1           # throttle eased by more than this after picking it up = you had to lift again
+RECENT = 3             # by session, this many newest ones are compared with all before
 
 # input -> (name, "a lot less" in words, "a lot more" in words)
 INPUTS = {
@@ -50,7 +54,7 @@ INPUTS = {
     "brake_off_m": ("End of brake release", "Too early", "Too late"),
     "throttle_on_m": ("Throttle pickup", "Too early", "Too late"),
 }
-KEEP = [*INPUTS, "exit_kmh"]
+KEEP = [*INPUTS, "throttle_lift"]
 ARC = ("arc_m", "grip_g")
 
 # the label study's root mistakes (Dec 22): what your own cause labels say, grouped
@@ -89,15 +93,22 @@ def measure(folder: Path, corners: list[dict], length_m: float) -> dict:
     stretches = [s for s in ls.load_stretches(folder) if not s["try"] and not s["kind"]]
     out = []
     for c in corners:
-        runs = []
-        for r in ls.runs_through(stretches, c)[0]:
+        runs, found = [], ls.runs_through(stretches, c)[0]
+        clean = [r for r in found if r["kind"] != "incident"]
+        if not clean:
+            continue
+        ff = corner_features(min(clean, key=lambda r: r["time_s"])["seg"])     # your fastest run sets where entry, middle and exit are
+        mid_m = c["start_m"] + ff["apex_m"]
+        exit_m = c["start_m"] + ff["full_throttle_m"] if ff["full_throttle_m"] > ff["apex_m"] else mid_m
+        for r in found:
             f = corner_features(r["seg"])
             runs.append({"lap": r["lap"].rsplit("_lap", 1)[-1], "t": round(r["time_s"], 4), "incident": r["kind"] == "incident",
+                         "t_in": round(segment_time(r["seg"], c["start_m"], mid_m), 4), "t_mid": round(segment_time(r["seg"], mid_m, exit_m), 4) if exit_m > mid_m + 2 else 0.0,
                          **{k: None if f[k] is None or np.isnan(f[k]) else round(float(f[k]), 3) for k in KEEP}, **at_slowest(r["seg"])})
         out.append({"name": c["name"], "start_m": c["start_m"], "end_m": c["end_m"], "runs": runs})
     whole = [full_lap_time(s["grid"], length_m) for s in stretches
              if s["parts"] == 1 and not s["bad"] and s["grid"]["dist"].iloc[0] < 50 and s["grid"]["dist"].iloc[-1] > length_m - 50]
-    return {"corners": out, "laps": len({s["lap"] for s in stretches}), "best_lap_s": round(min(whole), 3) if whole else None}
+    return {"corners": out, "laps": len({s["lap"] for s in stretches}), "length_m": length_m, "best_lap_s": round(min(whole), 3) if whole else None}
 
 
 def load_store(root: Path) -> dict:
@@ -123,21 +134,44 @@ def expected_best(times: np.ndarray, k: int = MIN_RUNS) -> float:
     return float(sum(t[i] * comb(n - 1 - i, k - 1) for i in range(n - k + 1)) / comb(n, k))
 
 
+def spread(values: list) -> float | None:
+    """The usual lap-to-lap variation, not thrown off by a few odd runs."""
+    v = np.array([x for x in values if x is not None], dtype=float)
+    return 1.4826 * float(np.median(np.abs(v - np.median(v)))) if len(v) >= MIN_RUNS else None
+
+
 def corner_stats(c: dict) -> dict | None:
     """One corner in one session. None with too few runs."""
     clean = [r for r in c["runs"] if not r["incident"]]
     if len(clean) < MIN_RUNS:
         return None
     usual = float(np.median([r["t"] for r in clean]))
-    big = sum(r["incident"] or r["t"] > usual + BIG_S for r in c["runs"])
     ok = sorted((r for r in clean if r["t"] <= usual + BIG_S), key=lambda r: r["t"])
     if len(ok) < MIN_RUNS:
         return None
+    usual, best = float(np.median([r["t"] for r in ok])), expected_best(np.array([r["t"] for r in ok]))
     third = max(3, round(len(ok) / 3))
-    t = np.array([r["t"] for r in ok])
-    return {"name": c["name"], "n": len(c["runs"]), "big": big, "usual": usual, "room_s": float(np.median(t)) - expected_best(t),
-            "give_kmh": float(np.mean([r["min_kmh"] for r in ok[:third]]) - np.median([r["min_kmh"] for r in ok[third:]])),
-            "slowest_kmh": float(np.median([r["min_kmh"] for r in ok]))}
+    fast, rest = ok[:third], ok[third:]
+    more = lambda f: float(np.mean([f(r) for r in rest]) - np.mean([f(r) for r in fast]))
+    lost = lambda r: min(max(r["t"] - best, 0), CAP_S)
+    bad = [r for r in c["runs"] if r["incident"] or r["t"] > usual + BIG_S]
+    return {"n": len(c["runs"]), "big": len(bad), "usual": usual, "best": best,
+            "give_kmh": float(np.mean([r["min_kmh"] for r in fast]) - np.median([r["min_kmh"] for r in rest])),
+            "lost_big": sum(map(lost, bad)), "lost_all": sum(map(lost, c["runs"])),
+            "phases": [more(lambda r: r["t_in"]), more(lambda r: r["t_mid"]), more(lambda r: r["t"] - r["t_in"] - r["t_mid"])],
+            "brake_m": spread([r["brake_on_m"] for r in ok]), "brake_pct": spread([r["peak_brake"] for r in ok]),
+            "lifted": sum((r["throttle_lift"] or 0) > LIFTED for r in ok), "ok": len(ok),
+            "by_lap": {r["lap"]: min(r["t"] - usual, CAP_S) for r in c["runs"]}}
+
+
+def cold_start(stats: list[dict]) -> float | None:
+    """Seconds per corner your first laps give away against the rest of the session."""
+    laps: dict[int, list[float]] = {}
+    for x in stats:
+        for lap, v in x["by_lap"].items():
+            laps.setdefault(int(lap), []).append(v)
+    v = [float(np.mean(laps[k])) for k in sorted(laps)]
+    return float(np.mean(v[:WARM_LAPS]) - np.median(v[WARM_LAPS:])) if len(v) >= MIN_RUNS else None
 
 
 def edge_costs(c: dict, key: str) -> tuple[float | None, float | None]:
@@ -195,17 +229,47 @@ def low_min_speed(corners: list[dict]) -> dict:
     return out
 
 
-def change(values: list[float]) -> dict:
-    """Is this number moving? values: one per session, oldest first. Lower is better. Says so only when the newest
-    sessions differ from the older ones by more than sessions normally differ."""
-    v = np.array(values, dtype=float)
-    if len(v) < MIN_SESSIONS:
-        return {"say": "early", "need": MIN_SESSIONS - len(v)}
-    old, new = v[:-RECENT], v[-RECENT:]
-    sd = np.sqrt((((old - old.mean()) ** 2).sum() + ((new - new.mean()) ** 2).sum()) / (len(v) - 2))
-    noise = MOVED * float(sd * np.sqrt(1 / len(old) + 1 / len(new)))
+def window_of(session: str, by: str) -> str:
+    """The week (its Monday) or month (its first day) a session was driven in, or the session itself."""
+    day = datetime.strptime(driven_at(session)[:10], "%Y-%m-%d").date()
+    return {"week": day - timedelta(days=day.weekday()), "month": day.replace(day=1)}[by].isoformat() if by != "session" else session
+
+
+def change(windows: list[list[float]], up: bool) -> dict | None:
+    """The newest window against the one before it. Each window holds one value per session. "Clear" only when the
+    change beats what sessions inside one window normally differ by; None with nothing before it."""
+    if len(windows) < 2:
+        return None
+    old, new = np.array(windows[-2]), np.array(windows[-1])
     diff = float(new.mean() - old.mean())
-    return {"say": "same" if abs(diff) <= noise else "better" if diff < 0 else "worse", "diff": diff, "noise": noise}
+    left = sum(len(w) for w in windows) - len(windows)                     # sessions that show the normal variation
+    if left < MIN_REPEATS:
+        return {"diff": diff, "better": (diff > 0) == up, "clear": None, "need": MIN_REPEATS - left}
+    sd = np.sqrt(sum(((np.array(w) - np.mean(w)) ** 2).sum() for w in windows) / left)
+    noise = MOVED * float(sd * np.sqrt(1 / len(old) + 1 / len(new)))
+    return {"diff": diff, "better": (diff > 0) == up, "clear": bool(abs(diff) > noise), "noise": noise}
+
+
+def progress(points: list[dict], laps: dict[str, list[dict]], by: str) -> dict:
+    """Your numbers per week, month or session, oldest first, and lap times on tracks you came back to.
+    By session, the newest few are compared with all the ones before: one session alone says little."""
+    keys = sorted({window_of(p["session"], by) for p in points}, key=lambda k: driven_at(k) if by == "session" else k)
+    inside = {k: [p for p in points if window_of(p["session"], by) == k] for k in keys}
+    numbers_of = {}
+    for name, up in FOLLOWED.items():
+        w = [[p[name] for p in inside[k] if p[name] is not None] for k in keys]
+        flat = [v[0] for v in w if v]
+        cmp = change([x for x in w if x], up) if by != "session" else \
+            change([flat[:-RECENT], flat[-RECENT:]], up) if len(flat) > RECENT + 1 else None
+        numbers_of[name] = {"values": [float(np.mean(v)) if v else None for v in w], "change": cmp}
+    rows = []
+    for g, ps in laps.items():                            # the newest window on this track and car, against your best before it
+        last = window_of(ps[-1]["session"], by)
+        now, before = [p["best_lap_s"] for p in ps if window_of(p["session"], by) == last], [p["best_lap_s"] for p in ps if window_of(p["session"], by) != last]
+        if before:
+            rows.append({"group": g, "window": last, "at": driven_at(ps[-1]["session"]), "now_s": min(now), "before_s": min(before)})
+    return {"windows": [{"key": k, "sessions": len(inside[k])} for k in keys], "numbers": numbers_of,
+            "laps": sorted(rows, key=lambda x: x["at"], reverse=True)}
 
 
 def against_outside(sessions: dict, group: str, ref, corners: list[dict], name: str) -> dict:
@@ -232,38 +296,50 @@ def against_outside(sessions: dict, group: str, ref, corners: list[dict], name: 
     return {"name": name, "group": group, "rows": rows}
 
 
+FOLLOWED = {"pace_pct": True, "clean_pct": True, "brake_m": False, "give_kmh": False}      # number -> higher is better
+
+
+def numbers(stats: list[dict]) -> dict:
+    """The driver's numbers over any set of corners: one session, one car, or everything."""
+    total = lambda k: float(sum(x[k] for x in stats))
+    mean = lambda k: float(np.mean(v)) if (v := [x[k] for x in stats if x[k] is not None]) else None
+    phases = np.maximum(np.sum([x["phases"] for x in stats], axis=0), 0)
+    return {"pace_pct": 100 * total("best") / total("usual"), "clean_pct": 100 * (1 - total("big") / total("n")),
+            "brake_m": mean("brake_m"), "brake_pct": 100 * (mean("brake_pct") or 0), "give_kmh": mean("give_kmh"),
+            "one_go_pct": 100 * (1 - total("lifted") / total("ok")),
+            "mistakes_pct": 100 * total("lost_big") / total("lost_all") if total("lost_all") else 0,
+            "phases": [float(x) for x in 100 * phases / phases.sum()] if phases.sum() else None}
+
+
 def summary(sessions: dict) -> dict:
     """Everything the tab shows that comes from your laps."""
     order = sorted(sessions, key=driven_at)
-    points, spots, every = [], {}, []
+    points, every, stats, cars, cold = [], [], [], {}, []
     for s in order:
         got = [x for x in map(corner_stats, sessions[s]["corners"]) if x]
         if not got:
             continue
         every += sessions[s]["corners"]
-        n = sum(x["n"] for x in got)
-        points.append({"session": s, "car": car_of(s), "laps": sessions[s]["laps"], "corners": len(got), "runs": n,
-                       "best_lap_s": sessions[s]["best_lap_s"], "room_s": float(np.mean([x["room_s"] for x in got])),
-                       "lap_room_s": float(sum(x["room_s"] for x in got)), "give_kmh": float(np.mean([x["give_kmh"] for x in got])),
-                       "big_pct": 100 * sum(x["big"] for x in got) / n})
-        spots[group_of(s)] = (s, got)                     # the newest session of each track and car
-    cars = {}
-    for p in points:
-        cars.setdefault(p["car"], []).append(p)
-    mean = lambda ps, k: float(np.mean([p[k] for p in ps]))
-    stats = [x for s in order for x in map(corner_stats, sessions[s]["corners"]) if x]
-    again = {}
-    for p in points:
-        again.setdefault(group_of(p["session"]), []).append(p)
-    latest = points[-1]["session"] if points else ""
-    worst = sorted(spots[group_of(latest)][1], key=lambda x: -x["room_s"])[:3] if points else []
+        stats += got
+        cars.setdefault(car_of(s), []).append((s, got))
+        points.append({"session": s, "car": car_of(s), **numbers(got)})
+        if (c := cold_start(got)) is not None:
+            cold.append(c)
+    again: dict[str, list] = {}                          # the same track and car, driven more than once
+    for s in order:
+        if sessions[s]["best_lap_s"]:
+            again.setdefault(group_of(s), []).append({"session": s, "best_lap_s": sessions[s]["best_lap_s"]})
+    v = np.array(cold)
     return {
-        "points": points, "tracks": len({group_of(p["session"]).split("_")[0] for p in points}), "habits": habits(every), "low": low_min_speed(every),
-        "give": {"agree": sum(x["give_kmh"] > 0 for x in stats), "corners": len(stats)},
-        "trend": {k: change([p[k] for p in points]) for k in ("room_s", "give_kmh", "big_pct")},
-        "cars": [{"car": c, "sessions": len(ps), **{k: mean(ps, k) for k in ("room_s", "give_kmh", "big_pct")}} for c, ps in cars.items()],
-        "again": [{"group": g, "points": ps} for g, ps in again.items() if len(ps) > 1],
-        "next": {"session": latest, "group": group_of(latest), "corners": worst},
+        "points": points, "you": numbers(stats) if stats else None, "habits": habits(every), "low": low_min_speed(every),
+        "facts": {"laps": sum(x["laps"] for x in sessions.values()), "km": sum(x["laps"] * x["length_m"] for x in sessions.values()) / 1000,
+                  "sessions": len(sessions), "corners": sum(len(c["runs"]) for x in sessions.values() for c in x["corners"]),
+                  "tracks": len({group_of(s).split("_")[0] for s in sessions}), "since": min(map(driven_at, sessions), default="")},
+        "cold": {"s": float(v.mean()), "sessions": len(v), "slower": int((v > 0).sum()),
+                 "clear": bool(v.mean() > SURE * v.std(ddof=1) / np.sqrt(len(v)))} if len(v) >= 4 else None,
+        "progress": {by: progress(points, again, by) for by in ("week", "month", "session")},
+        "cars": sorted(({"car": c, "sessions": len(ss), "laps": sum(sessions[s]["laps"] for s, _ in ss),
+                         **numbers([x for _, got in ss for x in got])} for c, ss in cars.items()), key=lambda e: -e["laps"]),
     }
 
 
