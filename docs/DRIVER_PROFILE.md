@@ -12,7 +12,7 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 
 **What it takes to trust it:** 30 or more corners over 3 or more tracks, and more than one car. With less, the page still works, shows "?" where it can't grade, and says what limits it.
 
-**Tested so far:** on one driver's laps only, including a copy with no labels and no history. The method is the same for anyone, but no second driver has been through it yet. CSV exports from other tools haven't been tried with a real file.
+**Tested so far:** on one driver's laps only, including a copy with no labels and no history. The method is the same for anyone, but no second driver has been through it yet. Garage 61 exports load; exports from other tools haven't been tried.
 
 ## How a grade is made
 
@@ -29,6 +29,18 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 | Stay within the grip | sliding, guessed from how fast the car turns | rough guess |
 | Balance the path | arc radius at the slowest point | measured |
 | Protect the exit | speed at the exit | measured |
+
+## Which laps are compared
+
+Only laps with the **same track, the same car and the same iRacing season**. A season update can change the car, the tires or the track, so a faster lap from another season proves nothing.
+
+- One rule for the whole app, `comparable_group` in `app/driver_profile.py`. Lap times in the profile, My lines and Case study all use it.
+- Grades compare runs inside one session, so they are safe across seasons, and so is following them over time.
+- A season starts the day its update comes out, not when its races start. Add each new date to `SEASON_STARTS`. Without it, the app assumes the second Tuesday of March, June, September or December.
+- An outside lap (a pro, Garage 61) has no driving date, so it counts for the season you added it in.
+- Patches inside a season are not told apart.
+
+**Old laps from Garage 61** (`import_garage61.bat`): from each driving day with 8 or more usable clean laps, the 3 fastest and random others, 15 at most. The fastest are a little over-represented, so on long days "all runs" can look slightly better than your real average. Race laps, the first 3 laps of a session and laps Garage 61 doesn't call clean are not taken.
 
 ## What is left out, and why
 

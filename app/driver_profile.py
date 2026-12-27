@@ -23,14 +23,14 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from math import comb, erf, sqrt
 from pathlib import Path
 
 import numpy as np
 
 import line_study as ls
-from case_study import driven_at, full_lap_time, group_of
+from case_study import driven_at, full_lap_time, group_of, reference_laps
 from lap_tools import _xy, corner_features, grip_limit, segment_time, without_g
 
 VERSION = 4            # raise it when a measurement changes: every session is then measured again
@@ -77,6 +77,42 @@ def root_of(cause: str, direction: str) -> str:
 def car_of(session: str) -> str:
     g = group_of(session)
     return g.split("_", 1)[1] if "_" in g else ""
+
+
+# ---------------------------------------------------------------- which laps may be compared
+# One rule for the whole app: same track, same car, same iRacing season (Albert, Dec 27). Case study and My lines use it too.
+# The profile's own grades never compare times across sessions, so they aren't affected.
+
+# The day each season's update came out, from iRacing's release notes: cars, tires and tracks can change with it.
+SEASON_STARTS = {"2025-12-09": "2026-S1", "2026-03-10": "2026-S2", "2026-06-09": "2026-S3", "2026-09-09": "2026-S4", "2026-12-08": "2027-S1"}
+
+
+def season_on(day: str) -> str:
+    """The iRacing season of a day ('2026-12-22' -> '2027-S1'). Outside the list: updates come on the second Tuesday
+    of March, June, September and December, give or take a day."""
+    newest = max(SEASON_STARTS)
+    if min(SEASON_STARTS) <= day <= f"{newest[:4]}-12-31":
+        return SEASON_STARTS[max(d for d in SEASON_STARTS if d <= day)]
+    d, begun = date.fromisoformat(day), 0
+    for i, month in enumerate((3, 6, 9, 12), 1):
+        first = date(d.year, month, 1)
+        if d >= first + timedelta(days=(1 - first.weekday()) % 7 + 7):
+            begun = i
+    return f"{d.year + 1}-S1" if begun == 4 else f"{d.year}-S{begun + 1}"
+
+
+def comparable_group(session: str) -> str:
+    """'<track>_<car>_<season>': only sessions with the same one may be compared."""
+    day = driven_at(session)[:10]
+    return f"{group_of(session)}_{season_on(day)}" if day else group_of(session)
+
+
+def comparable_outside(root: Path, sessions: list[str]) -> list[dict]:
+    """Outside laps (a pro, Garage 61) that may be compared with these sessions of one comparable_group. They carry no
+    driving date, so each counts for the season you added it in."""
+    season = comparable_group(sessions[0]).removeprefix(group_of(sessions[0])).strip("_")
+    added = lambda r: date.fromtimestamp((root / r["id"]).stat().st_mtime).isoformat()
+    return [r for r in reference_laps(root, group_of(sessions[0])) if not season or season_on(added(r)) == season]
 
 
 # ---------------------------------------------------------------- one session
@@ -505,7 +541,7 @@ def example(sessions: dict, key: str, taught: set[str]) -> dict | None:
                      "arc_m": run["arc_m"] - best["arc_m"]}
                 fits = d["brake_sum_pct"] >= 5 and now["why"] == "overslowed" and not now["early"] and abs(d["brake_on_m"]) < 3 if key == "overbrake" else d["arc_m"] <= -2 and now["why"] == "tighter arc" and not now.get("more_brake") and d["brake_sum_pct"] < 5
                 if fits and d["min_kmh"] <= -1 and d["lost_s"] >= 0.03:
-                    found.append((d["lost_s"], {**d, "session": s, "group": group_of(s), "corner": c["name"], "lap": run["lap"], "best_lap": best["lap"],
+                    found.append((d["lost_s"], {**d, "session": s, "group": comparable_group(s), "corner": c["name"], "lap": run["lap"], "best_lap": best["lap"],
                                                      "arc": run["arc_m"], "best_arc": best["arc_m"]}))
     return max(found, key=lambda e: e[0])[1] if found else None
 
@@ -573,7 +609,7 @@ def against_outside(sessions: dict, group: str, ref, corners: list[dict], name: 
         runs = []
         for s, rec in sessions.items():
             hit = next((x for x in rec["corners"] if abs(x["start_m"] - c["start_m"]) <= ls.SAME_CORNER_M
-                        and abs(x["end_m"] - c["end_m"]) <= ls.SAME_CORNER_M), None) if group_of(s) == group else None
+                        and abs(x["end_m"] - c["end_m"]) <= ls.SAME_CORNER_M), None) if comparable_group(s) == group else None
             if hit:                                       # brake points as places on the track: corner starts move a little
                 runs += [{**r, "brake_at": None if r["brake_on_m"] is None else hit["start_m"] + r["brake_on_m"]}
                          for r in hit["runs"] if not r["incident"]]
@@ -621,10 +657,10 @@ def summary(sessions: dict, taught: set[str] = frozenset()) -> dict:
         points.append({"session": s, "car": car_of(s), "lap_s": sum(x["usual"] - x["best"] for x in got), **numbers(got), **costs(sessions[s]["corners"])})
         if (c := cold_start(got)) is not None:
             cold.append(c)
-    again: dict[str, list] = {}                          # the same track and car, driven more than once
+    again: dict[str, list] = {}                          # the same track, car and season, driven more than once
     for s in order:
         if sessions[s]["best_lap_s"]:
-            again.setdefault(group_of(s), []).append({"session": s, "best_lap_s": sessions[s]["best_lap_s"]})
+            again.setdefault(comparable_group(s), []).append({"session": s, "best_lap_s": sessions[s]["best_lap_s"]})
     v = np.array(cold)
     return {
         "points": points, "you": {**numbers(stats), **costs(every)} if stats else None, "habits": habits(every), "weak": weak_spots(every), "examples": {k: example(sessions, k, taught) for k in ("overbrake", "tight")}, "low": low_min_speed(every), "ethos": ethos_views(sessions),

@@ -39,12 +39,18 @@ OURS_HZ = 60               # what our own logger records
 
 
 class Garage61Error(Exception):
-    """Something to tell the user in plain words."""
+    """Something to tell the user in plain words. code: Garage 61's error number, if it gave one."""
+
+    def __init__(self, text: str, code: int = 0):
+        super().__init__(text)
+        self.code = code
 
 
 class Garage61:
     def __init__(self, token: str, base: str = API):
         self.token, self.base, self.pause_s = token, base, 0.0
+        self.refused = False                               # did Garage 61 ever answer "too many requests"
+        self.room = {}                                     # what its last answer said is left of our allowance
 
     def get(self, path: str, **params) -> bytes:
         url = f"{self.base}{path}" + (f"?{urllib.parse.urlencode(params, safe=',')}" if params else "")
@@ -55,16 +61,18 @@ class Garage61:
             try:
                 with urllib.request.urlopen(req, timeout=60) as r:
                     self.pause_s = _seconds(r.headers.get("Retry-After"))            # sent early, before we hit the limit
+                    self.room = {k: r.headers.get(f"X-Ratelimit-{k}-Remaining", "") for k in ("Global", "Bucket")}
                     return r.read()
             except urllib.error.HTTPError as e:
                 if e.code == 429:
+                    self.refused = True
                     self.pause_s = _seconds(e.headers.get("Retry-After")) or 30.0
                     continue
                 if e.code == 401:
                     raise Garage61Error("Garage 61 didn't accept the token. Run again with --forget-token, then paste a new one.") from e
                 if e.code == 403:
                     raise Garage61Error("Garage 61 refused this. The driving_data permission may not be approved yet.") from e
-                raise Garage61Error(f"Garage 61 answered with error {e.code} for {path}.") from e
+                raise Garage61Error(f"Garage 61 answered with error {e.code} for {path}.", e.code) from e
             except (urllib.error.URLError, TimeoutError) as e:
                 raise Garage61Error(f"Couldn't reach Garage 61: {getattr(e, 'reason', e)}") from e
         raise Garage61Error("Garage 61 keeps asking us to slow down. Try again later.")
@@ -113,9 +121,15 @@ def save_token(token: str) -> None:
     TOKEN_FILE.write_text(token, encoding="utf-8")
 
 
+def from_garage61(folder: Path) -> bool:
+    """Was this session imported from Garage 61, rather than recorded by our logger?"""
+    p = folder / "lap_context.json"
+    return p.exists() and '"from": "Garage 61"' in p.read_text(encoding="utf-8")
+
+
 def our_days(root: Path) -> list[str]:
-    """The dates of the sessions already in laps\\, oldest first."""
-    return sorted({d.split("_")[0] for p in (root / "laps").glob("*/") if (d := driven_at(p.name))})
+    """The dates of the sessions our logger recorded, oldest first."""
+    return sorted({d.split("_")[0] for p in (root / "laps").glob("*/") if (d := driven_at(p.name)) and not from_garage61(p)})
 
 
 def track_name(t: dict) -> str:
