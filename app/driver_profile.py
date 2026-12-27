@@ -298,7 +298,8 @@ ETHOS = {               # the Driving Ethos's five ways to lose time -> number, 
 
 def ethos(corners: list[dict]) -> dict:
     """How often each kind of loss shows in your slowest fifth of runs in each corner, against your other runs there.
-    One run can show several, so nothing here adds up to 100."""
+    One run can show several kinds, so the kinds don't add up. Inside one kind the parts do: only that part, "more" for
+    two or more, and "none", all as shares of the slowest runs."""
     rows: list[tuple[bool, dict]] = []
     for c in corners:
         runs = [r for r in c["runs"] if not r["incident"] and r["arc_m"] and "exit_kmh" in r]
@@ -318,7 +319,9 @@ def ethos(corners: list[dict]) -> dict:
     out = {}
     for kind, parts in ETHOS.items():
         if (got := compare([any(x[kind].values()) for x in slow], [any(x[kind].values()) for x in rest])):
-            got["parts"] = {k: 100 * float(np.mean([x[kind][k] for x in slow])) for k in parts}
+            seen = [[k for k, on in x[kind].items() if on] for x in slow]
+            share = lambda hit: 100 * sum(map(hit, seen)) / len(slow)
+            got["parts"] = {**{k: share(lambda o: o == [k]) for k in parts}, "more": share(lambda o: len(o) > 1), "none": share(lambda o: not o)}
             out[kind] = got
     return out
 
