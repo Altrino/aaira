@@ -35,10 +35,11 @@
   .coach { display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:8px 32px; } .coach h4 { margin:0 0 4px !important; font-size:14.5px !important; } .coach dl { margin:0; font-size:13.5px; } .coach dt { font-size:12.5px; color:var(--mute); margin-top:8px; } .coach dd { margin:0; }
   .ask small { font-size:12.5px; } .ask { display:grid; grid-template-columns:270px 1fr; gap:14px; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
   .split { display:flex; gap:3px; font-size:13px; } .split > div { min-width:92px; } .split i { display:block; height:12px; border-radius:3px; margin-bottom:4px; }
-  .ask.eth { grid-template-columns:270px 1fr 104px; font-size:13px; } .ebar { display:flex; gap:3px; height:20px; margin-bottom:5px; } .ebar i { min-width:0; border-radius:3px; font-style:normal; }
-  .fine { background:#1a7f45; color:#fff; } .ebar .fine { font-size:12px; line-height:20px; padding-left:8px; white-space:nowrap; } .fine.unsure { background:#cfe9d8; color:#14532d; } .okText { color:#1a7f45; }
-  .ekey { display:flex; flex-wrap:wrap; gap:1px 14px; } .ekey u { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:5px; }
-  .how { justify-self:end; font-size:12px; white-space:nowrap; padding:2px 8px; border-radius:9px; background:#fdf0d5; color:#7a4b00; } .how.ok { background:#e5f4ea; color:#17663a; } .missing { display:flex; flex-wrap:wrap; gap:5px; } .missing span { font-size:12px; padding:2px 8px; border-radius:9px; background:#f1f3f7; color:#4b5563; }
+  .eth { padding:10px 0; border-top:1px solid var(--line); } .ehead { display:flex; align-items:center; gap:10px; margin-bottom:6px; } .ehead small { font-size:12.5px; } .ehead .how { margin-left:auto; }
+  .ebar { display:flex; gap:3px; } .ebar i { flex-basis:0; min-width:0; overflow:hidden; box-sizing:border-box; height:38px; padding:3px 6px; border-radius:4px; font-style:normal; font-size:12px; line-height:16px; white-space:nowrap; color:#fff; }
+  .ebar b { display:block; font-size:13px; } .ebar .thin > * { visibility:hidden; } .ekey { font-size:12px; } .ekey:not(:empty) { margin-top:4px; }
+  .ebar .fine { background:repeating-linear-gradient(135deg, #1a7f45 0 7px, #125f33 7px 11px); } .ebar .fine.unsure { background:repeating-linear-gradient(135deg, #d9efe1 0 7px, #b9dec7 7px 11px); color:#0f4424; } .okText { color:#1a7f45; }
+  .how { font-size:12px; white-space:nowrap; padding:2px 8px; border-radius:9px; background:#fdf0d5; color:#7a4b00; } .how.ok { background:#e5f4ea; color:#17663a; } .missing { display:flex; flex-wrap:wrap; gap:5px; } .missing span { font-size:12px; padding:2px 8px; border-radius:9px; background:#f1f3f7; color:#4b5563; }
   .sizes { display:flex; gap:32px; font-size:13.5px; } .sizes b { font-size:20px; }
   #profile h4 + .trends { margin-top:6px; } .trends { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:18px; } .trend svg { display:block; width:100%; } .trend .big { font-size:26px; font-weight:650; } .trend small { font-size:14px; font-weight:500; }
   .say { font-size:12.5px; color:var(--mute); } .say.better { color:#17663a; font-weight:600; } .say.worse { color:#9b2c22; font-weight:600; }
@@ -1050,26 +1051,32 @@ function profWhere(P) {
 }
 // You against our Driving Ethos (Albert, Dec 27): its five ways to lose time, and what the laps can't show. Only ever against your own runs.
 const ETHOS = [                          // kind, name, its parts (label, color), how well laps show it, why not better
-  ["speed", "Speed thrown away", {slowed:["overslowed", "#d6453d"], throttle:["late throttle", "#7c3aed"]}, "Measured", ""],
+  ["speed", "Speed thrown away", {slowed:["overslowed", "#c73a32"], throttle:["late throttle", "#7c3aed"]}, "Measured", ""],
   ["unused", "Grip left unused", {way_in:["way in", "#3b6fd8"], way_out:["way out", "#7c3aed"]}, "Partly", "Compared with the most grip you have shown, not the car's real limit. Wrong gear and abrupt inputs aren't counted"],
-  ["overused", "Grip overused", {slid:["slid more than usual", "#d6453d"]}, "Rough guess", "Guessed from how fast the car turns. The laps have no tire slip"],
-  ["path", "Path out of balance", {tight:["too tight", "#d6453d"], long:["too long", "#3b6fd8"]}, "Measured", ""],
+  ["overused", "Grip overused", {slid:["slid more", "#c73a32"]}, "Rough guess", "Guessed from how fast the car turns. The laps have no tire slip"],
+  ["path", "Path out of balance", {tight:["too tight", "#c73a32"], long:["too long", "#3b6fd8"]}, "Measured", ""],
   ["exit", "Exit compromised", {slow:["slower where your best is flat out", "#7c3aed"]}, "Measured", "Often the result of an earlier loss"]];
 const ETHOS_MISSING = ["Camber, crests and compressions", "Smooth weight transfer", "Whether your line suits the car", "Pedals and steering working together", "Steering rate", "Rotation carried over from the last corner", "Giving up a corner for a better exit"];
 function profEthos(P) {
   const E = P.ethos, rows = ETHOS.filter(e => E[e[0]]);
   if (!rows.length) return "";
   return `<div class="card"><h3>You against our Driving Ethos</h3>
-    <p>Each bar is all of your slowest runs, the slowest fifth in each corner. <b class="okText">Green</b> = this loss wasn't seen there, so something else made the run slow. Pale green = the laps can't say for certain. One run can show several kinds.</p>
-    ${rows.map(([k, name, parts, how, why]) => { const e = E[k], none = e.parts.none, sure = how === "Measured";
-      const cut = [...Object.entries(parts).map(([p, [word, col]]) => [word, e.parts[p], col]), ["both", e.parts.more, "#4b5563"]].filter(c => c[1] >= 0.5);
-      const ok = `<b>${none.toFixed(0)}%</b> ${sure ? "not seen" : "no sign, not certain"}`, on = none >= 30;      // on the bar when it fits, else under it
-      return `<div class="ask eth"><span><b>${name}</b><br><small class="mute">${e.pct.toFixed(0)}% of your slowest runs, ${e.other_pct.toFixed(0)}% of the others${e.clear ? "" : ": no clear difference"}</small></span>
-        <div><div class="ebar">${cut.map(([w, v, col]) => `<i style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"></i>`).join("")}${none >= 0.5 ? `<i class="fine ${sure ? "" : "unsure"}" style="flex:${none} 1 0">${on ? ok : ""}</i>` : ""}</div>
-          <div class="ekey">${cut.map(([w, v, col]) => `<span><u style="background:${col}"></u><b>${v.toFixed(0)}%</b> ${w}</span>`).join("")}${none >= 0.5 && !on ? `<span><u class="fine"></u>${ok}</span>` : ""}</div></div>
-        <span class="how ${how === "Measured" ? "ok" : ""}" title="${esc(why)}">${how === "Measured" ? "✓ " : how === "Partly" ? "~ " : "? "}${how}</span></div>`; }).join("")}
-    <div class="ask eth"><span><b>Not measured yet</b><br><small class="mute">Also in the Ethos</small></span><div class="missing">${ETHOS_MISSING.map(m => `<span>${m}</span>`).join("")}</div><span class="how">✕ Missing</span></div></div>`;
+    <p>Each bar is all of your slowest runs, the slowest fifth in each corner. <b class="okText">Green stripes</b> = this loss wasn't seen there, so something else made the run slow. Pale stripes = the laps can't say for certain. One run can show several kinds.</p>
+    ${rows.map(([k, name, parts, how, why]) => { const e = E[k], sure = how === "Measured";
+      const cut = [...Object.entries(parts).map(([p, [word, col]]) => [word, e.parts[p], col, ""]), ["both", e.parts.more, "#4b5563", ""], [sure ? "not seen" : "no sign, not certain", e.parts.none, "", sure ? "fine" : "fine unsure"]].filter(c => c[1] >= 0.5);
+      return `<div class="eth"><div class="ehead"><b>${name}</b><small class="mute">${e.pct.toFixed(0)}% of your slowest runs, ${e.other_pct.toFixed(0)}% of the others${e.clear ? "" : ": no clear difference"}</small>
+          <span class="how ${sure ? "ok" : ""}" title="${esc(why)}">${sure ? "✓ " : how === "Partly" ? "~ " : "? "}${how}</span></div>
+        <div class="ebar">${cut.map(([w, v, col, cls]) => `<i class="${cls}" style="flex:${v} 1 0;${col && `background:${col}`}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}</div><div class="ekey mute"></div></div>`; }).join("")}
+    <div class="eth"><div class="ehead"><b>Not measured yet</b><small class="mute">Also in the Ethos</small><span class="how">✕ Missing</span></div><div class="missing">${ETHOS_MISSING.map(m => `<span>${m}</span>`).join("")}</div></div></div>`;
 }
+function fitEthos() {                    // a part too thin for its label gets the label under the bar instead of a cut-off word
+  document.querySelectorAll("#profile .ebar").forEach(bar => {
+    const out = [...bar.children].filter(i => { i.classList.remove("thin"); return i.scrollWidth > i.clientWidth; });
+    out.forEach(i => i.classList.add("thin"));
+    bar.nextElementSibling.textContent = out.map(i => i.title).join(", ");
+  });
+}
+window.addEventListener("resize", fitEthos);
 // Progress by week, month or session (Albert, Dec 26). Your choice is remembered.
 const PROF = {by:"week", data:null};
 try { PROF.by = localStorage.getItem("profBy") || "week"; } catch (e) {}
@@ -1146,6 +1153,7 @@ async function goProfile() {
     <div class="two">${side("What you do well", "good", good)}${side("What holds you back", "bad", bad)}</div>
     ${profCoach(P, bad)}${profWhere(P)}${profEthos(P)}<div class="card" id="profProg">${profProgress(P)}</div>
     <h2>Details</h2>${profDetails(P)}`;
+  fitEthos();
 }
 
 // ------------------------------------------------------------ examples (Albert, Dec 22)
