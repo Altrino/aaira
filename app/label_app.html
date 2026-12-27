@@ -1063,30 +1063,30 @@ const ETHOS_WHY = {point:["brake point", "#be185d"], pressure:["pressure", "#c24
   low:["low min speed", "#b45309"], throttle:["late throttle", "#7c3aed"], both:["both", "#4b5563"], none:["unclear", "#d5dae2"]};
 const BRAKE_WAYS = {early:"early", late:"late", soft:"softer", hard:"harder"};
 const ETHOS_MISSING = ["Camber, crests and compressions", "Smooth weight transfer", "Whether your line suits the car", "Pedals and steering working together", "Steering rate", "Rotation carried over from the last corner", "Giving up a corner for a better exit"];
-const ethosNow = P => P.ethos[PROF.top] || P.ethos[3];
+const ethosNow = P => P.ethos[PROF.top] || P.ethos[5];
 function setTop(n) { PROF.top = n; try { localStorage.setItem("ethosTop", n); } catch (e) {} drawEthos(); }
 function setEthosBy(by) { PROF.ethos = by; try { localStorage.setItem("ethosBy", by); } catch (e) {} drawEthos(); }
 function drawEthos() { document.getElementById("ethosTop").innerHTML = profEthos(PROF.data); document.getElementById("ethosBy").innerHTML = profEthosBy(PROF.data); fitEthos(); }
 const segBar = (now, xs, fn) => `<span class="seg">${xs.map(([k, n]) => `<button class="${k === now ? "on" : ""}" aria-pressed="${k === now}" onclick="${fn}(${typeof k === "number" ? k : `'${k}'`})">${n}</button>`).join("")}</span>`;
 function profEthos(P) {
-  const V = ethosNow(P), E = V.all, rows = ETHOS.filter(e => E[e[0]]), all = P.ethos[3].corners;
-  return `<div class="progHead"><h3>You against our Driving Ethos</h3>${segBar(PROF.top, Object.keys(P.ethos).map(n => [+n, "Top " + n]), "setTop")}</div>
-    <p class="mute">How often your other runs match the average of your best ${PROF.top} in that corner that session.${V.corners < all ? ` Only ${V.corners} of ${all} corners have the ${PROF.top + 5} clean runs this needs.` : ""} Other colors: what came with the misses.</p>
+  const V = ethosNow(P), E = V.all, rows = ETHOS.filter(e => E[e[0]]), all = P.ethos[0].corners, top = PROF.top ? `top ${PROF.top} runs` : "runs";
+  return `<div class="progHead"><h3>You against our Driving Ethos</h3>${segBar(PROF.top, [3, 5, 10, 20, 0].map(n => [n, n ? "Top " + n : "All"]), "setTop")}</div>
+    <p class="mute">How often your ${top} in a corner match your optimum: your fastest run there that session.${V.corners < all ? ` Only ${V.corners} of ${all} corners have ${PROF.top} clean runs.` : ""} Other colors: what came with the misses.</p>
     ${rows.map(([k, name, what, also, sure, note]) => { const e = E[k];
       const more = k === "braking" ? Object.entries(BRAKE_WAYS).map(([m, w]) => `${w} ${(100 - e.also[m]).toFixed(0)}%`) : Object.entries(also).filter(([m]) => m in e.also).map(([m, w]) => `${w} ${e.also[m].toFixed(0)}%`);
       const cut = Object.entries(e.why).filter(c => c[1] >= 0.5).sort((a, b) => (a[0] === "none") - (b[0] === "none") || b[1] - a[1]).map(([w, v]) => [ETHOS_WHY[w][0], v, ETHOS_WHY[w][1], w === "none"]);
       return `<div class="eth"><span title="${esc([note, more.length ? (k === "braking" ? "Misses: " : "Also matching: ") + more.join(", ") : ""].filter(Boolean).join(". "))}"><b>${name}</b> <small class="mute">${what}${sure ? ` · ${sure}` : ""}</small></span>
         <div class="ebar" data-mark="${e.chance / e.match}">${[["match", e.match, "#1f7a4d"], ...cut].map(([w, v, col, pale]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}<s></s></div></div>`; }).join("") || `<p>Not enough runs for this yet. Pick a smaller number.</p>`}
-    ${rows.length ? `<p class="mute efoot"><s></s> Green up to the black marks = no real gap, just normal variation.</p>` : ""}
+    ${rows.length ? `<p class="mute efoot"><s></s> Black marks = what luck alone would give. Green past them = you repeat your optimum.</p>` : ""}
     <details class="efoot"><summary class="mute">Not measured yet: ${ETHOS_MISSING.length} more ideas</summary>${ETHOS_MISSING.join(", ")}.</details>`;
 }
 const HEAT = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#2370cd", "#1b64be", "#1757ac", "#0f4a96"];   // 30% to 90%, light to dark
 function profEthosBy(P) {
   const B = ethosNow(P).by, by = B[PROF.ethos] ? PROF.ethos : "track", name = {track:trackName, car:carName, week:k => windowName(k, "week"), month:k => windowName(k, "month")}[by];
   const cell = v => { if (!v) return `<td class="heat none" title="Too few runs">–</td>`;
-    const i = Math.max(0, Math.min(HEAT.length - 1, Math.floor((v[0] - 30) / 60 * HEAT.length))); return `<td class="heat" title="No real gap = about ${v[1].toFixed(0)}%"><i style="background:${HEAT[i]};color:${i > 4 ? "#fff" : "#13233f"}">${v[0].toFixed(0)}%</i></td>`; };
+    const i = Math.max(0, Math.min(HEAT.length - 1, Math.floor((v[0] - 30) / 60 * HEAT.length))); return `<td class="heat" title="Luck alone = about ${v[1].toFixed(0)}%"><i style="background:${HEAT[i]};color:${i > 4 ? "#fff" : "#13233f"}">${v[0].toFixed(0)}%</i></td>`; };
   return `<div class="progHead"><h3>Broken down</h3>${segBar(by, [["track", "By track"], ["car", "By car"], ["week", "By week"], ["month", "By month"]], "setEthosBy")}</div>
-    <p class="mute">Share of runs that match your optimal. Darker is better. Newest first.</p>
+    <p class="mute">Share of your ${PROF.top ? `top ${PROF.top}` : ""} runs that match your optimum. Darker is better. Newest first.</p>
     <table class="heatmap"><tr><th></th>${ETHOS.map(c => `<th>${c[1]}</th>`).join("")}</tr>${B[by].map(r => `<tr><td><b>${esc(name(r.key))}</b> <small class="mute">${count(r.n, "run")}</small></td>${ETHOS.map(c => cell(r.match[c[0]])).join("")}</tr>`).join("")}</table>`;
 }
 function fitEthos() {                    // thin parts are drawn wide enough for their label, so the mark goes by the green part as drawn
@@ -1094,8 +1094,8 @@ function fitEthos() {                    // thin parts are drawn wide enough for
 }
 window.addEventListener("resize", fitEthos);
 // Progress by week, month or session (Albert, Dec 26). Your choice is remembered.
-const PROF = {by:"week", ethos:"track", top:3, data:null};
-try { PROF.by = localStorage.getItem("profBy") || "week"; PROF.ethos = localStorage.getItem("ethosBy") || "track"; PROF.top = +localStorage.getItem("ethosTop") || 3; } catch (e) {}
+const PROF = {by:"week", ethos:"track", top:5, data:null};
+try { PROF.by = localStorage.getItem("profBy") || "week"; PROF.ethos = localStorage.getItem("ethosBy") || "track"; PROF.top = +(localStorage.getItem("ethosTop") ?? 5); } catch (e) {}
 const isoDay = (k, add = 0) => { const d = new Date(k + "T12:00"); d.setDate(d.getDate() + add); return d.toLocaleDateString(undefined, {month:"short", day:"numeric"}); };
 const windowName = (k, by) => by === "session" ? `${trackName(k)}, ${sessWhen(k)}` : by === "month" ? new Date(k + "T12:00").toLocaleDateString(undefined, {month:"short", year:"numeric"}) : `${isoDay(k)} to ${isoDay(k, 6)}`;
 function profTrend([k, name, unit, dp, up, tip], G, by) {
@@ -1157,7 +1157,7 @@ async function goProfile() {
   let P;
   try { P = await api("/api/profile"); } catch (e) { box.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
   if (!P.points.length) { box.innerHTML = `<div class="card">No profile yet. It needs one session with 8 clean runs through a corner.</div>`; return; }
-  PROF.data = P; if (!P.ethos[PROF.top]) PROF.top = 3;
+  PROF.data = P; if (!P.ethos[PROF.top]) PROF.top = 5;
   const {good, bad} = profTraits(P), y = P.you, F = P.facts, adj = good.slice(0, 2).map(g => g[1]), top = bad[0];
   const since = new Date(F.since.slice(0, 10) + "T12:00").toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"});
   const side = (title, cls, xs) => `<div class="card ${cls}"><h3>${title}</h3>${xs.slice(0, 4).map(x => `<div class="trait"><b>${x[2]}</b><span>${x[3]}</span><em>Seen in ${x[4]}</em></div>`).join("") || `<span class="mute">Nothing stands out yet.</span>`}</div>`;

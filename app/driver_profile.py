@@ -299,44 +299,35 @@ ETHOS = {
     "overused": ({"slid": ("slide_m", 1, 3)}, {}),
     "path": ({"tight": ("arc_m", -1, 0.5)}, {"longer": ("path_m", 1, 0.3)}),
     "exit": ({"slow": ("exit_kmh", -1, 0.5)}, {"full": ("full_throttle_m", 1, 3)})}
-TOPS = (3, 5, 10, 20)  # your optimal in a corner = the average of this many best runs there that session; you pick on the page
-OTHERS = 5             # runs a corner needs on top of those best ones
-MIN_SHOWN = 20         # normal runs a track, car, week or month needs before it gets a number
+TOPS = (3, 5, 10, 20, 0)  # how many of your fastest runs in each corner to measure against the very fastest one (0 = all): you pick on the page
+MIN_SHOWN = 20         # runs a track, car, week or month needs before it gets a number
 FAR_BRAKING = 2.0      # the braking row checks point and pressure, both ways: at one spread four checks would fail too often by luck
-DRAWS = 40             # random picks per corner, to see how often runs match with no real gap
 
 
-def missed(value: np.ndarray, best: np.ndarray, picks: np.ndarray, side: int, wide: float, far: float) -> np.ndarray:
-    """picks x runs: is a run worse than the average of the picked runs by more than far times your normal spread?"""
-    return side * (value[None, :] - best[picks].mean(axis=1)[:, None]) / wide > far
-
-
-def against_optimal(corners: list[dict], top: int) -> list[dict]:
-    """One entry per corner: which normal runs (all but the best few) fell short of your optimal, on every measure, and
-    what came with it. chance: the same share when the "best" runs are picked at random, so with no real gap."""
-    out, rng = [], np.random.default_rng(0)
+def against_optimum(corners: list[dict], top: int) -> list[dict]:
+    """One entry per corner: which of your top runs (0 = all of them) fell short of your optimum, your fastest run there, on
+    every measure, and what came with it. The fastest run itself isn't counted. chance: how often a run falls short when
+    the "optimum" is any run of yours instead, so how often luck alone explains a miss."""
+    out = []
     for c in corners:
         runs = sorted((r for r in c["runs"] if not r["incident"] and r["arc_m"] and "exit_kmh" in r), key=lambda r: r["t"])
-        n = len(runs)
-        if n < max(MIN_RUNS, top + OTHERS):
+        if len(runs) < max(MIN_RUNS, top):
             continue
-        picks = np.vstack([np.arange(top), *(rng.choice(n, top, replace=False) for _ in range(DRAWS))])      # row 0 = your real best
-        off = {}
+        mine = slice(1, top or None)
+        off, luck = {}, {}
         for shown, extra in ETHOS.values():
             for name, (key, side, least) in {**shown, **extra}.items():
                 v = np.array([np.nan if r[key] is None else r[key] for r in runs], dtype=float)
                 if np.isfinite(v).all():
-                    off[name] = missed(v, v, picks, side, max(spread(list(v)), least), FAR_BRAKING if name in BRAKING else 1)
-        mine = np.ones((len(picks), n), dtype=bool)
-        np.put_along_axis(mine, picks, False, axis=1)
-        arc, grip = np.mean([r["arc_m"] for r in runs[:top]]), np.mean([r["grip_g"] for r in runs[:top]])
-        off["arc"] = np.array([[split_drop(r, arc, grip) in ("tighter arc", "both") for r in runs]])         # only for your real best
-        got = {}
+                    far = max(spread(list(v)), least) * (FAR_BRAKING if name in BRAKING else 1)
+                    luck[name] = side * (v[None, :] - v[:, None]) > far          # every run against every other
+                    off[name] = luck[name][0][mine]
+        off["arc"] = np.array([split_drop(r, runs[0]["arc_m"], runs[0]["grip_g"]) in ("tighter arc", "both") for r in runs[mine]])
+        others, got = ~np.eye(len(runs), dtype=bool), {}
         for kind, (shown, _) in ETHOS.items():
             if all(k in off for k in shown):
-                short = np.any([off[k] for k in shown], axis=0)
-                got[kind] = short[0][mine[0]], 1 - float(short[1:][mine[1:]].mean())
-        out.append({"off": {k: x[0][mine[0]] for k, x in off.items()}, "got": got, "n": n - top})
+                got[kind] = np.any([off[k] for k in shown], axis=0), 1 - float(np.any([luck[k] for k in shown], axis=0)[others].mean())
+        out.append({"off": off, "got": got, "n": len(runs[mine])})
     return out
 
 
@@ -347,7 +338,7 @@ CAME_WITH = {"braking": {"point": ["early", "late"], "pressure": ["soft", "hard"
 
 
 def ethos(corners: list[dict]) -> dict:
-    """How often your normal runs match your optimal, for each part of the Ethos. The runs that don't are split by what
+    """How often your top runs match your optimum, for each part of the Ethos. The runs that don't are split by what
     came with it: one thing, "both" for several, "none" when nothing measured did. match and the causes add up to 100."""
     out = {}
     for kind, (shown, extra) in ETHOS.items():
@@ -368,11 +359,11 @@ def ethos(corners: list[dict]) -> dict:
 
 
 def ethos_views(sessions: dict) -> dict:
-    """For each size of "your best": the whole picture, then the same numbers for every track, car, week and month, newest first."""
+    """For each number of top runs: the whole picture, then the same numbers for every track, car, week and month, newest first."""
     of = {"track": lambda s: group_of(s).split("_")[0], "car": car_of, "week": lambda s: window_of(s, "week"), "month": lambda s: window_of(s, "month")}
     out = {}
     for top in TOPS:
-        got = {s: against_optimal(sessions[s]["corners"], top) for s in sorted(sessions, key=driven_at, reverse=True)}
+        got = {s: against_optimum(sessions[s]["corners"], top) for s in sorted(sessions, key=driven_at, reverse=True)}
         by: dict[str, dict[str, list]] = {k: {} for k in of}
         for s, corners in got.items():
             for k, name in of.items():
