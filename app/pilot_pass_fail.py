@@ -5,7 +5,9 @@
 Checks (targets in checklist.json under "pilot"):
   1. Real cause: rows NOT labeled insufficient_evidence.
   2. Self-agreement: blind relabel matches cause_1. This is the trust check. Until it
-     passes, don't tune any prompt: you'd be fitting your own inconsistency.
+     passes, don't tune any prompt: you'd be fitting your own inconsistency. Tiny losses
+     (smaller than the corner's normal spread, gate_s) are scored on their own line and don't
+     count toward the bar (Albert, Dec 26).
   3. Video: rows that needed the replay (the model can't see those).
 Each line shows the count, a 95% range, and PASS or FAIL. On FAIL it says what to fix.
 """
@@ -16,10 +18,19 @@ import json
 import sys
 from pathlib import Path
 
+import pandas as pd
+
 from label_agreement import wilson
 from excel_sheet import read_sheet
 
 DEFAULTS = {"real_cause_min": 24, "self_agree_min": 24, "needed_video_max": 6, "trusted_agree_min": 27}
+
+
+def is_tiny(items: pd.DataFrame) -> pd.Series:
+    """Losses to the reference smaller than the corner's normal lap-to-lap spread. Sheets without those columns: none."""
+    if not {"corner_delta_s", "gate_s"} <= set(items.columns):
+        return pd.Series(False, index=items.index)
+    return pd.to_numeric(items["corner_delta_s"], errors="coerce") <= pd.to_numeric(items["gate_s"], errors="coerce")
 
 
 def main() -> None:
@@ -41,6 +52,8 @@ def main() -> None:
     real = int((first["cause_1"] != "insufficient_evidence").sum())
     video = int((first.get("needed_video", "") == "yes").sum())
     both = first.merge(second[["item_id", "cause_1"]], on="item_id", suffixes=("", "_2")).dropna(subset=["cause_1_2"])
+    tiny = is_tiny(both)
+    small, both = both[tiny], both[~tiny]
     agree = int((both["cause_1"] == both["cause_1_2"]).sum())
 
     rows = [
@@ -59,6 +72,9 @@ def main() -> None:
         if not ok:
             print(f"      Fix: {fix}")
         ok_all &= ok
+        if name == "Self-agreement" and len(small):
+            print(f"      Tiny losses, scored apart: {int((small['cause_1'] == small['cause_1_2']).sum())}/{len(small)}. "
+                  "They don't count toward the bar.")
     trusted = len(both) > 0 and agree >= t["trusted_agree_min"] * len(both) / 30
     print(f"{'YES ' if trusted else 'NOT YET'}  Trusted labels (about 90% self-agreement): prompt tuning "
           f"{'allowed' if trusted else 'not allowed until a fresh blind relabel reaches it'}.")

@@ -387,7 +387,7 @@ function coachBar(h) {                   // milestones toward the AI coach (Albe
      `goldens for the 4 top causes ${topHave}/8 · labeled items ${Math.min(labeled, 30)}/30`],
     ["2. Measure and tune", blindDone ? (Math.min(blindDone, 30) / 30 + Math.min(1, agree / 90)) / 2 : 0,   // half labeling, half agreement
      agree ? `last blind relabel ${agree}% agreement, need 90% · next: a fresh blind relabel`
-           : `blind relabel ${Math.min(blindDone, 30)}/30 labeled, then Check agreement: 27/30 or better`],
+           : `blind relabel ${Math.min(blindDone, 30)}/30 labeled, then Check agreement: 90% or better, tiny losses apart`],
     ["3. Live in the car", 0, "the AI beats the noise on held-out laps and gets the why mostly right"],
     ["All golden examples", want ? have / want : 0, `${have}/${want} (16 ideas × 2)`],
   ];

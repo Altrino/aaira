@@ -6,7 +6,7 @@ Rubric v1.2 adds `car_control` (lockup, snap or slide correction). v1.3 adds tie
 
 Pass/fail (proposed, confirm before labeling):
 1. At least 24 of 30 rows get a real cause (not insufficient_evidence).
-2. Blind relabel of all 30 matches cause_1 on at least 24.
+2. Blind relabel of all 30 matches cause_1 on at least 80% (90% before any prompt tuning). Losses smaller than your normal spread are scored apart and do not count.
 3. At most 6 of 30 rows need video.
 
 ## 0. One-time setup (5 min)
