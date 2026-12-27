@@ -24,6 +24,18 @@
   #tabs a { padding:5px 10px; border-radius:7px; color:var(--ink); }
   #tabs a:hover { background:#eef1f6; }
   #tabs a.on { background:#e6ecfb; color:var(--accent); font-weight:600; box-shadow:inset 0 -2px 0 var(--accent); }
+  /* profile */
+  #profile { flex:1; min-height:0; overflow-y:auto; display:grid; gap:14px; align-content:start; padding:24px max(16px, calc((100% - 1080px) / 2)) 72px; }
+  #profile .head { font-size:24px; font-weight:650; line-height:1.25; margin:2px 0 6px; } #profile p { margin:4px 0 8px; font-size:13px; }
+  #profile .todo { margin-top:10px; padding:8px 10px; background:#e6ecfb; border-radius:7px; }
+  #profile .tiles { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:14px; } #profile .tiles svg { display:block; width:100%; margin:4px 0; }
+  #profile .big { font-size:26px; font-weight:650; } #profile .say { font-size:12.5px; color:var(--mute); }
+  #profile .say.better { color:#17663a; font-weight:600; } #profile .say.worse { color:#9b2c22; font-weight:600; }
+  #profile .two { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:14px; } #profile .two > .card { min-width:0; }
+  table.prof { margin-top:6px; } table.prof th.n { text-align:right; }
+  .hb { display:grid; grid-template-columns:62px minmax(30px,1fr) 88px; gap:6px; align-items:center; } .hb i { height:10px; background:#f1f3f7; border-radius:3px; overflow:hidden; }
+  .hb u { display:block; height:100%; background:#aab1be; } .hb u.clear { background:var(--run); }
+  #profile .again { display:flex; justify-content:space-between; gap:12px; font-size:13px; padding:4px 0; } #profile ul { margin:6px 0 0; padding-left:18px; font-size:13px; } #profile li { margin-bottom:6px; }
   /* case study */
   #case { flex:1; min-height:0; overflow-y:auto; display:grid; gap:14px; align-content:start;
           padding:24px max(16px, calc((100% - 1080px) / 2)) 72px; }
@@ -231,7 +243,7 @@
 <body>
 <header>
   <b>aaira</b>
-  <nav id="tabs"><a id="homeLink" class="on" onclick="goHome()">Label sheets</a><a id="caseLink" onclick="goCase()">Case study</a><a id="linesLink" onclick="goLines()">My lines</a><a id="exLink" onclick="goExamples()">Examples</a></nav>
+  <nav id="tabs"><a id="homeLink" class="on" onclick="goHome()">Label sheets</a><a id="caseLink" onclick="goCase()">Case study</a><a id="linesLink" onclick="goLines()">My lines</a><a id="exLink" onclick="goExamples()">Examples</a><a id="profLink" onclick="goProfile()">Profile</a></nav>
   <span class="grow"></span>
   <span id="where" class="mute"></span>
   <div class="bar" id="hbar"><i style="width:0"></i></div>
@@ -241,6 +253,7 @@
 <div id="home"></div>
 <div id="case" class="hidden"></div>
 <div id="examples" class="hidden"></div>
+<div id="profile" class="hidden"></div>
 
 <div id="item" class="hidden">
   <div class="card" id="head">
@@ -520,11 +533,12 @@ async function ungold(sheet, item_id, btn) {
 }
 
 function showPage(page, tab) {          // page: home, case or item; tab: which one is lit
-  for (const id of ["home", "case", "examples", "item"]) document.getElementById(id).classList.toggle("hidden", id !== page);
+  for (const id of ["home", "case", "examples", "profile", "item"]) document.getElementById(id).classList.toggle("hidden", id !== page);
   document.getElementById("homeLink").classList.toggle("on", tab === "home");
   document.getElementById("caseLink").classList.toggle("on", tab === "case");
   document.getElementById("exLink").classList.toggle("on", tab === "examples");
   document.getElementById("linesLink").classList.toggle("on", tab === "lines");
+  document.getElementById("profLink").classList.toggle("on", tab === "profile");
   if (document.body.classList.contains("lines") !== (tab === "lines")) {          // My lines keeps its own map settings
     S.exag = tab === "lines" && LINES.exag;
     S.mapShow = tab === "lines" ? LINES.mapShow : JSON.parse(localStorage.getItem("mapShow") || "{}");
@@ -933,6 +947,93 @@ function hotLine(r) {                     // the hovered run, drawn strong on th
     g.querySelectorAll("path[data-r]").forEach(p => { const on = !!r && lineRuns()[+p.dataset.r] === r; p.classList.toggle("hot", on); any = any || on; });
     g.classList.toggle("fade", any);
   }
+}
+
+// ------------------------------------------------------------ profile (Albert, Dec 26)
+// Your habits across every track and car, from the laps alone, and whether they shrink. Read-only.
+if (typeof REMOTE !== "undefined") document.getElementById("profLink").classList.add("hidden");   // home only: needs your lap files
+const HABIT_LINE = {                     // input + side -> the headline when it costs you the most
+  "min_kmh0":["You slow down more than you need to", "Carry a little more speed to the slowest point"],
+  "min_kmh1":["You carry too much speed in", "Give up a little speed at the slowest point"],
+  "brake_on_m0":["You brake too early", "Move the brake point later in small steps"], "brake_on_m1":["You brake too late", "Move the brake point a little earlier"],
+  "peak_brake0":["You brake too lightly", "Use more pedal at the start of the zone"], "peak_brake1":["You brake too hard", "Use a little less peak pedal"],
+  "brake_off_m0":["You let go of the brake too early", "Hold the release a little longer"], "brake_off_m1":["You hold the brake too long", "Finish the release sooner"],
+  "throttle_on_m0":["You pick up the throttle too early", "Wait until you can stay on it"], "throttle_on_m1":["You pick up the throttle too late", "Get the car pointed sooner, then go"]};
+const carName = c => c ? c.replace(/-/g, " ").replace(/\b(gt\d|gr\d+|r)\b/gi, x => x.toUpperCase()).replace(/^./, x => x.toUpperCase()) : "Unknown car";
+const trackName = g => pretty(g.split("_")[0].replace(/-/g, " "));
+const count = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const TILES = [
+  ["room_s", "Your usual run vs your best", "s per corner", 2, "Your usual run against the best you'd expect in 8 runs, so long and short sessions compare fairly. Tracks and cars differ, so one session up or down means little."],
+  ["give_kmh", "Speed you give away", "km/h", 1, "At the slowest point: your usual runs against your fastest third."],
+  ["big_pct", "Big losses", "% of corners", 0, "More than 0.3 s slower than your usual, or an incident."]];
+function profTile([k, name, unit, dp, tip], P) {
+  const ps = P.points, v = ps.map(p => p[k]), W = 300, H = 74, top = Math.max(...v) * 1.15 || 1, t = P.trend[k];
+  const x = i => ps.length > 1 ? 10 + i * (W - 20) / (ps.length - 1) : W / 2, y = a => H - 8 - a / top * (H - 18);
+  const last = ps.slice(-3), now = last.reduce((a, p) => a + p[k], 0) / last.length;
+  const say = {early:`Too early to see a trend: ${count(t.need, "more session")} needed`, same:"No real change yet", better:"✓ Better: more than your sessions normally vary", worse:"▲ Worse: more than your sessions normally vary"}[t.say];
+  return `<div class="card"><div title="${esc(tip)}"><b>${name}</b><div><span class="big">${now.toFixed(dp)}</span> <span class="mute">${unit}, last ${count(last.length, "session")}</span></div></div>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(name)}, one dot per session, oldest first"><line x1="0" x2="${W}" y1="${H - 8}" y2="${H - 8}" stroke="#8a93a3"/>
+    <polyline points="${v.map((a, i) => `${x(i)},${y(a)}`).join(" ")}" fill="none" stroke="#aab9e6" stroke-width="1.5"/>
+    ${ps.map((p, i) => `<g><title>${esc(`${trackName(p.session)}, ${carName(p.car)}, ${sessWhen(p.session)}: ${p[k].toFixed(dp)} ${unit}`)}</title><circle cx="${x(i)}" cy="${y(p[k])}" r="10" fill="transparent"/><circle cx="${x(i)}" cy="${y(p[k])}" r="4" fill="var(--accent)" stroke="#fff" stroke-width="1.5"/></g>`).join("")}</svg>
+    <div class="say ${t.say}">${say}</div></div>`;
+}
+function profHabits(P) {
+  if (!P.habits.length) return "";
+  const top = Math.max(0.05, ...P.habits.map(h => Math.abs(h.cost_s))), by = {};
+  P.habits.forEach(h => (by[h.key] ||= [])[h.side] = h);
+  const cell = h => { const w = Math.max(0, h.cost_s) / top * 100;
+    return `<td title="${esc(`${h.word}: slower in ${h.agree} of ${h.corners} corners. ${signed(h.cost_s, 3)} s on average, ±${(2 * h.se).toFixed(3)}`)}"><div class="hb"><span>${h.word}</span><i><u class="${h.clear ? "clear" : ""}" style="width:${w}%"></u></i>${
+      h.clear ? `<b>+${h.cost_s.toFixed(2)} s</b>` : `<span class="mute">${h.cost_s < -2.5 * h.se ? "faster" : "no clear cost"}</span>`}</div></td>`; };
+  return `<div class="card"><b style="font-size:15px">What costs you time</b> <span class="mute">· when you overdo it, against your normal runs in the same corner</span>
+    <table class="case prof">${Object.values(by).map(([a, b]) => `<tr><td>${a.input}</td>${cell(a)}${cell(b)}</tr>`).join("")}</table></div>`;
+}
+function profOutside(o) {
+  const SLOW = -1.6,          // km/h: twice the error of a lap read from video
+     five = o.rows.filter(r => r.fast_kmh <= SLOW), both = five.filter(r => r.brake_m !== null && r.brake_m >= 3);
+  const num = (v, dp, bad) => v !== null && Math.abs(v) < 0.5 ? `<td class="n">0</td>` : v === null ? `<td class="n mute">no brake</td>` : `<td class="n">${bad ? `<b style="color:#b42318">${signed(v, dp)}</b>` : signed(v, dp)}</td>`;
+  return `<div class="card"><b style="font-size:15px">Against ${esc(o.name)}</b> <span class="mute">· ${trackName(o.group)}, one lap</span>
+    <p>${five.length ? `Even your fastest runs are slower than theirs at the slowest point in <b>${five.length} of ${o.rows.length}</b> corners.` : "Your fastest runs match their speed at the slowest point."}${
+      both.length ? ` In ${both.map(r => `<b>${esc(r.corner)}</b>`).join(", ")} you already brake later than they do, so braking even later is unlikely to be the fix.` : ""}</p>
+    <table class="case prof"><tr><th>Corner</th><th class="n" title="Speed at the slowest point, km/h against theirs">Usual run, km/h</th><th class="n" title="Your fastest fifth">Fastest runs, km/h</th><th class="n" title="Your usual brake point against theirs: + is later">Brake point, m</th></tr>
+    ${o.rows.map(r => `<tr><td>${esc(r.corner)}</td>${num(r.usual_kmh, 0, r.usual_kmh <= SLOW)}${num(r.fast_kmh, 0, r.fast_kmh <= SLOW)}${num(r.brake_m, 0)}</tr>`).join("")}</table></div>`;
+}
+async function goProfile() {
+  S.sheet = null; S.data = null; location.hash = "profile";
+  showPage("profile", "profile"); clearBar();
+  const box = document.getElementById("profile");
+  if (!box.innerHTML) box.innerHTML = `<div class="card mute">Reading all your laps. The first time can take a minute.</div>`;
+  let P;
+  try { P = await api("/api/profile"); } catch (e) { box.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  if (!P.points.length) { box.innerHTML = `<div class="card">No profile yet. It needs one session with 8 clean runs through a corner.</div>`; return; }
+  const main = P.habits.filter(h => h.clear).sort((a, b) => b.cost_s - a.cost_s)[0], runs = P.points.reduce((a, p) => a + p.runs, 0);
+  const line = main && HABIT_LINE[main.key + main.side], L = P.labels, named = Object.entries(L.roots).slice(0, 1)[0];
+  const n = P.next, worst = n.corners.map(c => `<tr class="go" tabindex="0" data-c="${esc(c.name)}"><td><a>${esc(c.name)}</a></td><td class="n">${c.room_s.toFixed(2)} s</td><td class="n">${c.give_kmh.toFixed(0)} km/h</td></tr>`).join("");
+  box.innerHTML = `
+    <div class="card"><div class="mute">Your main habit, from ${count(P.points.length, "session")}, ${count(P.tracks, "track")}, ${count(P.cars.length, "car")}, ${runs.toLocaleString()} corner runs</div>
+      <div class="head">${line ? line[0] : "No single habit stands out yet"}</div>
+      ${line ? `<div>When you do it most, it costs <b>${main.cost_s.toFixed(2)} s</b> a corner. It shows in <b>${main.agree} of ${main.corners}</b> corners.${
+        named && named[0] !== "Other" ? ` Your own labels name <b>${named[0].toLowerCase()}</b> most: ${named[1]} of ${L.n}.` : ""}</div>
+      <div class="todo"><b>Work on:</b> ${line[1]}. Lap time decides if it worked.</div>` : ""}</div>
+    <div class="tiles">${TILES.map(t => profTile(t, P)).join("")}</div>
+    <div class="two">${profHabits(P)}<div class="card"><b style="font-size:15px">Practice next</b> <span class="mute">· most to gain by repeating your best</span>
+      <p class="mute">${trackName(n.session)}, ${carName(n.group.split("_")[1])}, ${sessWhen(n.session)}. Click a corner to see how in My lines.</p>
+      <table class="case prof"><tr><th>Corner</th><th class="n">To gain</th><th class="n">Speed given away</th></tr>${worst}</table></div></div>
+    ${P.outside.map(profOutside).join("")}
+    <div class="two">
+      <div class="card"><b style="font-size:15px">By car</b><table class="case prof"><tr><th>Car</th><th class="n">Sessions</th><th class="n">To gain per corner</th><th class="n">Speed given away</th><th class="n">Big losses</th></tr>
+        ${P.cars.map(c => `<tr><td>${esc(carName(c.car))}</td><td class="n">${c.sessions}</td><td class="n">${c.room_s.toFixed(2)} s</td><td class="n">${c.give_kmh.toFixed(1)} km/h</td><td class="n">${c.big_pct.toFixed(0)}%</td></tr>`).join("")}</table>
+        ${P.again.length ? `<div style="margin-top:12px"><b>Same track and car again</b> <span class="mute">· best lap</span></div>${P.again.map(a => `<div class="again"><span>${trackName(a.group)}, ${esc(carName(a.points[0].car))}</span><span>${
+          a.points.filter(p => p.best_lap_s).map(p => `<span title="${sessWhen(p.session)}">${lapTime(p.best_lap_s)}</span>`).join(" → ")}</span></div>`).join("")}` : ""}</div>
+      <div class="card"><b style="font-size:15px">In your real car</b>
+        <ul><li><b>Worth looking for there:</b> slowing down too much, and how well you repeat your best.</li>
+        <li><b>Won't carry over:</b> brake points, pedal pressure and speeds. You also feel grip there that the sim can't give you.</li>
+        <li><b>Check it, don't assume it:</b> compare your slowest speed in each corner between your fast and usual laps on a GPS lap timer. Build speed up in small steps.</li></ul></div></div>
+    <div class="mute" style="font-size:12.5px">Built from your laps by plain code, not AI. Your labels aren't used in any score. Warm-up laps, staged mistakes and reset practice are left out.${
+      P.skipped.length ? ` <span title="${esc(P.skipped.map(s => `${s.session}: ${s.why}`).join("\n"))}">${count(P.skipped.length, "session")} couldn't be read.</span>` : ""}</div>`;
+  box.querySelectorAll("tr.go").forEach(tr => {
+    tr.onclick = () => { Object.assign(LINES, {group:n.group, session:n.session, corner:tr.dataset.c, run:"", run_session:""}); goLines(); };
+    tr.onkeydown = e => { if (e.key === "Enter") { e.stopPropagation(); tr.onclick(); } };
+  });
 }
 
 // ------------------------------------------------------------ examples (Albert, Dec 22)
@@ -2060,6 +2161,7 @@ else if (h.startsWith("case|") && CASE.ref) openCase(+h.split("|")[1]);
 else if (h.startsWith("case")) goCase();
 else if (h.startsWith("examples|")) loadExamples().then(() => openExample(+h.split("|")[1] || 0)).then(() => S.data || goExamples()).catch(goExamples);
 else if (h.startsWith("examples")) goExamples();
+else if (h === "profile") goProfile();
 else if (h.includes("|")) { const [s, i] = h.split("|"); openSheet(s, +i).catch(goHome); } else goHome();
 </script>
 </body>

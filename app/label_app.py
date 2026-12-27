@@ -39,6 +39,7 @@ def load_coach_scores() -> dict:
     return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"versions": []}
 from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_COLS, LABELS, RUBRIC_VERSION, read_sheet  # noqa: E402
 import case_study as cs  # noqa: E402
+import driver_profile as dp  # noqa: E402
 import line_study as ls  # noqa: E402
 from track_turns import display_names, iracing_turns, read_corners  # noqa: E402
 from pilot_pass_fail import is_tiny  # noqa: E402
@@ -671,6 +672,7 @@ class State:
         self.stretches: dict[str, tuple] = {}       # My lines: session -> (its files' signature, its runs)
         self.studies: dict[tuple, list] = {}
         self.lines_lock = threading.Lock()
+        self.profile_lock = threading.Lock()
         self.lock = threading.Lock()
 
     def path_of(self, rel: str) -> Path:
@@ -1239,6 +1241,43 @@ class State:
                           "best_s": best["time_s"], "compare": compared, "vals": {k: [_clean(r["f"].get(k)) for r in runs] for k in ls.DO},
                           **{k: st[k] for k in ("k", "gaps", "split", "part_names")}}}
 
+    # ---- driver profile: habits across every track and car (read-only for the sheets, driver_profile.py)
+    def profile(self) -> dict:
+        def corners_of(name: str, g: dict) -> tuple[list[dict], float]:
+            own = corners_for(self.root, name, CURRENT_REFERENCE) is not None
+            base = self.own_session(name if own else g["base"])
+            corners, length = [c for _, c in cs.corner_list(base.corners)], base.length()
+            names = [c["name"] for c in corners] if own else display_names(self.root / "laps" / name, corners, length)[0]
+            return [{"name": n, "start_m": c["start_m"], "end_m": c["end_m"]} for n, c in zip(names, corners)], length
+
+        def outside(g: dict) -> list[tuple]:
+            laps = []
+            for r in cs.reference_laps(self.root, g["group"]):
+                if not r["stitched"]:                       # one real lap, the fastest
+                    base = self.own_session(g["base"])
+                    lap, _, t = cs.load_reference(self.root, r["id"], base.length())
+                    laps.append((t, lap, [c for _, c in cs.corner_list(base.corners)], r["name"]))
+            return [min(laps, key=lambda x: x[0])[1:]] if laps else []
+
+        with self.profile_lock:
+            return dp.build(self.root, self.line_groups(), corners_of, outside, self.first_labels())
+
+    def first_labels(self) -> list[tuple[str, str]]:
+        """Your own first-pass (cause, direction), each run once however many sheets it sits in; no blind, pro or tiny-loss labels."""
+        runs: dict[str, tuple[str, str]] = {}
+        for p in label_sheets(self.root):
+            if is_blind(p) or round_of(p) == 3 or is_pro_sheet(p):
+                continue
+            try:
+                sh = self.sheet(p.relative_to(self.root).as_posix())
+                for _, r in sh.df.iterrows():
+                    lab = sh.labels_of(r)
+                    if lab.get("cause_1") and lab["cause_1"] != "no_meaningful_loss" and not lab.get("invalid_reason"):
+                        runs.setdefault(run_of(str(r["item_id"])), (lab["cause_1"], lab.get("direction", "")))
+            except Exception:  # noqa: BLE001   a broken sheet shows up on the home page
+                continue
+        return list(runs.values())
+
     # ---- after labeling
     def make_relabel(self, rel: str) -> dict:
         p = self.path_of(rel)
@@ -1341,6 +1380,8 @@ def make_handler(state: State):
                     self._json(state.case_item(q))
                 elif u.path == "/api/line_groups":
                     self._json({"groups": state.line_groups()})
+                elif u.path == "/api/profile":
+                    self._json(state.profile())
                 elif u.path == "/api/lines":
                     self._json(state.lines(q))
                 elif u.path == "/api/item":
