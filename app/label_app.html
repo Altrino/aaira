@@ -122,11 +122,13 @@
           padding:24px max(16px, calc((100% - 980px) / 2)) 72px; }
   .sess h3 { margin:0 0 8px; font-size:15px; }
   .ms { margin-top:10px; }
-  .bigbar { height:14px; background:#eef1f6; border-radius:7px; overflow:hidden; margin-top:4px; border:1px solid #8a93a3; }
+  .bigbar { position:relative; height:14px; background:#eef1f6; border-radius:7px; overflow:hidden; margin-top:4px; border:1px solid #8a93a3; }
   table.need { width:100%; border-collapse:collapse; margin-top:8px; font-size:13px; }
   table.need td { padding:4px 8px 4px 0; vertical-align:middle; }
   table.need td.n { text-align:right; white-space:nowrap; }
   .bigbar i { display:block; height:100%; background:#e0a800; }
+  .bigbar u { position:absolute; top:0; bottom:0; width:2px; background:var(--ink); }
+  table.need td:first-child { white-space:nowrap; }
   table.gl { width:100%; border-collapse:collapse; margin-top:6px; font-size:13px; }
   table.gl th { text-align:left; font-weight:600; padding:8px 0 2px; border-bottom:1px solid var(--line); }
   table.gl td { padding:4px 8px 4px 0; vertical-align:top; }
@@ -373,67 +375,78 @@ async function api(path, body) {
 }
 
 // ------------------------------------------------------------ home
+const CAUSES_TOP = ["brake_point", "brake_pressure", "brake_release", "line"];
+const pctOf = (k, n) => n ? Math.round(100 * k / n) : 0;
+const goalPct = () => (CFG.coach_scores || {}).goal_pct || 90;
+const scored = h => (h.relabels || []).filter(r => r.real);        // finished blind relabels, oldest first
 function coachBar(h) {                   // milestones toward the AI coach (Albert, Dec 16), each with its own bar
-  const ideas = (h.golden && h.golden.ideas) || [], items = (h.golden && h.golden.items) || [];
-  const first = h.sheets.filter(s => !s.blind && s.round !== 3 && !s.pro), blinds = h.sheets.filter(s => s.blind);
-  const labeled = first.reduce((a, s) => a + (s.done || 0), 0);
-  const top = ["brake_point", "brake_pressure", "brake_release", "line"];
-  const topHave = top.reduce((a, c) => a + Math.min(2, items.filter(it => it.cause === c).length), 0);
+  const ideas = (h.golden && h.golden.ideas) || [], days = h.label_days || [];
+  const valid = days.reduce((a, d) => a + d.valid, 0), inv = days.reduce((a, d) => a + d.invalid, 0);
   const want = ideas.reduce((a, t) => a + t.want, 0), have = ideas.reduce((a, t) => a + Math.min(t.have, t.want), 0);
-  const blindDone = blinds.reduce((a, s) => Math.max(a, s.done || 0), 0);
-  const agree = (CFG.coach_scores || {}).self_agreement_pct || 0;   // last blind relabel score (coach_scores.json)
+  const v = ((CFG.coach_scores || {}).versions || []).slice(-1)[0], last = scored(h).slice(-1)[0], goal = goalPct();
+  const agree = last ? pctOf(last.real_same, last.real) : 0;
   const ms = [
-    ["1. First look at the AI coach", (topHave / 8 + Math.min(labeled, 30) / 30) / 2,
-     `goldens for the 4 top causes ${topHave}/8 · labeled items ${Math.min(labeled, 30)}/30`],
-    ["2. Measure and tune", blindDone ? (Math.min(blindDone, 30) / 30 + Math.min(1, agree / 90)) / 2 : 0,   // half labeling, half agreement
-     agree ? `last blind relabel ${agree}% agreement, need 90% · next: a fresh blind relabel`
-           : `blind relabel ${Math.min(blindDone, 30)}/30 labeled, then Check agreement: 90% or better, tiny losses apart`],
+    ["1. First look at the AI Coach", v ? 100 : 0,
+     v ? `done · ${esc(v.version)} picked your main cause on ${v.real_main} of ${v.real_items} corners` : "not run yet"],
+    ["2. Trust your labels, then tune", agree,
+     last ? `you agreed with yourself on ${last.real_same} of ${last.real} corners, need ${goal}%` : `blind relabel at ${goal}% or better`, goal],
     ["3. Live in the car", 0, "the AI beats the noise on held-out laps and gets the why mostly right"],
-    ["All golden examples", want ? have / want : 0, `${have}/${want} (16 ideas × 2)`],
+    ["Golden examples", pctOf(have, want), `${have} of ${want} (${ideas.length} ideas × 2)`],
   ];
-  const inv = first.reduce((a, s) => a + (s.invalid || 0), 0);
   return `<div class="card coach"><div style="display:flex;align-items:baseline;gap:12px"><b style="font-size:16px">Milestones</b>
-    <span style="flex:1;text-align:right">Total labels <b style="font-size:18px">${labeled}</b>
-    <span class="mute">· ${labeled - inv} valid · ${inv} invalid</span></span></div>${ms.map(([name, f, how]) => {
-    const pct = Math.round(100 * f);
-    return `<div class="ms"><div style="display:flex;align-items:baseline;gap:10px"><b>${name}</b>
-      <span class="mute" style="flex:1">${how}</span><b>${pct}%</b></div>
-      <div class="bigbar"><i style="width:${pct}%;${pct >= 100 ? "background:var(--ok)" : ""}"></i></div></div>`;
-  }).join("")}</div>`;
+    <span class="mute">Goal: an AI coach that explains your time losses as well as you do</span>
+    <span style="flex:1;text-align:right;white-space:nowrap">Corners labeled <b style="font-size:18px">${valid + inv}</b>
+    <span class="mute">· ${valid} valid · ${inv} invalid</span></span></div>${ms.map(([name, pct, how, tick]) =>
+    `<div class="ms"><div style="display:flex;align-items:baseline;gap:10px"><b>${name}</b>
+      <span class="mute" style="flex:1">${how}</span><b>${pct >= 100 ? "✓ " : ""}${pct}%</b></div>
+      <div class="bigbar"><i style="width:${pct}%;${pct >= (tick || 100) ? "background:var(--ok)" : ""}"></i>${
+        tick ? `<u style="left:${tick}%" title="Goal ${tick}%"></u>` : ""}</div></div>`).join("")}</div>`;
 }
-function nextCard(h) {                   // what the next AI Coach version needs from you (coach_scores.json "next", Dec 17)
+function nextCard(h) {                   // the next milestone, step by step (coach_scores.json "next", Dec 17; relabel first, Dec 26)
   const n = (CFG.coach_scores || {}).next, got = h.next_coach;
-  if (!n || !got) return "";
-  const items = (h.golden && h.golden.items) || [];
-  const topHave = ["brake_point", "brake_pressure", "brake_release", "line"]
-    .reduce((a, c) => a + Math.min(2, items.filter(it => it.cause === c).length), 0);
+  if (!n || !got || got.fresh == null) return "";
+  const items = (h.golden && h.golden.items) || [], goal = goalPct();
+  const topHave = CAUSES_TOP.reduce((a, c) => a + Math.min(2, items.filter(it => it.cause === c).length), 0);
+  const re = (h.relabels || []).filter(r => r.fresh).slice(-1)[0], done = re && re.real;      // the relabel of these fresh labels
+  const agree = done ? pctOf(re.real_same, re.real) : 0, passed = done && re.real_same >= goal / 100 * re.real;
+  const labeled = got.fresh >= n.labels && got.fine_tune >= n.min_fine_tune && got.easy_win >= n.min_easy_win;
+  const now = passed ? 4 : re ? (done ? 3 : 2) : labeled ? 2 : 1;       // the step to do now
   const rows = [
-    ["Fresh test labels", got.fresh, n.test_items, "labeled from now on, v1.4 or later, First fault filled in, not golden, not the mixed 30"],
-    ["… of them fine-tune", got.fine_tune, n.min_fine_tune, "under 0.1 s, so the score is honest on small losses"],
-    ["… of them easy wins", got.easy_win, n.min_easy_win, "over 0.3 s, big mistakes: label the first fault"],
-    ["Goldens, 4 top causes", topHave, n.top_goldens, "brake point, pressure, release, line × 2: its worked examples"],
+    [`Label ${n.labels} fresh corners`, got.fresh, n.labels,
+     `rubric ${n.rubric}, First fault filled in. Fine-tune ${got.fine_tune}/${n.min_fine_tune}, easy wins ${got.easy_win}/${n.min_easy_win}`, labeled],
+    ["Relabel them blind", re ? re.done : 0, re ? re.n : n.labels, "a few days later. Ask Claude to build the sheet", !!done],
+    [`Agree with yourself ${goal}%`, agree, goal, "tiny losses are scored apart. Below it, fix the rubric, not the prompt", passed, "%"],
+    [`Test AI Coach ${n.version}`, topHave, n.top_goldens, "same corners. Goldens: 2 each of brake point, pressure, release, line", false],
   ];
-  const ready = rows.every(([, have, want]) => have >= want);
-  return `<div class="card"><b style="font-size:16px">AI Coach ${n.version}: what it needs from you</b>
-    <span class="mute">· ${ready ? "all set: ask Claude to run it" : "when every row is full, ask Claude to run it. No setup, it runs in chat"}</span>
-    <table class="need">${rows.map(([name, have, want, how]) => {
+  return `<div class="card"><b style="font-size:16px">Next milestone: ${passed ? `test AI Coach ${n.version}` : "trust your labels"}</b>
+    <span class="mute">· ${passed ? "your labels passed, ask Claude to run it" : `${goal}% unlocks tuning the AI Coach`}</span>
+    <table class="need">${rows.map(([name, have, want, how, ok, unit], i) => {
       const pct = Math.round(100 * Math.min(1, have / want));
-      return `<tr><td><b>${name}</b></td><td class="n"><b>${Math.min(have, want)}/${want}</b></td>
-        <td style="width:28%"><div class="bigbar" style="height:10px;margin:0"><i style="width:${pct}%;${pct >= 100 ? "background:var(--ok)" : ""}"></i></div></td>
+      return `<tr class="${i + 1 === now ? "now" : ""}"><td><b>${ok ? "✓" : i + 1 + "."} ${name}</b>${i + 1 === now ? ` <span class="chip gold">Now</span>` : ""}</td>
+        <td class="n"><b>${unit ? (done ? `${have}${unit}` : "–") : `${Math.min(have, want)}/${want}`}</b></td>
+        <td style="width:20%"><div class="bigbar" style="height:10px;margin:0"><i style="width:${pct}%;${ok || pct >= 100 ? "background:var(--ok)" : ""}"></i></div></td>
         <td class="mute">${how}</td></tr>`;
     }).join("")}</table></div>`;
+}
+const dayMs = k => new Date(k + "T12:00").getTime();
+const dayName = k => k === "earlier" ? "earlier" : new Date(k + "T12:00").toLocaleDateString(undefined, {month:"short", day:"numeric"});
+function dayTicks(days, x, y, gap = 70) {          // day labels at least 70 px apart; the last day always shows
+  const out = [];
+  [...days].reverse().forEach(d => { if (!out.length || out[out.length - 1][0] - x(d) >= gap) out.push([x(d), d]); });
+  return out.map(([px, d]) => `<text x="${px}" y="${y}" text-anchor="middle" font-size="11" fill="#374151">${dayName(d)}</text>`).join("");
 }
 function labelChart(h) {                 // labels over time, to keep the momentum visible (Albert, Dec 16)
   const ds = h.label_days || [];
   if (!ds.length) return "";
   let run = 0;
   const pts = ds.map(d => ({...d, total:(run += d.valid + d.invalid)}));
-  const total = run, goal = Math.ceil((total + 1) / 50) * 50, top = goal;
+  const total = run, goal = Math.ceil((total + 10) / 50) * 50, top = goal;
   const W = 560, H = 190, L = 44, R = 90, T = 14, B = 30;
-  const x = i => pts.length < 2 ? L + 30 : L + 30 + i * (W - L - R - 60) / (pts.length - 1);
+  const dated = ds.filter(d => d.day !== "earlier").map(d => dayMs(d.day)), t0 = Math.min(...dated) - (dated.length < ds.length ? 864e5 : 0);
+  const at = k => L + 30 + (W - L - R - 60) * (k === "earlier" || !dated.length ? 0 : (dayMs(k) - t0) / (Math.max(...dated) - t0 || 1));
+  const x = i => at(pts[i].day);
   const y = v => T + (H - T - B) * (1 - v / top);
-  const day = k => k === "earlier" ? "earlier" : new Date(k + "T12:00").toLocaleDateString(undefined, {month:"short", day:"numeric"});
-  const every = Math.max(1, Math.ceil(pts.length / 6));                  // keep day labels apart
+  const day = dayName;
   const grid = [0, top / 2, top].map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e5e7eb"/>
     <text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#6b7280">${v}</text>`).join("");
   const ref = `<line x1="${L}" x2="${W - R}" y1="${y(goal)}" y2="${y(goal)}" stroke="#6b7280" stroke-dasharray="4 4"/>
@@ -442,39 +455,46 @@ function labelChart(h) {                 // labels over time, to keep the moment
   const dots = pts.map((p, i) => `<g><title>${day(p.day)}: +${p.valid + p.invalid} (${p.valid} valid, ${p.invalid} invalid)
 Total ${p.total}</title>
     <circle cx="${x(i)}" cy="${y(p.total)}" r="11" fill="transparent"/>
-    <circle cx="${x(i)}" cy="${y(p.total)}" r="4" fill="var(--ok)" stroke="#fff" stroke-width="2"/>
-    ${i % every === 0 || i === pts.length - 1 ? `<text x="${x(i)}" y="${H - 10}" text-anchor="middle" font-size="11" fill="#374151">${day(p.day)}</text>` : ""}</g>`).join("");
+    <circle cx="${x(i)}" cy="${y(p.total)}" r="4" fill="var(--ok)" stroke="#fff" stroke-width="2"/></g>`).join("") + dayTicks(pts.map(p => p.day), at, H - 10);
   const last = pts[pts.length - 1];
   const lab = `<text x="${x(pts.length - 1) + 10}" y="${y(total) + 4}" font-size="12" font-weight="700" fill="#1d2330">${total}</text>`;
-  return `<div class="card"><b style="font-size:16px">Your labels</b>
-    <span class="mute">· total over time, first pass. ${last.day === "earlier" ? "" : `+${last.valid + last.invalid} on ${day(last.day)}.`}</span>
+  return `<div class="card"><b style="font-size:16px">Corners labeled</b>
+    <span class="mute">· total over time, each corner once. ${last.day === "earlier" ? "" : `+${last.valid + last.invalid} on ${day(last.day)}.`}</span>
     <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;display:block;margin-top:6px" role="img"
-      aria-label="Total labels over time">${grid}${ref}${line}${dots}${lab}</svg></div>`;
+      aria-label="Total corners labeled over time">${grid}${ref}${line}${dots}${lab}</svg></div>`;
 }
-function coachChart() {                 // AI Coach growth: % of blind test corners where it picked your main cause (Albert, Dec 16)
-  const c = CFG.coach_scores || {}, vs = c.versions || [];
-  if (!vs.length) return "";
-  const W = 560, H = 190, L = 44, R = 140, T = 14, B = 30, step = Math.max(90, (W - L - R - 40) / Math.max(1, vs.length - 1));
-  const y = p => T + (H - T - B) * (1 - p / 100), x = i => L + 30 + i * step;
-  const pct = v => Math.round(100 * v.main_cause / v.items);
+function matchChart(h) {                // how often your main cause was picked: by you a second time, and by the AI Coach (Albert, Dec 16)
+  const vs = (CFG.coach_scores || {}).versions || [], goal = goalPct();
+  const lines = [
+    ["You again", "var(--ok)", scored(h).filter(r => r.day).map(r => ({day:r.day, k:r.real_same, n:r.real, tip:`Blind relabel, ${dayName(r.day)}
+Tiny losses, scored apart: ${r.tiny_same}/${r.tiny}`}))],
+    ["AI Coach", "var(--accent)", vs.map(v => ({day:v.date, k:v.real_main, n:v.real_items, tip:`AI Coach ${v.version}, ${dayName(v.date)}
+All corners, tiny losses too: ${v.main_cause}/${v.items}
+${v.note || ""}`}))],
+  ].filter(l => l[2].length);
+  if (!lines.length) return "";
+  const W = 560, H = 190, L = 44, R = 110, T = 14, B = 30;
+  const days = [...new Set(lines.flatMap(l => l[2].map(p => p.day)))].sort();
+  const t0 = dayMs(days[0]), span = dayMs(days[days.length - 1]) - t0 || 1;
+  const x = d => L + 30 + (W - L - R - 60) * (dayMs(d) - t0) / span, y = p => T + (H - T - B) * (1 - p / 100);
   const grid = [0, 50, 100].map(p => `<line x1="${L}" x2="${W - R}" y1="${y(p)}" y2="${y(p)}" stroke="#e5e7eb"/>
     <text x="${L - 8}" y="${y(p) + 4}" text-anchor="end" font-size="11" fill="#6b7280">${p}%</text>`).join("");
-  const ref = (p, name) => p == null ? "" : `<line x1="${L}" x2="${W - R}" y1="${y(p)}" y2="${y(p)}" stroke="#6b7280" stroke-dasharray="4 4"/>
-    <text x="${W - R + 6}" y="${y(p) + 4}" font-size="11" fill="#374151">${name}</text>`;
-  const pts = vs.map((v, i) => [x(i), y(pct(v)), v]);
-  const path = pts.length > 1 ? `<polyline points="${pts.map(p => p[0] + "," + p[1]).join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2"/>` : "";
-  const dots = pts.map(([px, py, v], i) => `<g><title>${esc(v.version)} · ${v.date}
-Main cause matched: ${v.main_cause}/${v.items} (${pct(v)}%)
-Either cause matched: ${v.either_cause}/${v.items}
-${esc(v.note || "")}</title>
-    <circle cx="${px}" cy="${py}" r="11" fill="transparent"/>
-    <circle cx="${px}" cy="${py}" r="5" fill="var(--accent)" stroke="#fff" stroke-width="2"/>
-    <text ${i < pts.length - 1 ? `x="${px}" y="${py + 19}" text-anchor="middle"` : `x="${px + 10}" y="${py + 4}"`} font-size="12" font-weight="700" fill="#1d2330">${pct(v)}%</text>
-    <text x="${px}" y="${H - 10}" text-anchor="middle" font-size="11" fill="#374151">${esc(v.version)}</text></g>`).join("");
-  return `<div class="card"><b style="font-size:16px">AI Coach progress</b>
-    <span class="mute">· picked your main cause, on blind test corners. Hover a point for details.</span>
+  const ref = `<line x1="${L}" x2="${W - R}" y1="${y(goal)}" y2="${y(goal)}" stroke="#6b7280" stroke-dasharray="4 4"/>`;
+  const names = [[y(goal), `Goal ${goal}%`, "", 400]];                   // names at the right end, kept 15 px apart
+  lines.forEach(([name, color, ps]) => { const p = ps[ps.length - 1]; names.push([y(pctOf(p.k, p.n)), `${name} ${pctOf(p.k, p.n)}%`, color, 700]); });
+  names.sort((a, b) => a[0] - b[0]).forEach((n, i) => { if (i) n[0] = Math.max(n[0], names[i - 1][0] + 15); });
+  const right = names.map(([py, t, color, w]) => (color ? `<circle cx="${W - R + 9}" cy="${py}" r="4" fill="${color}"/>` : "") +
+    `<text x="${W - R + (color ? 17 : 6)}" y="${py + 4}" font-size="11" font-weight="${w}" fill="#1d2330">${t}</text>`).join("");
+  const marks = lines.map(([, color, ps]) =>
+    `<polyline points="${ps.map(p => x(p.day) + "," + y(pctOf(p.k, p.n))).join(" ")}" fill="none" stroke="${color}" stroke-width="2"/>` +
+    ps.map(p => { const px = x(p.day), py = y(pctOf(p.k, p.n)); return `<g><title>${esc(`${p.k} of ${p.n} corners (${pctOf(p.k, p.n)}%)
+${p.tip}`)}</title><circle cx="${px}" cy="${py}" r="11" fill="transparent"/>
+      <circle cx="${px}" cy="${py}" r="5" fill="${color}" stroke="#fff" stroke-width="2"/>
+      <text x="${px}" y="${py + 19}" text-anchor="middle" font-size="11" fill="#1d2330">${p.k}/${p.n}</text></g>`; }).join("")).join("");
+  return `<div class="card"><b style="font-size:16px">Same main cause as you</b>
+    <span class="mute">· small, different sets of corners, so a rise isn't proven yet. Tiny losses left out.</span>
     <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;display:block;margin-top:6px" role="img"
-      aria-label="AI Coach main-cause match by version">${grid}${ref(c.goal_pct, `Goal ${c.goal_pct}%`)}${ref(c.self_agreement_pct, `You vs yourself ${c.self_agreement_pct}%`)}${path}${dots}</svg></div>`;
+      aria-label="Match with your main cause over time: you again, and the AI Coach">${grid}${ref}${marks}${right}${dayTicks(days, x, H - 10)}</svg></div>`;
 }
 function goldenList(g) {                 // every golden, grouped by idea, so weaker ones are easy to spot and remove
   if (!g.items || !g.items.length) return "";
@@ -1028,7 +1048,7 @@ async function goHome() {
   const h = await api("/api/home");
   const bySess = {};
   h.sheets.forEach(s => (bySess[s.session || s.sheet] ||= []).push(s));
-  home.innerHTML = coachBar(h) + nextCard(h) + `<div class="charts">${labelChart(h)}${coachChart()}</div>` + `<div class="card"><b>Label sheets</b> <span class="mute">· rubric ${h.rubric}. Open a sheet and label one item at a time. Labels save into the sheet as you go.</span></div>`;
+  home.innerHTML = coachBar(h) + nextCard(h) + `<div class="charts">${labelChart(h)}${matchChart(h)}</div>` + `<div class="card"><b>Label sheets</b> <span class="mute">· rubric ${h.rubric}. Open a sheet and label one item at a time. Labels save into the sheet as you go.</span></div>`;
   if (h.golden && h.golden.ideas) {
     const g = h.golden, groups = {};
     g.ideas.forEach(t => (groups[t.group] ||= []).push(t));

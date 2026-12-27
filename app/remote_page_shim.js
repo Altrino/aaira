@@ -150,7 +150,7 @@ async function remoteHome() {
   const days = {};                    // "Your labels" chart: home's days plus labels made here and not yet home
   (REMOTE.ix.label_days || []).forEach(d => days[d.day] = {...d});
   for (const s of REMOTE.ix.sheets) {
-    if (s.blind || s.round === 3) continue;
+    if (s.blind || s.round === 3 || s.pro) continue;
     const mine = REMOTE.labels[s.sheet] || {}, when = (REMOTE.saved || {})[s.sheet] || {};
     s.ids.forEach((id, j) => {
       if (s.status[j] || !remoteDone(mine[id])) return;
@@ -177,7 +177,8 @@ async function remoteHome() {
       if (z === "fine_tune" || z === "easy_win") next_coach[z] = (next_coach[z] || 0) + 1;
     });
   }
-  return {sheets, rubric: REMOTE.ix.rubric, golden, label_days, next_coach};
+  return {sheets, rubric: REMOTE.ix.rubric, golden, label_days, next_coach,
+          relabels: REMOTE.ix.relabels || []};      // scored at home, after a sync
 }
 
 async function api(path, body) {
