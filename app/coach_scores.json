@@ -1,7 +1,5 @@
 {
-  "about": "AI Coach scores on blind test corners (his labels never shown to the coach first). One entry per coach version. Shown as a line chart on the labeling home page.",
-  "self_agreement_pct": 57,
-  "self_agreement_note": "you vs your own blind relabel of the mixed 30: 16/28 (Dec 17)",
+  "about": "AI Coach scores on blind test corners (his labels never shown to the coach first). One entry per coach version. Shown as a line chart on the labeling home page, next to his own blind relabels (scored from the sheets). real_* = only corners whose loss is above the corner's normal spread, the same rule as his 90% bar (Dec 26).",
   "goal_pct": 90,
   "versions": [
     {
@@ -10,6 +8,8 @@
       "items": 30,
       "main_cause": 12,
       "either_cause": 16,
+      "real_items": 14,
+      "real_main": 5,
       "note": "First blind look. No tuning, one run, no line map. Misses: brake point vs release vs pressure, line, tiny losses."
     },
     {
@@ -18,17 +18,20 @@
       "items": 60,
       "main_cause": 28,
       "either_cause": 46,
+      "real_items": 44,
+      "real_main": 21,
       "note": "Rubric v1.4 order, line numbers, your goldens as examples. New test corners, one run, so not a proven gain over v0.0. Misses: brake pressure (3 of 14 found), line shape."
     }
   ],
   "next": {
     "version": "v0.2",
-    "since_local": "2026-12-22T23:00",
-    "since_utc": "2026-12-23T07:00",
-    "test_items": 30,
+    "rubric": "v1.5",
+    "since_local": "2026-12-26T16:24",
+    "since_utc": "2026-12-27T00:24",
+    "labels": 40,
     "min_fine_tune": 5,
     "min_easy_win": 5,
     "top_goldens": 8,
-    "note": "Fresh labels made under rubric v1.4 with the 4-field evidence (First fault filled in), not golden, not the mixed 30. They are the coach's blind test set. Goldens for the 4 top causes become its worked examples."
+    "note": "Next milestone on the home page. Fresh first-pass labels made under rubric v1.5 (merged Dec 26) with First fault filled in, not golden, not in a mixed set. He relabels them blind a few days later: 90% agreement on real losses unlocks prompt tuning. The same corners are the coach's blind test set."
   }
 }

@@ -41,6 +41,7 @@ from excel_sheet import DIRECTIONS, DIRECTIONS_BY_CAUSE, INVALID_REASONS, LABEL_
 import case_study as cs  # noqa: E402
 import line_study as ls  # noqa: E402
 from track_turns import display_names, iracing_turns, read_corners  # noqa: E402
+from pilot_pass_fail import is_tiny  # noqa: E402
 from make_third_review import disagreements, make as make_third, third_of  # noqa: E402
 from lap_tools import lift_input, LINE_ROUGH_M, TOO_CLOSE_X, bend_side, lap_source, line_error, line_feature_errors, video_score, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment, segment_time, time_error  # noqa: E402
 
@@ -770,8 +771,9 @@ class State:
         except Exception as e:  # noqa: BLE001
             golden = {"error": str(e)}
         cur = self._current(items)
+        fresh = self._fresh_runs(cur)
         return {"sheets": cur, "rubric": RUBRIC_VERSION, "golden": golden, "label_days": self.label_days(cur),
-                "next_coach": self.next_coach(cur)}
+                "next_coach": self.next_coach(fresh), "relabels": self.relabels(cur, fresh or {})}
 
     def _pro_source(self, sh: Sheet) -> dict:
         """Who the outside reference is and whether it was read from video, for the home page."""
@@ -783,13 +785,13 @@ class State:
         except Exception:  # noqa: BLE001
             return {}
 
-    def next_coach(self, sheets: list[dict]) -> dict:
-        """What the next AI Coach version needs from Albert (coach_scores.json "next", Dec 17): fresh first-pass
-        labels made under the current rubric with the 4-field evidence, not golden, not the mixed set."""
+    def _fresh_runs(self, sheets: list[dict]) -> dict[str, str] | None:
+        """Runs (lap and corner) labeled for the next milestone, with their size (coach_scores.json "next"): first-pass
+        labels made under the current rubric with the 4-field evidence, not golden, not a mixed set. None: no milestone set."""
         need = load_coach_scores().get("next") or {}
-        out = {"fresh": 0, "fine_tune": 0, "easy_win": 0}
         if not need.get("since_local"):
-            return {}
+            return None
+        out: dict[str, str] = {}
         taught = golden_runs(self.root)       # a run the coach learns from can't test it, even in another sheet
         for e in sheets:
             if e["blind"] or e.get("round") == 3 or e.get("mixed") or e.get("pro"):   # pro labels stay apart
@@ -805,15 +807,51 @@ class State:
                 if (not lab.get("cause_1") or run_of(item) in taught or "First fault:" not in lab.get("evidence", "")
                         or (sh.saved.get(item, {}).get("saved_at") or "") < since):
                     continue
-                out["fresh"] += 1
-                if str(r.get("size")) in ("fine_tune", "easy_win"):
-                    out[str(r.get("size"))] += 1
+                out[run_of(item)] = str(r.get("size"))
         return out
 
+    @staticmethod
+    def next_coach(fresh: dict[str, str] | None) -> dict:
+        """How many fresh labels there are, for the home page's next milestone."""
+        if fresh is None:
+            return {}
+        sizes = list(fresh.values())
+        return {"fresh": len(sizes), "fine_tune": sizes.count("fine_tune"), "easy_win": sizes.count("easy_win")}
+
+    def relabels(self, sheets: list[dict], fresh: dict[str, str]) -> list[dict]:
+        """Every blind relabel, oldest first: how often you picked the same main cause twice. Losses above the corner's
+        normal spread ("real") carry the 90% bar; tiny ones are counted apart (Albert, Dec 26). No score until it's finished.
+        "fresh": made from the labels the next milestone asks for."""
+        out = []
+        for e in sheets:
+            if e.get("round") != 2 or e.get("pro"):
+                continue
+            try:
+                first, again = self.sheet(parent_rel(e["sheet"])), self.sheet(e["sheet"])
+            except Exception:  # noqa: BLE001
+                continue
+            days = [v.get("saved_at") or "" for v in again.saved.values()]
+            runs = [run_of(str(x)) for x in again.df["item_id"]]
+            r = {"sheet": e["sheet"], "n": e["n"], "done": e["done"], "day": max(days, default="")[:10],
+                 "fresh": bool(runs) and sum(x in fresh for x in runs) > len(runs) / 2}
+            if e["n"] and e["done"] >= e["n"]:
+                second = {str(x["item_id"]): again.labels_of(x) for _, x in again.df.iterrows()}
+                r |= {"real": 0, "real_same": 0, "tiny": 0, "tiny_same": 0}
+                for (_, x), tiny in zip(first.df.iterrows(), is_tiny(first.df)):
+                    a, b = first.labels_of(x), second.get(str(x["item_id"]), {})
+                    if not a.get("cause_1") or not b.get("cause_1"):       # invalid, or not in the relabel
+                        continue
+                    kind = "tiny" if tiny else "real"
+                    r[kind] += 1
+                    r[kind + "_same"] += a["cause_1"] == b["cause_1"]
+            out.append(r)
+        return sorted(out, key=lambda r: r["day"] or "9999")
+
     def label_days(self, sheets: list[dict]) -> list[dict]:
-        """Labels per day on first-pass sheets, for the home page's progress chart (Albert, Dec 16).
-        The day comes from saved_at in the sheet's backup; labels without one (older or synced) count as "earlier"."""
-        days: dict[str, list[int]] = {}
+        """Corners labeled per day on first-pass sheets, for the home page's progress chart (Albert, Dec 16).
+        A run counts once, on the day it was first labeled, even if it sits in several sheets (a mixed sheet repeats
+        labels from others). The day comes from saved_at in the sheet's backup; no date anywhere counts as "earlier"."""
+        runs: dict[str, tuple[str, bool]] = {}
         for e in sheets:
             if e["blind"] or e.get("round") == 3 or e.get("pro"):
                 continue
@@ -822,12 +860,15 @@ class State:
             except Exception:  # noqa: BLE001
                 continue
             for _, r in sh.df.iterrows():
-                lab = sh.labels_of(r)
+                lab, item = sh.labels_of(r), str(r["item_id"])
                 if not (lab.get("cause_1") or lab.get("invalid_reason")):
                     continue
-                day = (sh.saved.get(str(r["item_id"]), {}).get("saved_at") or "")[:10] or "earlier"
-                d = days.setdefault(day, [0, 0])
-                d[1 if lab.get("invalid_reason") else 0] += 1
+                day = (sh.saved.get(item, {}).get("saved_at") or "")[:10] or "earlier"
+                was_day, was_valid = runs.get(run_of(item), (day, False))
+                runs[run_of(item)] = (min(day, was_day), was_valid or not lab.get("invalid_reason"))   # digits sort before "earlier"
+        days: dict[str, list[int]] = {}
+        for day, valid in runs.values():
+            days.setdefault(day, [0, 0])[0 if valid else 1] += 1
         order = sorted(days, key=lambda k: "" if k == "earlier" else k)
         return [{"day": k, "valid": days[k][0], "invalid": days[k][1]} for k in order]
 

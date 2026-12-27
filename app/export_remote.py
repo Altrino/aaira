@@ -70,7 +70,8 @@ def export(root: Path, out: Path) -> dict:
     index = {"built_at": datetime.now().isoformat(timespec="seconds"), "rubric": home["rubric"],
              "sheets": sheets, "cfg": config(), "golden": golden,
              "label_days": home.get("label_days", []),
-             "next_coach": home.get("next_coach", {})}
+             "next_coach": home.get("next_coach", {}),
+             "relabels": home.get("relabels", [])}
     (out / "index.json").write_text(json.dumps(index, default=L._clean, indent=1))
     return {"sheets": len(sheets), "skipped": skipped}
 
