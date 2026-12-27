@@ -45,7 +45,7 @@
   .efoot { font-size:12.5px; margin:6px 0 0; }
   .heatmap { width:100%; border-spacing:3px; border-collapse:separate; font-size:13px; } .heatmap th { font-size:12.5px; font-weight:600; vertical-align:bottom; text-align:center; } .heatmap td:first-child { white-space:nowrap; padding-right:10px; }
   .heat { width:12.5%; text-align:center; padding:0; } .heat i { display:block; font-style:normal; border-radius:4px; padding:5px 0; } .heat.none { color:var(--mute); }
-  .sizes { display:flex; gap:32px; font-size:13.5px; } .sizes b { font-size:20px; }
+
   #profile h4 + .trends { margin-top:6px; } .trends { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:18px; } .trend svg { display:block; width:100%; } .trend .big { font-size:26px; font-weight:650; } .trend small { font-size:14px; font-weight:500; }
   .say { font-size:12.5px; color:var(--mute); } .say.better { color:#17663a; font-weight:600; } .say.worse { color:#9b2c22; font-weight:600; }
   #profile details > summary { cursor:pointer; } #profile details[open] > summary { margin-bottom:10px; } #profile details p, #profile details ul { font-size:13.5px; margin:6px 0 0; } #profile ul { padding-left:18px; } #profile li { margin-bottom:5px; }
@@ -991,43 +991,43 @@ function profTraits(P) {
     const pass = v => up ? v >= STRONG[key] : v <= STRONG[key], ok = pass(y[key]), have = ps.filter(p => p[key] !== null), hit = have.filter(p => pass(p[key]) === ok).length;
     (ok ? good : bad).push([key, ...(ok ? a : b), `${hit} of ${count(have.length, "session")}`]); };
   const weak = (k, key, short, title, why) => { const w = P.weak[k], c = low[k];
-    if (w && w.clear && c && c.clear) bad.push([key, short, title, why, `${w.runs} of ${count(w.of, "run")}, about ${w.each_s.toFixed(2)} s each time`, w.each_s * w.runs / w.of]); };
+    if (w && w.clear && c && c.clear) bad.push([key, short, title, why, `${w.runs} of ${count(w.of, "run")}, ${w.each_s.toFixed(2)} s each`, w.each_s * w.runs / w.of]); };
   const more = low.more_brake, tight = low.tight;
   weak("more_brake", "more_brake_s", then && then.clear ? "you overbrake, more often after braking late" : "you overbrake", then && then.clear ? "You overbrake, more often after braking late" : "You sometimes overbrake",
-    more && `You braked more than usual in <b>${more.pct.toFixed(0)}%</b> of your lowest min speed runs, against ${more.other_pct.toFixed(0)}% of the others.${then && then.clear ? ` When you brake late it happens <b>${then.pct.toFixed(0)}%</b> of the time, against ${then.other_pct.toFixed(0)}% otherwise.` : ""}`);
+    more && `In <b>${more.pct.toFixed(0)}%</b> of your lowest min speed runs, ${more.other_pct.toFixed(0)}% of the others.`);
   weak("tight", "tight_s", "your arc gets too tight", "Your arc gets too tight",
-    tight && `The car turned tighter than usual in <b>${tight.pct.toFixed(0)}%</b> of your lowest min speed runs, against ${tight.other_pct.toFixed(0)}% of the others. A tighter arc needs a lower speed.`);
+    tight && `In <b>${tight.pct.toFixed(0)}%</b> of your lowest min speed runs, ${tight.other_pct.toFixed(0)}% of the others.`);
   bad.sort((a, b) => b[5] - a[5]);
-  put("pace_pct", true, ["repeatable", "You repeat yourself", `Your usual corner is within <b>${(100 - y.pace_pct).toFixed(1)}%</b> of your best.`],
-    ["your best is hard to repeat", "Your best is hard to repeat", `Your usual corner is <b>${(100 - y.pace_pct).toFixed(1)}%</b> off your best.`]);
-  if (y.brake_m !== null) put("brake_m", false, ["precise on the brakes", "You brake in the same place", `Your brake point usually moves only <b>${y.brake_m.toFixed(1)} m</b>.`],
-    ["your brake point moves around", "Your brake point moves around", `It usually shifts <b>${y.brake_m.toFixed(1)} m</b> from lap to lap.`]);
-  put("one_go_pct", true, ["patient on the throttle", "You go to throttle once", `In <b>${y.one_go_pct.toFixed(0)}%</b> of corners you don't have to lift again.`],
-    ["you go to throttle too soon", "You often lift again", `In <b>${(100 - y.one_go_pct).toFixed(0)}%</b> of corners you ease off after picking up the throttle.`]);
-  put("clean_pct", true, ["rarely caught out", "You rarely lose big", `<b>${y.clean_pct.toFixed(0)}%</b> of your corners have no big loss.`],
-    ["big losses cost you", "Big losses cost you", `<b>${(100 - y.clean_pct).toFixed(0)}%</b> of your corners have a big loss.`]);
-  if (P.cold && P.cold.clear) bad.push([null, "you start cold", "You start cold", `Your first 3 counted laps lose <b>${P.cold.s.toFixed(2)} s</b> a corner to the rest.`, `${P.cold.slower} of ${count(P.cold.sessions, "session")}`]);
+  put("pace_pct", true, ["repeatable", "You repeat yourself", `Within <b>${(100 - y.pace_pct).toFixed(1)}%</b> of your best.`],
+    ["your best is hard to repeat", "Your best is hard to repeat", `Usually <b>${(100 - y.pace_pct).toFixed(1)}%</b> off it.`]);
+  if (y.brake_m !== null) put("brake_m", false, ["precise on the brakes", "You brake in the same place", `Within <b>${y.brake_m.toFixed(1)} m</b>, usually.`],
+    ["your brake point moves around", "Your brake point moves around", `By <b>${y.brake_m.toFixed(1)} m</b>, usually.`]);
+  put("one_go_pct", true, ["patient on the throttle", "You go to throttle once", `No second lift in <b>${y.one_go_pct.toFixed(0)}%</b> of corners.`],
+    ["you go to throttle too soon", "You often lift again", `In <b>${(100 - y.one_go_pct).toFixed(0)}%</b> of corners.`]);
+  put("clean_pct", true, ["rarely caught out", "You rarely lose big", `No big loss in <b>${y.clean_pct.toFixed(0)}%</b> of corners.`],
+    ["big losses cost you", "Big losses cost you", `In <b>${(100 - y.clean_pct).toFixed(0)}%</b> of corners.`]);
+  if (P.cold && P.cold.clear) bad.push([null, "you start cold", "You start cold", `Your first 3 laps lose <b>${P.cold.s.toFixed(2)} s</b> a corner.`, `${P.cold.slower} of ${count(P.cold.sessions, "session")}`]);
   return {good, bad};
 }
 // What a coach adds to a number: why it costs time (from our Driving Ethos) and what to try. Fixed text, not AI.
 const COACH = {
-  more_brake_s:{why:"Speed you throw away on the way in has to be built up again on the way out. When you brake late there is less room, so it's natural to add pedal, and the car ends up slower than the corner needs.",
-    first:"Hit your usual brake point, then brake the way you do on your best runs, without adding extra.", know:"Overbraking, per 10 corners"},
-  tight_s:{why:"The tighter the arc, the less speed the car can hold with the same grip. A rounder arc lets min speed rise without asking more of the tires.",
-    first:"Use the whole track on the way in, so the car doesn't have to turn as tightly at its slowest point.", know:"Tight arcs, per 10 corners"},
-  pace_pct:{why:"A best you can't repeat is time you already know how to find.", first:"Pick one corner in Focus Mode and repeat your best run there.", know:"Repeating your best"},
-  brake_m:{why:"Everything after the brake point depends on it. When it moves, the rest of the corner has to adapt.", first:"Pick one brake marker per corner and hit it every lap.", know:"Brake point variation"},
-  one_go_pct:{why:"Lifting again usually means the throttle came before the car was ready, and it costs you all the way out.", first:"Wait a moment longer, then go to throttle once.", know:"One go to throttle"},
-  clean_pct:{why:"One big loss undoes many good corners.", first:"Leave a little margin in the corners where you lose big.", know:"Clean corners"}};
+  more_brake_s:{why:"Braking late leaves less room, so you add pedal. The speed you lose has to be built up again on the way out.",
+    first:"Hit your usual brake point, then add no extra pedal."},
+  tight_s:{why:"A tighter arc holds less speed with the same grip.",
+    first:"Use the whole track on the way in."},
+  pace_pct:{why:"A best you can't repeat is time you already know how to find.", first:"Pick one corner in Focus Mode and repeat your best run there."},
+  brake_m:{why:"When it moves, the rest of the corner has to adapt.", first:"Pick one brake marker per corner and hit it every lap."},
+  one_go_pct:{why:"The throttle came before the car was ready.", first:"Wait a moment longer, then go to throttle once."},
+  clean_pct:{why:"One big loss undoes many good corners.", first:"Leave a little margin in the corners where you lose big."}};
 const EXAMPLE = {more_brake_s:"more_brake", tight_s:"tight"};
 function profExample(e) {                // one real run of yours against your best there
   const by = (v, dp, u, more, less) => `<b>${Math.abs(v).toFixed(dp)}${u}</b> ${v > 0 ? more : less}`, bits = [];
-  if (e.late) bits.push(`you braked ${by(e.brake_on_m, 0, " m", "later", "earlier")}`);
-  if (e.brake_sum_pct >= 3) bits.push(`you used <b>${e.brake_sum_pct.toFixed(0)}%</b> more brake`);
-  if (e.arc_m <= -2) bits.push(`your arc was tighter, a <b>${e.arc.toFixed(0)} m</b> radius instead of ${e.best_arc.toFixed(0)} m`);
-  bits.push(`min speed was ${by(e.min_kmh, 0, " km/h", "higher", "lower")}`);
-  return `<b>${esc(trackName(e.group))} ${esc(e.corner)}, lap ${+e.lap}.</b> Compared with your best run there (lap ${+e.best_lap}), ${listed(bits)}. It cost <b>${e.lost_s.toFixed(2)} s</b>.
-    <a onclick="profOpen()" data-e="${esc(JSON.stringify([e.group, e.session, e.corner, e.lap]))}" tabindex="0">See both runs in My lines</a>`;
+  if (e.late) bits.push(`braked ${by(e.brake_on_m, 0, " m", "later", "earlier")}`);
+  if (e.brake_sum_pct >= 3) bits.push(`<b>${e.brake_sum_pct.toFixed(0)}%</b> more brake`);
+  if (e.arc_m <= -2) bits.push(`<b>${e.arc.toFixed(0)} m</b> radius instead of ${e.best_arc.toFixed(0)} m`);
+  bits.push(`min speed ${by(e.min_kmh, 0, " km/h", "higher", "lower")}`);
+  return `<b>${esc(trackName(e.group))} ${esc(e.corner)}, lap ${+e.lap}.</b> Against lap ${+e.best_lap}: ${bits.join(", ")}. Cost <b>${e.lost_s.toFixed(2)} s</b>.
+    <a onclick="profOpen()" data-e="${esc(JSON.stringify([e.group, e.session, e.corner, e.lap]))}" tabindex="0">See both runs</a>`;
 }
 function profOpen() {
   const [group, session, corner, lap] = JSON.parse(event.currentTarget.dataset.e);
@@ -1037,22 +1037,20 @@ function profCoach(P, bad) {
   const xs = bad.filter(x => COACH[x[0]]).slice(0, 2);
   if (!xs.length) return "";
   return `<div class="card"><h3>What a coach would tell you</h3><div class="coach">${xs.map((x, i) => { const c = COACH[x[0]], e = P.examples[EXAMPLE[x[0]]];
-    return `<div><h4>${i + 1}. ${x[2]}</h4><dl><dt>Why it costs time</dt><dd>${c.why}</dd>${e ? `<dt>A clear example from your laps</dt><dd>${profExample(e)}</dd>` : ""}<dt>Try this</dt><dd>${c.first}</dd><dt>It's working when</dt><dd>"${c.know}" improves below.</dd></dl></div>`; }).join("")}</div></div>`;
+    return `<div><h4>${i + 1}. ${x[2]}</h4><dl><dt>Why</dt><dd>${c.why}</dd>${e ? `<dt>Example</dt><dd>${profExample(e)}</dd>` : ""}<dt>Try</dt><dd>${c.first}</dd></dl></div>`; }).join("")}</div></div>`;
 }
 const splitBar = parts => `<div class="split">${parts.filter(p => p[1] >= 0.5).map(([name, pct, col, tip]) => `<div style="flex:${pct} 1 0" title="${esc(tip || "")}"><i style="background:${col}"></i><b>${pct.toFixed(0)}%</b> ${name}</div>`).join("")}</div>`;
 const CAUSE = {more_brake:"Braked more than usual", late:"Braked later than usual", early:"Braked earlier than usual", tight:"Turned a tighter arc", slow_in:"Arrived slower"};
-const LINK = {more_brake:"braking more than usual", late:"braking late", early:"braking early", tight:"a tighter arc", slow_in:"arriving slower"};
 function profWhere(P) {
   const y = P.you, l = P.low.reasons, n = l.overslowed + l["tighter arc"] + l.both, rows = [];
   rows.push(["Everyday driving or mistakes?", splitBar([["small everyday losses", 100 - y.mistakes_pct, "#3b6fd8"], ["big losses", y.mistakes_pct, "#d6453d", "More than 0.3 s over your usual, or an incident"]]),
-    `About ${y.small_s.toFixed(2)} s a corner everyday${y.big_s ? `, ${y.big_s.toFixed(2)} s for a big loss` : ""}.`]);
+    `${y.small_s.toFixed(2)} s a corner${y.big_s ? `, ${y.big_s.toFixed(2)} s per big loss (1 in ${Math.round(y.big_every)})` : ""}`]);
   if (y.phases) rows.push(["Which part of the corner?", splitBar(PHASES.map((p, i) => [p.toLowerCase(), y.phases[i], ["#3b6fd8", "#6b7280", "#7c3aed"][i], ["Corner start to the slowest point", "Slowest point to full throttle", "Full throttle to the next corner"][i]])),
-    "Speed lost earlier keeps costing you on the way out."]);
-  const linked = Object.entries(P.low.causes).filter(c => c[1].clear).sort((a, b) => (b[1].pct - b[1].other_pct) - (a[1].pct - a[1].other_pct));
+    ""]);
   if (n) rows.push(["Why is min speed low?", splitBar([["overslowed", 100 * l.overslowed / n, "#d6453d", "About your usual arc, but less grip used: the car could have gone faster there"],
     ["tighter arc", 100 * l["tighter arc"] / n, "#3b6fd8", "The car turned tighter at the slowest point, which needs a lower speed: line or rotation, not overslowing"], ["both", 100 * l.both / n, "#6b7280"]]),
-    linked.length ? `Goes with ${listed(linked.slice(0, 2).map(([k]) => LINK[k]))}.` : ""]);
-  return `<div class="card"><h3>Where your time goes</h3>${rows.map(([q, b, so]) => `<div class="ask"><span><b>${q}</b><br><small class="mute">${so}</small></span>${b}</div>`).join("")}</div>`;
+    ""]);
+  return `<div class="card"><h3>Where your time goes</h3>${rows.map(([q, b, so]) => `<div class="ask"><span><b>${q}</b>${so ? `<br><small class="mute">${so}</small>` : ""}</span>${b}</div>`).join("")}</div>`;
 }
 // You against our Driving Ethos (Albert, Dec 27): its five ways to lose time, and what the laps can't show. Only ever against your own runs.
 const ETHOS = [                          // in the Ethos's order: kind, name, what its bar measures, other measures, how sure, why not surer
@@ -1071,14 +1069,14 @@ function setTop(n) { PROF.top = n; try { localStorage.setItem("ethosTop", n); } 
 function setEthosBy(by) { PROF.ethos = by; try { localStorage.setItem("ethosBy", by); } catch (e) {} drawEthos(); }
 function drawEthos() { document.getElementById("ethosTop").innerHTML = profEthos(PROF.data); document.getElementById("ethosBy").innerHTML = profEthosBy(PROF.data); }
 const segBar = (now, xs, fn) => `<span class="seg">${xs.map(([k, n]) => `<button class="${k === now ? "on" : ""}" aria-pressed="${k === now}" onclick="${fn}(${typeof k === "number" ? k : `'${k}'`})">${n}</button>`).join("")}</span>`;
-const LEFT = {incident:"with an incident, until the car is back up to speed", before:"where you arrived much slower or faster than usual, so the corner before decided it", big:"over 0.3 s off your usual: a spin, a save or traffic"};
+const LEFT = {incident:"with an incident", before:"decided by the corner before (arrived much slower or faster)", big:"over 0.3 s off your usual: spin, save or traffic"};
 const used = (n, all) => `<small class="used" title="${esc(`${n.toLocaleString()} runs counted here. Left out: ${PROF.top ? `runs outside your top ${PROF.top}, ` : ""}the fastest run itself, spoiled runs (listed below), corners with too few clean runs, and runs that don't record this`)}"><i><u style="width:${100 * n / all}%"></u></i>${n.toLocaleString()} of ${all.toLocaleString()} runs</small>`;
 // The grade, its error and how sure it is come from driver_profile.py: grade(). Clear = beyond 2 standard errors.
 const GRADE_STEP = 8;
 const canGrade = e => !!(e && e.grade), gradeOf = e => canGrade(e) ? e.grade : "?";
 const clearGap = e => e.error !== null && Math.abs(e.gap) > 2 * e.error ? Math.sign(e.gap) : 0;
 const fallen = e => Math.min(4.5, Math.max(0, -e.gap / GRADE_STEP));                           // 0 = the A mark, one mark per grade
-const howSure = e => !canGrade(e) ? "too little data to grade" : `${Math.min(99, Math.round(e.sure))}% sure${e.range[0] !== e.range[1] ? `, likely ${e.range[0]} to ${e.range[1]}` : ""}`;
+const howSure = e => !canGrade(e) ? "too little data" : `${Math.min(99, Math.round(e.sure))}% sure${e.range[0] !== e.range[1] ? `, ${e.range[0]} to ${e.range[1]}` : ""}`;
 // Snapshots (Albert, Dec 27): the whole page as of any week or month, or from only that week or month, and one against another.
 const snapName = k => { if (!k) return "today"; const [kind, by, d] = k.split(":"); return kind === "only" ? `only ${windowName(d, by)}` : by === "month" ? `end of ${windowName(d, by)}` : isoDay(d, 6); };
 function snapBar(P) {
@@ -1103,7 +1101,7 @@ function moved(e, o) {
   const err = inside(a, b) || inside(b, a) ? Math.sqrt(Math.abs(o.error ** 2 - e.error ** 2)) || Math.max(o.error, e.error) : Math.hypot(o.error, e.error);
   return {d, clear:Math.abs(d) > 2.6 * err};
 }
-const movedText = m => !m ? "can't compare yet" : m.clear ? `<b class="${m.d > 0 ? "up" : "down"}">${m.d > 0 ? "▲ closer to your best" : "▼ further from your best"}</b>` : "no clear change";
+const movedText = m => !m ? "can't compare yet" : m.clear ? `<b class="${m.d > 0 ? "up" : "down"}">${m.d > 0 ? "▲ closer to your best" : "▼ further from it"}</b>` : "no clear change";
 const ethosOld = () => PROF.old ? (PROF.old.ethos[PROF.top] || PROF.old.ethos[0]).all : null;
 function statWheel(E) {                  // six axes like a Stand's stat chart (Albert, Dec 27): the Ethos's order, clockwise from the top
   const C = 200, at = (deg, r) => [C + r * Math.sin(deg * Math.PI / 180), C - r * Math.cos(deg * Math.PI / 180)].map(v => v.toFixed(1)), STEP = 18;
@@ -1125,39 +1123,38 @@ function statWheel(E) {                  // six axes like a Stand's stat chart (
 function profSummary(P, E, rows, top) {
   const gaps = rows.filter(([k]) => canGrade(E[k]) && E[k].grade !== "A").map(([k, name]) => [name, E[k]]).sort((a, b) => a[1].gap - b[1].gap), open = ETHOS.some(e => !canGrade(E[e[0]]));
   return `<div class="esum">${statWheel(E)}<div>
-    ${gaps.length ? `<h4>Your biggest gap: ${gaps[0][0].toLowerCase()}</h4><p>${gaps.slice(0, 3).map(([name, e]) => `${name}: ${(-e.gap).toFixed(0)} points below your normal, ±${(2 * e.error).toFixed(0)}`).join("<br>")}</p>` : open ? `<h4>Too little data to say</h4><p>Some parts can't be graded for your ${top}. Try "All".</p>` : `<h4>No gap stands out</h4><p>Your ${top} are about as close to your fastest as any two of your runs.</p>`}
-    <p class="mute"><b>A</b> within ${GRADE_STEP / 2} points of your normal<br>${[..."BCD"].map((g, i) => `<b>${g}</b> ${GRADE_STEP * (i + 0.5)} to ${GRADE_STEP * (i + 1.5)} points below<br>`).join("")}<b>E</b> more than that${open ? "<br><b>?</b> too little data to grade" : ""}</p>
-    <p class="mute">Graded against your own driving, so an A isn't the car's limit. The six can overlap: a low min speed also hurts the exit.</p>${profMoved(E)}${profSure(P, E)}</div></div>`;
+    ${gaps.length ? `<h4>Your biggest gap: ${gaps[0][0].toLowerCase()}</h4><p>${gaps.slice(0, 3).map(([name, e]) => `${name}: ${(-e.gap).toFixed(0)} below your normal, ±${(2 * e.error).toFixed(0)}`).join("<br>")}</p>` : open ? `<h4>Too little data to say</h4><p>Try "All".</p>` : `<h4>No gap stands out</h4>`}
+    <p class="mute"><b>A</b> = within ${GRADE_STEP / 2} points of your normal, then ${GRADE_STEP} points a grade.${open ? " <b>?</b> = too little data." : ""}<br>Against your own driving, not the car's limit.</p>${profMoved(E)}${profSure(P, E)}</div></div>`;
 }
 function profMoved(E) {
   const O = ethosOld();
   if (!O) return "";
   const xs = ETHOS.map(([k, name]) => [name, moved(E[k], O[k])]), clear = xs.filter(x => x[1] && x[1].clear), none = xs.every(x => !x[1]);
-  return `<p><b>Dashed line: ${snapName(PROF.vs === "today" ? "" : PROF.vs)}.</b> ${none ? "Too little data in one of the two to compare the grades." : clear.length ? clear.map(([n, m]) => `${n} ${m.d > 0 ? "clearly closer to your best" : "clearly further from your best"}`).join("; ") + "." : "No grade has clearly changed. A different letter alone can be chance."}</p>`;
+  return `<p><b>Dashed line: ${snapName(PROF.vs === "today" ? "" : PROF.vs)}.</b> ${none ? "Too little data to compare." : clear.length ? clear.map(([n, m]) => `${n} ${m.d > 0 ? "closer to your best" : "further from your best"}`).join("; ") + "." : "No clear change."}</p>`;
 }
 // How far to trust the page, and why: from the data itself, the same way for every driver.
 function profSure(P, E) {
   const F = P.facts, V = ethosNow(P), all = P.ethos[0].corners, sure = ETHOS.filter(e => e[0] !== "overused" && canGrade(E[e[0]]) && E[e[0]].sure >= 80).length, why = [];
-  if (V.corners < all) why.push(`only ${V.corners} of ${all} corners have ${PROF.top} clean runs`);
-  if (F.tracks < 3) why.push(`${count(F.tracks, "track")}, so it may describe the track, not you`);
-  if (P.cars.length < 2) why.push("one car, so it may describe the car, not you");
-  if (V.corners < 30) why.push(`${count(V.corners, "corner")}: 30 or more give steadier grades`);
-  if (sure < 5) why.push("your runs differ a lot from corner to corner");
-  why.push("sliding is only a guess, since the laps have no tire slip");
-  return `<p class="mute"><b>How sure is this?</b> ${sure} of 6 grades ${sure === 1 ? "is" : "are"} at least 80% sure to stay the same with more laps like these.${why.length ? ` What limits it: ${why.join("; ")}.` : ""}</p>`;
+  if (V.corners < all) why.push(`${V.corners} of ${all} corners have ${PROF.top} clean runs`);
+  if (F.tracks < 3) why.push(`only ${count(F.tracks, "track")}`);
+  if (P.cars.length < 2) why.push("only one car");
+  if (V.corners < 30) why.push(`under 30 corners`);
+  if (sure < 5) why.push("you vary a lot between corners");
+  why.push("no tire slip data");
+  return `<p class="mute"><b>${sure} of 6 grades</b> ${sure === 1 ? "is" : "are"} over 80% sure. Limited by: ${why.join(", ")}.</p>`;
 }
 function profEthos(P) {
   const O = ethosOld(), V = ethosNow(P), E = V.all, rows = ETHOS.filter(e => E[e[0]]), all = P.ethos[0].corners, top = PROF.top ? `top ${PROF.top} runs` : "runs", few = V.corners < all ? `Only ${V.corners} of ${all} corners have ${PROF.top} clean runs` : "";
   return `<div class="progHead"><h3>You against our Driving Ethos</h3>${segBar(PROF.top, [3, 5, 10, 20, 0].map(n => [n, n ? "Top " + n : "All"]), "setTop")}</div>
     ${rows.length ? profSummary(P, E, rows, top) : `<p>${few}. Pick a smaller number.</p>`}
-    <p class="mute">How often your ${top} in a corner match your optimum: your fastest run there that session, not the car's limit.<br>Your normal: how often any two of your runs match each other.<br>Other colors: what came with the misses.</p>
+    <p class="mute"><b>Match</b> = as good as your fastest run in that corner. <b>Normal</b> = how often any two of your runs match.</p>
     ${rows.map(([k, name, what, also, sure, note]) => { const e = E[k], vs = clearGap(e), low = canGrade(e) && e.grade !== "A" || vs < 0;
       const more = k === "braking" ? Object.entries(BRAKE_WAYS).map(([m, w]) => `${w} ${(100 - e.also[m]).toFixed(0)}%`) : Object.entries(also).filter(([m]) => m in e.also).map(([m, w]) => `${w} ${e.also[m].toFixed(0)}%`);
       const cut = Object.entries(e.why).filter(c => c[1] >= 0.5).sort((a, b) => (a[0] === "none") - (b[0] === "none") || b[1] - a[1]).map(([w, v]) => [ETHOS_WHY[w][0], v, ETHOS_WHY[w][1], w === "none"]);
       return `<div class="eth"><div class="ehead"><span title="${esc([note, more.length ? (k === "braking" ? "Misses: " : "Also matching: ") + more.join(", ") : ""].filter(Boolean).join(". "))}"><b class="grade">${gradeOf(e)}</b><b>${name}</b> <small class="mute">${what}${sure ? ` · ${sure}` : ""}${k === "overused" && canGrade(e) ? "" : ` · ${howSure(e)}`}${O ? ` · was ${gradeOf(O[k])}, ${movedText(moved(e, O[k]))}` : ""}</small></span>${used(e.n, V.total)}</div>
-        <div class="ebar"><i class="${low ? "pale" : ""}" style="flex:${e.match} 1 0;background:${low ? "#b7dfc6" : "#1f7a4d"}"><b>${e.match.toFixed(0)}% match · ${low ? "below" : vs > 0 ? "above" : "about"} your normal (${e.chance.toFixed(0)}%)</b><span>${vs < 0 ? "hard to repeat your fastest run here" : !canGrade(e) ? "too little data to say" : low ? "maybe a gap, not certain yet" : "no clear gap to your fastest run"}</span></i>${cut.map(([w, v, col, pale]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}</div></div>`; }).join("")}
-    <details class="efoot"><summary class="mute">Left out of the grades: ${Object.values(V.left).reduce((a, b) => a + b, 0)} of ${V.total} runs that don't show how you drive a corner</summary><ul>${Object.entries(LEFT).map(([k, w]) => `<li><b>${V.left[k]}</b> ${w}</li>`).join("")}</ul>Never counted at all: warm-up laps, staged mistakes, reset practice and runs with missing data. Big losses still show under "Where your time goes". Not visible in the laps, so not left out: traffic that costs less than 0.3 s, worn tires, fuel and weather.</details>
-    <details class="efoot"><summary class="mute">Not measured yet: ${ETHOS_MISSING.length} more ideas</summary>${ETHOS_MISSING.join(", ")}.</details>`;
+        <div class="ebar"><i class="${low ? "pale" : ""}" style="flex:${e.match} 1 0;background:${low ? "#b7dfc6" : "#1f7a4d"}"><b>${e.match.toFixed(0)}% match · normal ${e.chance.toFixed(0)}%</b><span>${vs < 0 ? "clear gap" : !canGrade(e) ? "too little data" : low ? "maybe a gap" : "no clear gap"}</span></i>${cut.map(([w, v, col, pale]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}</div></div>`; }).join("")}
+    <details class="efoot"><summary class="mute">Left out: ${Object.values(V.left).reduce((a, b) => a + b, 0)} spoiled runs</summary><ul>${Object.entries(LEFT).map(([k, w]) => `<li><b>${V.left[k]}</b> ${w}</li>`).join("")}</ul>Also out: warm-up, staged mistakes, resets, missing data. Not visible in the laps: light traffic, tire wear, fuel, weather.</details>
+    <details class="efoot"><summary class="mute">Not measured yet: ${ETHOS_MISSING.length} ideas</summary>${ETHOS_MISSING.join(", ")}.</details>`;
 }
 const HEAT = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#2370cd", "#1b64be", "#1757ac", "#0f4a96"];   // 30% to 90%, light to dark
 function profEthosBy(P) {
@@ -1166,7 +1163,7 @@ function profEthosBy(P) {
   const cell = v => { if (!v) return `<td class="heat none" title="Too few runs">–</td>`;
     const i = Math.max(0, Math.min(HEAT.length - 1, Math.floor((v[0] - 30) / 60 * HEAT.length))); return `<td class="heat" title="Your normal = about ${v[1].toFixed(0)}%${v[2] ? `. Could be off by ${(2 * v[2]).toFixed(0)} points` : ""}"><i style="background:${HEAT[i]};color:${i > 4 ? "#fff" : "#13233f"}">${v[0].toFixed(0)}%</i></td>`; };
   return `<div class="progHead"><h3>Broken down</h3>${segBar(by, [["track", "By track"], ["car", "By car"]], "setEthosBy")}</div>
-    <p class="mute">Share of your ${PROF.top ? `top ${PROF.top}` : ""} runs that match your optimum. Darker = closer to it. Newest first.${off ? ` One row rests on few corners: a number can be off by about ${off} points, so read small differences as chance.` : ""}</p>
+    <p class="mute">Match with your fastest run.${off ? ` Each number can be off by about ${off} points.` : ""}</p>
     <table class="heatmap"><tr><th></th>${ETHOS.map(c => `<th>${c[1]}</th>`).join("")}</tr>${B[by].map(r => `<tr><td><b>${esc(name(r.key))}</b> <small class="mute">${r.n} of ${r.total} runs</small></td>${ETHOS.map(c => cell(r.match[c[0]])).join("")}</tr>`).join("")}</table>`;
 }
 // Progress by week, month or session (Albert, Dec 26). Your choice is remembered.
@@ -1180,8 +1177,8 @@ function profTrend([k, name, unit, dp, up, tip], G, by) {
   const lo = Math.min(...have), hi = Math.max(...have), x = i => v.length > 1 ? 8 + i * (W - 16) / (v.length - 1) : W / 2, y = a => hi > lo ? H - 12 - (a - lo) / (hi - lo) * (H - 24) : H / 2;
   const dots = v.map((a, i) => [a, i]).filter(d => d[0] !== null), last = by === "session" ? have.slice(-3) : have.slice(-1), now = last.reduce((a, b) => a + b, 0) / last.length;
   const flat = c && Math.abs(c.diff) < 0.5 * 10 ** -dp;
-  const say = !c ? `<span class="say">Nothing earlier to compare</span>` : `<span class="say ${c.clear ? c.better ? "better" : "worse" : ""}" title="${c.noise ? `A change of ${c.noise.toFixed(dp)}${unit} or more would be clear` : ""}">${
-    flat ? "Same as before" : `${c.better ? "▲ Better" : "▼ Worse"} by ${Math.abs(c.diff).toFixed(dp)}${unit}`}${flat ? "" : c.clear ? "" : c.clear === null ? `, too early to be sure` : ", within your normal variation"}</span>`;
+  const say = !c ? `<span class="say">Nothing to compare yet</span>` : `<span class="say ${c.clear ? c.better ? "better" : "worse" : ""}" title="${c.noise ? `A change of ${c.noise.toFixed(dp)}${unit} or more would be clear` : ""}">${
+    flat ? "Same" : `${c.better ? "▲ Better" : "▼ Worse"} by ${Math.abs(c.diff).toFixed(dp)}${unit}`}${flat ? "" : c.clear ? "" : c.clear === null ? `, too early to tell` : ", normal variation"}</span>`;
   return `<div class="trend" title="${esc(tip)}"><span class="mute">${name}</span><div class="big">${now.toFixed(dp)}<small>${unit}</small></div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(name)} per ${by}, oldest first"><polyline points="${dots.map(([a, i]) => `${x(i)},${y(a)}`).join(" ")}" fill="none" stroke="#8fa6e0" stroke-width="1.5"/>
     ${dots.map(([a, i]) => `<g><title>${esc(`${windowName(G.windows[i].key, by)}: ${a.toFixed(dp)}${unit}${by === "session" ? "" : `, ${count(G.windows[i].sessions, "session")}`}`)}</title><circle cx="${x(i)}" cy="${y(a)}" r="9" fill="transparent"/><circle cx="${x(i)}" cy="${y(a)}" r="${i === v.length - 1 ? 5 : 3.5}" fill="var(--accent)" stroke="#fff"/></g>`).join("")}</svg>${say}</div>`;
@@ -1189,15 +1186,15 @@ function profTrend([k, name, unit, dp, up, tip], G, by) {
 function setProfBy(by) { PROF.by = by; try { localStorage.setItem("profBy", by); } catch (e) {} document.getElementById("profProg").innerHTML = profProgress(PROF.data); }
 function profProgress(P) {
   const by = P.progress[PROF.by] ? PROF.by : "week", G = P.progress[by], {good, bad} = profTraits(P), ws = G.windows, end = ws[ws.length - 1], prev = ws[ws.length - 2];
-  const about = by === "session" ? `Your last 3 sessions against all earlier ones.` : prev ? `<b>${windowName(end.key, by)}</b> (${count(end.sessions, "session")}) against <b>${windowName(prev.key, by)}</b> (${count(prev.sessions, "session")}).` : `Your first ${by}: <b>${windowName(end.key, by)}</b>. The next one you drive shows the change.`;
+  const about = by === "session" ? `Last 3 sessions against all earlier ones.` : prev ? `<b>${windowName(end.key, by)}</b> (${count(end.sessions, "session")}) against <b>${windowName(prev.key, by)}</b> (${count(prev.sessions, "session")}).` : `Your first ${by}: <b>${windowName(end.key, by)}</b>.`;
   const laps = G.laps.slice(0, 6).map(r => { const d = r.now_s - r.before_s;
     return `<tr><td>${esc(trackName(r.group))}, ${esc(carName(r.group.split("_")[1]))}</td><td class="n">${lapTime(r.before_s)}</td><td class="n" title="${esc(windowName(r.window, by))}">${lapTime(r.now_s)}</td><td class="n"><b style="color:${d <= 0 ? "#17663a" : "#b42318"}">${signed(d, 2)} s</b></td></tr>`; }).join("");
   return `<div class="progHead"><h3>How you're changing</h3><span class="seg">${[["week", "By week"], ["month", "By month"], ["session", "By session"]].map(([k, n]) => `<button class="${k === by ? "on" : ""}" aria-pressed="${k === by}" onclick="setProfBy('${k}')">${n}</button>`).join("")}</span></div>
     <p>${about}</p>${[["Strengths", good], ["Weaknesses", bad], ["Also followed", null]].map(([name, xs]) => {
       const fs = FOLLOW.filter(f => xs ? xs.some(x => x[0] === f[0]) : ![...good, ...bad].some(x => x[0] === f[0]));
       return fs.length ? `<h4>${name}</h4><div class="trends">${fs.map(f => profTrend(f, G, by)).join("")}</div>` : ""; }).join("")}
-    <h4>Lap time, on tracks you came back to</h4>
-    ${laps ? `<table class="case prof"><tr><th>Track and car</th><th class="n">Best before</th><th class="n">Best in your latest ${by} there</th><th class="n">Change</th></tr>${laps}</table>` : `<p class="mute">Nothing to compare by ${by} yet. Go back to a track and car you've driven in an earlier ${by}: it's the fairest test of progress.</p>`}`;
+    <h4>Lap time on repeat tracks</h4>
+    ${laps ? `<table class="case prof"><tr><th>Track and car</th><th class="n">Best before</th><th class="n">Best in your latest ${by} there</th><th class="n">Change</th></tr>${laps}</table>` : `<p class="mute">Nothing yet. Return to a track and car to compare.</p>`}`;
 }
 function profDetails(P) {
   const top = Math.max(0.05, ...P.habits.map(h => Math.abs(h.cost_s))), by = {}, L = P.labels;
@@ -1206,23 +1203,19 @@ function profDetails(P) {
     h.clear ? `<b>+${h.cost_s.toFixed(2)} s</b>` : `<span class="mute">${h.cost_s < -2.5 * h.se ? "faster" : "no clear cost"}</span>`}</div></td>`;
   const drop = (title, hint, body) => `<details class="card"><summary><b>${title}</b> <span class="mute">${hint}</span></summary>${body}</details>`;
   const out = [];
-  const y = P.you, lap = P.points.reduce((a, p) => a + p.lap_s, 0) / P.points.length;
-  out.push(drop("How big your losses are", `about ${y.small_s.toFixed(2)} s in an everyday corner`, `<div class="sizes"><div><b>${y.small_s.toFixed(2)} s</b> a corner, everyday<br><span class="mute">About ${lap.toFixed(1)} s a lap between your usual corners and your best ones</span></div>${
-    y.big_s ? `<div><b>${y.big_s.toFixed(2)} s</b> for a big loss, on average<br><span class="mute">About one in every ${Math.round(y.big_every)} corners</span></div>` : ""}</div>`));
   const cs = Object.entries(P.low.causes).sort((a, b) => (b[1].pct - b[1].other_pct) - (a[1].pct - a[1].other_pct));
-  if (cs.length) out.push(drop("When your min speed is low", "what you did differently in those runs", `<table class="case prof"><tr><th>What you did</th><th class="n">Lowest min speed runs</th><th class="n">Your other runs</th><th></th></tr>${cs.map(([k, c]) =>
+  if (cs.length) out.push(drop("When your min speed is low", "what came with it", `<table class="case prof"><tr><th>What you did</th><th class="n">Lowest min speed runs</th><th class="n">Your other runs</th><th></th></tr>${cs.map(([k, c]) =>
     `<tr><td>${CAUSE[k]}</td><td class="n"><b>${c.pct.toFixed(0)}%</b></td><td class="n">${c.other_pct.toFixed(0)}%</td><td>${c.clear ? `<b style="color:#9b2c22">Clear link</b>` : `<span class="mute">No clear link</span>`}</td></tr>`).join("")}</table>`));
-  if (P.habits.length) out.push(drop("Your inputs", "what each one costs when you do more or less of it than usual", `<table class="case prof">${Object.values(by).map(([a, b]) => `<tr><td>${a.input}</td>${cell(a)}${cell(b)}</tr>`).join("")}</table>`));
-  out.push(drop("Car by car", "do you drive them all the same way?", `<table class="case prof"><tr><th>Car</th><th class="n">Laps</th>${FOLLOW.map(f => `<th class="n" title="${esc(f[5])}">${f[1]}</th>`).join("")}</tr>
+  if (P.habits.length) out.push(drop("Your inputs", "what each one costs", `<table class="case prof">${Object.values(by).map(([a, b]) => `<tr><td>${a.input}</td>${cell(a)}${cell(b)}</tr>`).join("")}</table>`));
+  out.push(drop("Car by car", "", `<table class="case prof"><tr><th>Car</th><th class="n">Laps</th>${FOLLOW.map(f => `<th class="n" title="${esc(f[5])}">${f[1]}</th>`).join("")}</tr>
     ${P.cars.map(c => `<tr><td>${esc(carName(c.car))}</td><td class="n">${c.laps}</td>${FOLLOW.map(([k, , u, dp]) => `<td class="n">${c[k] === null ? "" : c[k].toFixed(dp).replace(/^-(0\.?0*)$/, "$1") + u}</td>`).join("")}</tr>`).join("")}</table>`));
   P.outside.forEach(o => { const low = o.rows.filter(r => r.fast_kmh <= -1.6), avg = o.rows.reduce((a, r) => a + r.fast_kmh, 0) / o.rows.length, late = low.filter(r => r.brake_m !== null && r.brake_m >= 3).length;      // 1.6 km/h: twice the error of a lap read from video
-    out.push(drop("Against a faster driver", esc(`${o.name}, ${trackName(o.group)}`), `<p>Your fastest runs have a lower min speed than theirs in <b>${low.length} of ${o.rows.length}</b> corners, and average <b>${signed(avg, 1)} km/h</b>.${late ? ` In ${late} of those ${low.length} you already brake later, so braking even later is unlikely to be the fix.` : ""} <a onclick="goCase()">See it in Case study</a></p>`)); });
-  if (L.n) out.push(drop("How you see yourself", `what your own ${L.n} labels name`, splitBar(Object.entries(L.roots).map(([k, n], i) => [k.toLowerCase(), 100 * n / L.n, ["#d6453d", "#3b6fd8", "#7c3aed", "#6b7280"][i % 4]])) + `<p class="mute">Your labels favor the runs picked for your sheets, so read this as a rough picture.</p>`));
-  out.push(drop("In your real car", "what to take with you", `<ul><li><b>Worth looking for there:</b> ${(bad => bad.length ? `whether ${bad[0][1]}, and ` : "")(profTraits(P).bad)}how well you repeat your best.</li>
-    <li><b>Won't carry over:</b> brake points, pedal pressure and speeds. You also feel grip there that the sim can't give you.</li>
-    <li><b>Check it, don't assume it:</b> compare your min speed between your fast and usual laps on a GPS lap timer. Build speed up in small steps.</li></ul>`));
-  out.push(drop("How this is measured", "", `<ul><li>A snapshot is made again from your saved history, so old and new pages follow the same rules.</li><li>From your laps, by plain code, not AI. The coaching advice is fixed text based on our Driving Ethos. Your labels aren't used in any score.</li><li>Warm-up laps, staged mistakes and reset practice are left out.</li>
-    <li>You're compared with your own best. What counts as a strength is our own mark, not a ranking against other drivers.</li>${P.skipped.length ? `<li title="${esc(P.skipped.map(s => `${s.session}: ${s.why}`).join("\n"))}">${count(P.skipped.length, "session")} couldn't be read.</li>` : ""}</ul>`));
+    out.push(drop("Against a faster driver", esc(`${o.name}, ${trackName(o.group)}`), `<p>Your fastest runs have a lower min speed in <b>${low.length} of ${o.rows.length}</b> corners (average <b>${signed(avg, 1)} km/h</b>).${late ? ` In ${late} of them you already brake later.` : ""} <a onclick="goCase()">Case study</a></p>`)); });
+  if (L.n) out.push(drop("How you see yourself", `${L.n} labels`, splitBar(Object.entries(L.roots).map(([k, n], i) => [k.toLowerCase(), 100 * n / L.n, ["#d6453d", "#3b6fd8", "#7c3aed", "#6b7280"][i % 4]])) + `<p class="mute">Rough: only runs picked for your sheets.</p>`));
+  out.push(drop("In your real car", "", `<ul><li><b>Check there:</b> ${(bad => bad.length ? `whether ${bad[0][1]}, and ` : "")(profTraits(P).bad)}how well you repeat your best.</li>
+    <li><b>Won't carry over:</b> brake points, pedal pressure, speeds, grip feel.</li><li><b>How:</b> compare min speed on a GPS lap timer. Build up in small steps.</li></ul>`));
+  out.push(drop("How this is measured", "", `<ul><li>Plain code on your laps, no AI and no labels in any score. Coaching text is fixed, from our Driving Ethos.</li>
+    <li>What counts as a strength is our own mark, not a ranking. Snapshots follow today's rules.</li>${P.skipped.length ? `<li title="${esc(P.skipped.map(s => `${s.session}: ${s.why}`).join("\n"))}">${count(P.skipped.length, "session")} couldn't be read.</li>` : ""}</ul>`));
   return out.join("");
 }
 async function goProfile() {
@@ -1238,11 +1231,10 @@ async function goProfile() {
   PROF.data = P; PROF.old = old; if (!P.ethos[PROF.top]) PROF.top = 0;
   const {good, bad} = profTraits(P), y = P.you, F = P.facts, adj = good.slice(0, 2).map(g => g[1]), top = bad[0];
   const since = new Date(F.since.slice(0, 10) + "T12:00").toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"});
-  const side = (title, cls, xs) => `<div class="card ${cls}"><h3>${title}</h3>${xs.slice(0, 4).map(x => `<div class="trait"><b>${x[2]}</b><span>${x[3]}</span><em>Seen in ${x[4]}</em></div>`).join("") || `<span class="mute">Nothing stands out yet.</span>`}</div>`;
+  const side = (title, cls, xs) => `<div class="card ${cls}"><h3>${title}</h3>${xs.slice(0, 4).map(x => `<div class="trait"><b>${x[2]}</b><span>${x[3]}</span><em>${x[4]}</em></div>`).join("") || `<span class="mute">Nothing stands out yet.</span>`}</div>`;
   box.innerHTML = `${P.windows.length > 1 ? snapBar(P) : ""}
     <div class="hero"><div class="mute">Driver profile${PROF.view ? ` · ${PROF.view.startsWith("only") ? "" : "as of "}${snapName(PROF.view)}` : ""}</div>
       <h1>You're ${adj.length ? listed(adj) : "still finding your rhythm"}.${top ? ` Your main weakness: ${top[1]}.` : ""}</h1>
-      <p>${y.mistakes_pct < 50 ? `Most of what you lose is small: about <b>${y.small_s.toFixed(2)} s</b> a corner.` : `Most of what you lose comes from big losses${y.big_s ? `, about <b>${y.big_s.toFixed(2)} s</b> each` : ""}.`}${top && COACH[top[0]] ? ` <b>Work on this first:</b> ${COACH[top[0]].first[0].toLowerCase() + COACH[top[0]].first.slice(1)}` : ""}</p>
       <div class="facts">${[[F.laps, "laps"], [Math.round(F.km), "km"], [F.tracks, "tracks"], [P.cars.length, "cars"], [F.sessions, "sessions"]].map(([n, w]) => `<span><b>${n.toLocaleString()}</b> ${n === 1 ? w.replace(/s$/, "") : w}</span>`).join("")}<span class="mute">since ${since}</span></div></div>
     <div class="card" id="ethosTop">${profEthos(P)}</div><div class="card" id="ethosBy">${profEthosBy(P)}</div>
     <div class="two">${side("What you do well", "good", good)}${side("What holds you back", "bad", bad)}</div>
