@@ -1183,7 +1183,7 @@ function profEthosBy(P) {
   const cell = v => { if (!v) return `<td class="heat none" title="Too few runs">–</td>`;
     const i = Math.max(0, Math.min(HEAT.length - 1, Math.floor((v[0] - 30) / 60 * HEAT.length))); return `<td class="heat" title="Your normal = about ${v[1].toFixed(0)}%${v[2] ? `. Could be off by ${(2 * v[2]).toFixed(0)} points` : ""}"><i style="background:${HEAT[i]};color:${i > 4 ? "#fff" : "#13233f"}">${v[0].toFixed(0)}%</i></td>`; };
   return `<div class="progHead"><h3>Broken down</h3>${segBar(by, [["track", "By track"], ["car", "By car"]], "setEthosBy")}</div>
-    <p class="mute">Match with your fastest run.${off ? ` Each number can be off by about ${off} points.` : ""}</p>
+    <p class="mute">You against our Driving Ethos, ${PROF.top ? `top ${PROF.top}` : "all"} runs.${off ? ` Each number can be off by about ${off} points.` : ""}</p>
     <table class="heatmap"><tr><th></th>${ETHOS.map(c => `<th>${c[1]}</th>`).join("")}</tr>${B[by].map(r => `<tr><td><b>${esc(name(r.key))}</b> <small class="mute">${r.n} of ${r.total} runs</small></td>${ETHOS.map(c => cell(r.match[c[0]])).join("")}</tr>`).join("")}</table>`;
 }
 // Progress by week, month or session (Albert, Dec 26). Your choice is remembered.
@@ -1256,9 +1256,11 @@ async function goProfile() {
     <div class="hero"><div class="mute">Driver profile · ${snapName(PROF.view)}</div>
       <h1>You're ${adj.length ? listed(adj) : "still finding your rhythm"}.${top ? ` Your main weakness: ${top[1]}.` : ""}</h1>
       <div class="facts">${[[F.laps, "laps"], [Math.round(F.km), "km"], [F.tracks, "tracks"], [P.cars.length, "cars"], [F.sessions, "sessions"]].map(([n, w]) => `<span><b>${n.toLocaleString()}</b> ${n === 1 ? w.replace(/s$/, "") : w}</span>`).join("")}<span class="mute">since ${since}</span></div></div>
-    <div class="card" id="ethosTop">${profEthos(P)}</div><div class="card" id="ethosBy">${profEthosBy(P)}</div>
+    ${/* a funnel (Albert, Dec 27): how much, which part, your habits, what to do, over time, then by track and car */ profWhere(P)}
+    <div class="card" id="ethosTop">${profEthos(P)}</div>
     <div class="two">${side("What you do well", "good", good)}${side("What holds you back", "bad", bad)}</div>
-    ${profCoach(P, bad)}${profWhere(P)}<div class="card" id="profProg">${profProgress(P)}</div>
+    ${profCoach(P, bad)}<div class="card" id="profProg">${profProgress(P)}</div>
+    <div class="card" id="ethosBy">${profEthosBy(P)}</div>
     <h2>Details</h2>${profDetails(P)}`;
 }
 
