@@ -9,7 +9,8 @@ Strengths and weaknesses are followed over time, one point per session (FOLLOWED
                  expect in 8 runs, so a long session doesn't look worse just because it had more chances at one great run.
   clean_pct      corner runs without a big loss (0.3 s over your usual, or an incident).
   small_s        what a run without a big loss gives away to your best.
-  more_brake_s   what braking more than usual costs you, per 10 corners (and the same for a tight arc and braking late).
+  overbrake_s    what braking more than usual without braking late costs you, per 10 corners (and the same for a tight arc
+                 and braking late).
 
 A low min speed is a result, not a cause (Albert, Dec 26). So your lowest min speed runs are split by what the car did
 at the slowest point: overslowed (about the usual arc, less grip used) or a tighter arc (which needs a lower speed).
@@ -268,7 +269,8 @@ def split_drop(run: dict, arc: float, grip: float) -> str:
 
 def flagged(c: dict) -> list[tuple[dict, dict]]:
     """Every clean run of one corner with what was unusual about it: beyond your normal spread there. more_brake is the
-    pedal used, not where it ended: braking later moves the release too, without being more braking."""
+    pedal used, not where it ended: braking later moves the release too, without being more braking. overbrake leaves out
+    late runs: braking late forces the extra pedal, so the brake point is the mistake there (Albert, Dec 22 and 27)."""
     runs = [r for r in c["runs"] if not r["incident"] and r["arc_m"]]
     if len(runs) < MIN_RUNS:
         return []
@@ -286,6 +288,7 @@ def flagged(c: dict) -> list[tuple[dict, dict]]:
                "tight": off["arc_m"] < -1, "slow_in": off["entry_kmh"] < -1}
         if "brake_on_m" in off:
             now |= {"late": off["brake_on_m"] > 1, "early": off["brake_on_m"] < -1, "more_brake": max(off["peak_brake"], off["brake_sum"]) > 1}
+            now["overbrake"] = now["more_brake"] and not now["late"]
         out.append((r, now))
     return out
 
@@ -301,16 +304,14 @@ def compare(a: list, b: list) -> dict | None:
 
 def low_min_speed(corners: list[dict]) -> dict:
     """Your lowest fifth of min speeds in each corner: what the car did there (reasons), what you did before it
-    (causes: how often, against all your other runs), and whether braking late leads to more braking."""
+    (causes: how often, against all your other runs)."""
     runs = [now for c in corners for _, now in flagged(c)]
     reasons = {k: sum(x["low"] and x["why"] == k for x in runs) for k in ("overslowed", "tighter arc", "both")}
     causes = {}
-    for k in ("more_brake", "late", "early", "tight", "slow_in"):
+    for k in ("overbrake", "late", "early", "tight", "slow_in"):
         if (got := compare([x[k] for x in runs if x["low"] and k in x], [x[k] for x in runs if not x["low"] and k in x])):
             causes[k] = got
-    braked = [x for x in runs if "late" in x]
-    return {"reasons": reasons, "causes": causes,
-            "late_then_more": compare([x["more_brake"] for x in braked if x["late"]], [x["more_brake"] for x in braked if not x["late"]])}
+    return {"reasons": reasons, "causes": causes}
 
 
 # The Driving Ethos's ways to lose time, in its order. The measures a bar shows: (what the lap records, the side that loses
@@ -469,14 +470,14 @@ def ethos_views(sessions: dict) -> dict:
 
 
 def weak_spots(corners: list[dict]) -> dict:
-    """What braking more, a tight arc and braking late cost each time, in seconds against your other runs, and how often you do them."""
+    """What overbraking, a tight arc and braking late cost each time, in seconds against your other runs, and how often you do them."""
     runs = [now for c in corners for _, now in flagged(c)]
     out = {}
-    for k in ("more_brake", "tight", "late"):
+    for k in ("overbrake", "tight", "late"):
         did, rest = ([x["lost_s"] for x in runs if x.get(k) is not None and bool(x[k]) == w] for w in (True, False))
         if min(len(did), len(rest)) >= 30:
             each = float(np.mean(did) - np.mean(rest))
-            out[k] = {"each_s": each, "runs": len(did), "of": len(did) + len(rest),
+            out[k] = {"each_s": each, "usual_point": sum(bool(x.get(k)) and not x.get("late") and not x.get("early") for x in runs), "runs": len(did), "of": len(did) + len(rest),
                       "clear": bool(each > SURE * np.sqrt(np.var(did) / len(did) + np.var(rest) / len(rest)))}
     return out
 
@@ -499,12 +500,11 @@ def example(sessions: dict, key: str, taught: set[str]) -> dict | None:
                 d = {"lost_s": run["t"] - best["t"], "min_kmh": run["min_kmh"] - best["min_kmh"], "brake_on_m": run["brake_on_m"] - best["brake_on_m"],
                      "peak_pct": 100 * (run["peak_brake"] - best["peak_brake"]), "brake_sum_pct": 100 * (run["brake_sum"] / best["brake_sum"] - 1) if best["brake_sum"] else 0,
                      "arc_m": run["arc_m"] - best["arc_m"]}
-                fits = d["brake_sum_pct"] >= 3 and now["why"] == "overslowed" if key == "more_brake" else d["arc_m"] <= -2 and now["why"] == "tighter arc" and not now.get("more_brake") and d["brake_sum_pct"] < 5
+                fits = d["brake_sum_pct"] >= 5 and now["why"] == "overslowed" and not now["early"] and abs(d["brake_on_m"]) < 3 if key == "overbrake" else d["arc_m"] <= -2 and now["why"] == "tighter arc" and not now.get("more_brake") and d["brake_sum_pct"] < 5
                 if fits and d["min_kmh"] <= -1 and d["lost_s"] >= 0.03:
-                    late = key == "more_brake" and now["late"] and d["brake_on_m"] >= 2      # the whole chain in one run is the best example
-                    found.append((late, d["lost_s"], {**d, "session": s, "group": group_of(s), "corner": c["name"], "lap": run["lap"], "best_lap": best["lap"],
-                                                     "arc": run["arc_m"], "best_arc": best["arc_m"], "late": bool(late)}))
-    return max(found, key=lambda e: e[:2])[2] if found else None
+                    found.append((d["lost_s"], {**d, "session": s, "group": group_of(s), "corner": c["name"], "lap": run["lap"], "best_lap": best["lap"],
+                                                     "arc": run["arc_m"], "best_arc": best["arc_m"]}))
+    return max(found, key=lambda e: e[0])[1] if found else None
 
 
 def costs(corners: list[dict]) -> dict:
@@ -512,7 +512,7 @@ def costs(corners: list[dict]) -> dict:
     spread over all your runs. It shrinks when you do it less often and when it costs you less."""
     runs = [now for c in corners for _, now in flagged(c)]
     out = {}
-    for k in ("more_brake", "tight", "late"):
+    for k in ("overbrake", "tight", "late"):
         of = [x for x in runs if k in x]
         out[k + "_s"] = 10 * sum(x["lost_s"] for x in of if x[k]) / len(of) if len(of) >= MIN_RUNS else None
     return out
@@ -587,7 +587,7 @@ def against_outside(sessions: dict, group: str, ref, corners: list[dict], name: 
 
 # the strengths and weaknesses followed over time: number -> higher is better
 FOLLOWED = {"pace_pct": True, "brake_m": False, "one_go_pct": True, "clean_pct": True,
-            "small_s": False, "more_brake_s": False, "tight_s": False, "late_s": False}
+            "small_s": False, "overbrake_s": False, "tight_s": False, "late_s": False}
 
 
 def numbers(stats: list[dict]) -> dict:
@@ -624,7 +624,7 @@ def summary(sessions: dict, taught: set[str] = frozenset()) -> dict:
             again.setdefault(group_of(s), []).append({"session": s, "best_lap_s": sessions[s]["best_lap_s"]})
     v = np.array(cold)
     return {
-        "points": points, "you": {**numbers(stats), **costs(every)} if stats else None, "habits": habits(every), "weak": weak_spots(every), "examples": {k: example(sessions, k, taught) for k in ("more_brake", "tight")}, "low": low_min_speed(every), "ethos": ethos_views(sessions),
+        "points": points, "you": {**numbers(stats), **costs(every)} if stats else None, "habits": habits(every), "weak": weak_spots(every), "examples": {k: example(sessions, k, taught) for k in ("overbrake", "tight")}, "low": low_min_speed(every), "ethos": ethos_views(sessions),
         "facts": {"laps": sum(x["laps"] for x in sessions.values()), "km": sum(x["laps"] * x["length_m"] for x in sessions.values()) / 1000,
                   "sessions": len(sessions), "corners": sum(len(c["runs"]) for x in sessions.values() for c in x["corners"]),
                   "tracks": len({group_of(s).split("_")[0] for s in sessions}), "since": min(map(driven_at, sessions), default="")},

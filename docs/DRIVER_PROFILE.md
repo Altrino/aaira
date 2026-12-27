@@ -77,6 +77,8 @@ The exclusions change the grades only, not the other sections of the page.
 | Slowest runs against faster runs | Hard to read, and only explains bad runs | Everything against your optimum |
 | Optimum = average of the best 3 | The question is how often the top runs match the very best | Fastest run, and you pick how many runs to measure |
 | Braking judged with min speed | A missed brake point can still reach a good min speed | Braking scored on point and pressure only |
+| Any extra pedal = overbraking | Braking late forces it, so the brake point is the mistake | Overbraking only counts when you didn't brake late |
+| Top 20 on any data | Few corners have 20 clean runs, so it showed only the longest sessions | Grayed out below half of your corners |
 | "Better than luck" | Read as a bar for being optimal | "Your normal" |
 | Green row = "fine" | No gap to yourself isn't proof you're at the limit | "No clear gap to your fastest run" |
 | Error counted per run | Far too sure: a grade could rest on chance | Error per corner and session, percent sure on every grade |
