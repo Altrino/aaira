@@ -27,6 +27,8 @@
   /* profile */
   #profile { flex:1; min-height:0; overflow-y:auto; display:grid; gap:14px; align-content:start; padding:28px max(16px, calc((100% - 980px) / 2)) 72px; }
   #profile .hero { padding:4px 4px 10px; } #profile h1 { font-size:30px; line-height:1.22; font-weight:700; margin:4px 0 10px; max-width:820px; text-wrap:balance; }
+  #snapCal { flex-basis:100%; background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; } #snapCal[hidden] { display:none; } .calHead { display:flex; gap:10px; align-items:center; margin-bottom:10px; } .calHead > span { flex:1; } .calTwo { display:grid; grid-template-columns:1fr 1fr; gap:28px; }
+  .cal { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:3px; margin-top:6px; text-align:center; } .cal > span { font-size:12px; color:var(--mute, #5b6474); } .cal button { height:42px; padding:3px 0; line-height:1.15; border-color:transparent; background:none; } .cal button small { display:block; font-size:11.5px; min-height:14px; } .cal .drove { background:#dce9fd; font-weight:700; } .cal .in { border-color:var(--accent); } .cal button:hover { border-color:var(--ink); }
   .snap { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; margin:0 4px 12px; font-size:13.5px; } .snap label { font-weight:600; } .snap select { height:34px; max-width:270px; margin-right:14px; } .eth .up { color:#17663a; } .eth .down { color:#b42318; }
   #profile .hero p { font-size:16px; margin:0 0 16px; max-width:760px; } #profile .facts { display:flex; flex-wrap:wrap; gap:6px 26px; align-items:baseline; } #profile .facts b { font-size:22px; }
   #profile h2 { font-size:15px; margin:10px 4px 0; } #profile h3 { font-size:16px; margin:0 0 8px; } #profile h4 { font-size:14px; margin:18px 0 0; } #profile p { margin:0 0 10px; font-size:13.5px; }
@@ -971,7 +973,6 @@ function hotLine(r) {                     // the hovered run, drawn strong on th
 if (typeof REMOTE !== "undefined") document.getElementById("profLink").classList.add("hidden");   // home only: needs your lap files
 // Where a strength starts. Our own marks, not a comparison with other drivers: we have no data on them.
 const STRONG = {pace_pct:99, clean_pct:90, brake_m:3, one_go_pct:90};
-const PHASES = ["Way in", "Middle", "Way out"];
 const carName = c => c ? c.replace(/-/g, " ").replace(/\b(gt\d|gr\d+|r)\b/gi, x => x.toUpperCase()).replace(/^./, x => x.toUpperCase()) : "Unknown car";
 const trackName = g => pretty(g.split("_")[0].replace(/-/g, " "));
 const count = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? "" : "s"}`;
@@ -1041,16 +1042,10 @@ function profCoach(P, bad) {
 }
 const splitBar = parts => `<div class="split">${parts.filter(p => p[1] >= 0.5).map(([name, pct, col, tip]) => `<div style="flex:${pct} 1 0" title="${esc(tip || "")}"><i style="background:${col}"></i><b>${pct.toFixed(0)}%</b> ${name}</div>`).join("")}</div>`;
 const CAUSE = {more_brake:"Braked more than usual", late:"Braked later than usual", early:"Braked earlier than usual", tight:"Turned a tighter arc", slow_in:"Arrived slower"};
-function profWhere(P) {
-  const y = P.you, l = P.low.reasons, n = l.overslowed + l["tighter arc"] + l.both, rows = [];
-  rows.push(["Everyday driving or mistakes?", splitBar([["small everyday losses", 100 - y.mistakes_pct, "#3b6fd8"], ["big losses", y.mistakes_pct, "#d6453d", "More than 0.3 s over your usual, or an incident"]]),
-    `${y.small_s.toFixed(2)} s a corner${y.big_s ? `, ${y.big_s.toFixed(2)} s per big loss (1 in ${Math.round(y.big_every)})` : ""}`]);
-  if (y.phases) rows.push(["Which part of the corner?", splitBar(PHASES.map((p, i) => [p.toLowerCase(), y.phases[i], ["#3b6fd8", "#6b7280", "#7c3aed"][i], ["Corner start to the slowest point", "Slowest point to full throttle", "Full throttle to the next corner"][i]])),
-    ""]);
-  if (n) rows.push(["Why is min speed low?", splitBar([["overslowed", 100 * l.overslowed / n, "#d6453d", "About your usual arc, but less grip used: the car could have gone faster there"],
-    ["tighter arc", 100 * l["tighter arc"] / n, "#3b6fd8", "The car turned tighter at the slowest point, which needs a lower speed: line or rotation, not overslowing"], ["both", 100 * l.both / n, "#6b7280"]]),
-    ""]);
-  return `<div class="card"><h3>Where your time goes</h3>${rows.map(([q, b, so]) => `<div class="ask"><span><b>${q}</b>${so ? `<br><small class="mute">${so}</small>` : ""}</span>${b}</div>`).join("")}</div>`;
+function profWhere(P) {                   // the other two rows of "Where your time goes" repeated the Ethos bars (Albert, Dec 27)
+  const y = P.you;
+  return `<div class="card"><div class="ask" style="border:0;padding:4px 0"><span><b>Everyday driving or mistakes?</b><br><small class="mute">${y.small_s.toFixed(2)} s a corner${y.big_s ? `, ${y.big_s.toFixed(2)} s per big loss (1 in ${Math.round(y.big_every)})` : ""}</small></span>${
+    splitBar([["small, everyday", 100 - y.mistakes_pct, "#3b6fd8"], ["big", y.mistakes_pct, "#d6453d", "More than 0.3 s over your usual, or an incident"]])}</div></div>`;
 }
 // You against our Driving Ethos (Albert, Dec 27): its five ways to lose time, and what the laps can't show. Only ever against your own runs.
 const ETHOS = [                          // in the Ethos's order: kind, name, what its bar measures, other measures, how sure, why not surer
@@ -1077,21 +1072,46 @@ const canGrade = e => !!(e && e.grade), gradeOf = e => canGrade(e) ? e.grade : "
 const clearGap = e => e.error !== null && Math.abs(e.gap) > 2 * e.error ? Math.sign(e.gap) : 0;
 const fallen = e => Math.min(4.5, Math.max(0, -e.gap / GRADE_STEP));                           // 0 = the A mark, one mark per grade
 const howSure = e => !canGrade(e) ? "too little data" : `${Math.min(99, Math.round(e.sure))}% sure${e.range[0] !== e.range[1] ? `, ${e.range[0]} to ${e.range[1]}` : ""}`;
-// Snapshots (Albert, Dec 27): the whole page as of any week or month, or from only that week or month, and one against another.
-const snapName = k => { if (!k) return "today"; const [kind, by, d] = k.split(":"); return kind === "only" ? `only ${windowName(d, by)}` : by === "month" ? `end of ${windowName(d, by)}` : isoDay(d, 6); };
-function snapBar(P) {
-  const last = {}, opts = {upto:[], only:[]};
-  P.windows.forEach(w => { const n = ` (${count(w.sessions, "session")})`;
-    if (last[w.by]) opts.upto.push([`upto:${w.by}:${w.key}`, `Up to ${snapName(`upto:${w.by}:${w.key}`)}`]);          // the newest one is today's page
-    last[w.by] = true; opts.only.push([`only:${w.by}:${w.key}`, `Only ${windowName(w.key, w.by)}${n}`]); });
-  const pick = (id, now, first, skip) => `<select id="${id}" onchange="setSnap()"><option value="${first[0]}">${first[1]}</option>${id === "snapVs" && PROF.view ? `<option value="today" ${now === "today" ? "selected" : ""}>Today, all laps</option>` : ""}${[["upto", "Everything up to a date"], ["only", "Only one week or month"]].map(([k, t]) => { const xs = opts[k].filter(o => o[0] !== skip);
-    return xs.length ? `<optgroup label="${t}">${xs.map(([v, n]) => `<option value="${v}" ${v === now ? "selected" : ""}>${n}</option>`).join("")}</optgroup>` : ""; }).join("")}</select>`;
-  return `<div class="snap"><label for="snapView">Snapshot</label>${pick("snapView", PROF.view, ["", "Today, all laps"], "")}<label for="snapVs">Compare with</label>${pick("snapVs", PROF.vs, ["", "Nothing"], PROF.view)}</div>`;
+// Snapshots (Albert, Dec 27): the whole page from any stretch of days, and one against another. A choice is "last30", "all",
+// "none" (compare only) or "2026-12-01:2026-12-31".
+const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const addDays = (k, n) => { const d = new Date(k + "T12:00"); d.setDate(d.getDate() + n); return dayKey(d); };
+const monthEnd = k => { const d = new Date(k.slice(0, 7) + "-01T12:00"); d.setMonth(d.getMonth() + 1, 0); return dayKey(d); };
+const snapDays = k => k === "all" ? ["", ""] : k === "last30" ? [addDays(dayKey(new Date()), -29), dayKey(new Date())] : k.split(":");
+const dayText = k => new Date(k + "T12:00").toLocaleDateString(undefined, {month:"short", day:"numeric", ...(k.slice(0, 4) === dayKey(new Date()).slice(0, 4) ? {} : {year:"numeric"})});
+function snapName(k) {
+  if (k === "all") return "all laps";
+  if (k === "last30") return "last 30 days";
+  const [a, b] = k.split(":");
+  return a.endsWith("-01") && b === monthEnd(a) ? new Date(a + "T12:00").toLocaleDateString(undefined, {month:"short", year:"numeric"}) : a === b ? dayText(a) : `${dayText(a)} to ${dayText(b)}`;
 }
-function setSnap() {
-  PROF.view = document.getElementById("snapView").value; PROF.vs = document.getElementById("snapVs").value;
-  if (PROF.vs === (PROF.view || "today")) PROF.vs = "";
+const lapsIn = (days, k) => { const [a, b] = snapDays(k); return days.reduce((n, d) => n + ((!a || d.day >= a) && (!b || d.day <= b) ? d.laps : 0), 0); };
+function snapBar(days) {
+  const months = [...new Set(days.map(d => d.day.slice(0, 7) + "-01"))].reverse().map(m => `${m}:${monthEnd(m)}`);
+  const pick = (id, now, first) => { const own = [...first, ...months].includes(now) ? [] : [now], opt = k => `<option value="${k}" ${k === now ? "selected" : ""}>${k === "none" ? "None" : `${snapName(k).replace(/^./, c => c.toUpperCase())} (${count(lapsIn(days, k), "lap")})`}</option>`;
+    return `<select id="${id}" onchange="setSnap('${id}')">${[...own, ...first].map(opt).join("")}<option value="pick">Pick dates…</option><optgroup label="By month">${months.map(opt).join("")}</optgroup></select>`; };
+  return `<div class="snap"><label for="snapView">Snapshot</label>${pick("snapView", PROF.view, ["last30", "all"])}<label for="snapVs">Compare with</label>${pick("snapVs", PROF.vs, ["none", "last30", "all"])}<div id="snapCal" hidden></div></div>`;
+}
+function setSnap(id, value) {
+  const v = value || document.getElementById(id).value, key = id === "snapView" ? "view" : "vs";
+  if (v === "pick") { document.getElementById(id).value = PROF[key]; CAL.id = id; CAL.from = ""; CAL.month = (PROF.days[PROF.days.length - 1] || {day:dayKey(new Date())}).day.slice(0, 7) + "-01"; drawCal(); return; }
+  PROF[key] = v; if (PROF.vs === PROF.view) PROF.vs = "none";
   goProfile();
+}
+// Two months with the laps you drove each day: click the first day, then the last.
+const CAL = {id:"", month:"", from:""};
+function drawCal() {
+  const box = document.getElementById("snapCal"), laps = Object.fromEntries(PROF.days.map(d => [d.day, d.laps])), move = n => { const d = new Date(CAL.month + "T12:00"); d.setMonth(d.getMonth() + n); return dayKey(d); };
+  const [a, b] = CAL.from ? [CAL.from, CAL.from] : ["view", "vs"].map(k => PROF[k])[+(CAL.id === "snapVs")] === "none" ? ["", ""] : snapDays(PROF[CAL.id === "snapVs" ? "vs" : "view"]);
+  const month = m => { const lead = (new Date(m + "T12:00").getDay() + 6) % 7, last = +monthEnd(m).slice(8);
+    return `<div><b>${new Date(m + "T12:00").toLocaleDateString(undefined, {month:"long", year:"numeric"})}</b><div class="cal">${[..."MTWTFSS"].map(c => `<span>${c}</span>`).join("")}${"<i></i>".repeat(lead)}${[...Array(last)].map((_, i) => { const k = addDays(m, i), n = laps[k];
+      return `<button class="${n ? "drove" : ""}${a && k >= a && k <= b ? " in" : ""}" onclick="calPick('${k}')" aria-label="${esc(`${dayText(k)}, ${count(n || 0, "lap")}`)}">${i + 1}<small>${n || ""}</small></button>`; }).join("")}</div></div>`; };
+  box.hidden = false;
+  box.innerHTML = `<div class="calHead"><button aria-label="Earlier" onclick="CAL.month='${move(-1)}';drawCal()">‹</button><span>${CAL.from ? `From <b>${dayText(CAL.from)}</b>. Click the last day.` : "Click the first day."} <span class="mute">Small number = laps</span></span><button aria-label="Later" onclick="CAL.month='${move(1)}';drawCal()">›</button><button onclick="document.getElementById('snapCal').hidden=true">Close</button></div><div class="calTwo">${month(move(-1))}${month(CAL.month)}</div>`;
+}
+function calPick(k) {
+  if (!CAL.from) { CAL.from = k; drawCal(); return; }
+  setSnap(CAL.id, [CAL.from, k].sort().join(":"));
 }
 // Did a grade really change between two snapshots? Shared sessions make them move together, so only the new laps' share of
 // the error counts then. Clear = beyond 2.6 standard errors, because six rows are checked at once.
@@ -1130,7 +1150,7 @@ function profMoved(E) {
   const O = ethosOld();
   if (!O) return "";
   const xs = ETHOS.map(([k, name]) => [name, moved(E[k], O[k])]), clear = xs.filter(x => x[1] && x[1].clear), none = xs.every(x => !x[1]);
-  return `<p><b>Dashed line: ${snapName(PROF.vs === "today" ? "" : PROF.vs)}.</b> ${none ? "Too little data to compare." : clear.length ? clear.map(([n, m]) => `${n} ${m.d > 0 ? "closer to your best" : "further from your best"}`).join("; ") + "." : "No clear change."}</p>`;
+  return `<p><b>Dashed line: ${snapName(PROF.vs)}.</b> ${none ? "Too little data to compare." : clear.length ? clear.map(([n, m]) => `${n} ${m.d > 0 ? "closer to your best" : "further from your best"}`).join("; ") + "." : "No clear change."}</p>`;
 }
 // How far to trust the page, and why: from the data itself, the same way for every driver.
 function profSure(P, E) {
@@ -1167,7 +1187,7 @@ function profEthosBy(P) {
     <table class="heatmap"><tr><th></th>${ETHOS.map(c => `<th>${c[1]}</th>`).join("")}</tr>${B[by].map(r => `<tr><td><b>${esc(name(r.key))}</b> <small class="mute">${r.n} of ${r.total} runs</small></td>${ETHOS.map(c => cell(r.match[c[0]])).join("")}</tr>`).join("")}</table>`;
 }
 // Progress by week, month or session (Albert, Dec 26). Your choice is remembered.
-const PROF = {by:"week", ethos:"track", top:0, data:null, view:"", vs:"", old:null, ask:0};
+const PROF = {by:"week", ethos:"track", top:0, data:null, view:"last30", vs:"none", days:[], old:null, ask:0};
 try { PROF.by = localStorage.getItem("profBy") || "week"; PROF.ethos = localStorage.getItem("ethosBy") || "track"; PROF.top = +(localStorage.getItem("ethosTop") ?? 0); } catch (e) {}
 const isoDay = (k, add = 0) => { const d = new Date(k + "T12:00"); d.setDate(d.getDate() + add); return d.toLocaleDateString(undefined, {month:"short", day:"numeric"}); };
 const windowName = (k, by) => by === "session" ? `${trackName(k)}, ${sessWhen(k)}` : by === "month" ? new Date(k + "T12:00").toLocaleDateString(undefined, {month:"short", year:"numeric"}) : `${isoDay(k)} to ${isoDay(k, 6)}`;
@@ -1224,16 +1244,16 @@ async function goProfile() {
   const box = document.getElementById("profile");
   if (!box.innerHTML) box.innerHTML = `<div class="card mute">Reading all your laps. The first time can take a minute.</div>`;
   let P, old = null;
-  const ask = ++PROF.ask, get = k => api("/api/profile?snap=" + encodeURIComponent(k));
-  try { P = await get(PROF.view); if (PROF.vs) old = await get(PROF.vs === "today" ? "" : PROF.vs); if (ask !== PROF.ask) return; } catch (e) { box.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
-  if (!P.points.length && PROF.view) { box.innerHTML = snapBar(P) + `<div class="card">Too few laps in this snapshot. It needs one session with 8 clean runs through a corner.</div>`; return; }
-  if (!P.points.length) { box.innerHTML = `<div class="card">No profile yet. It needs one session with 8 clean runs through a corner.</div>`; return; }
+  const ask = ++PROF.ask, get = k => { const [a, b] = snapDays(k); return api(`/api/profile?from=${a}&to=${b}`); };
+  try { P = await get(PROF.view); if (PROF.vs !== "none") old = await get(PROF.vs); if (ask !== PROF.ask) return; } catch (e) { box.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  PROF.days = P.days;
+  if (!P.points.length) { box.innerHTML = (P.days.length ? snapBar(P.days) : "") + `<div class="card">${P.days.length ? "Too few laps in these dates." : "No profile yet."} It needs one session with 8 clean runs through a corner.</div>`; return; }
   PROF.data = P; PROF.old = old; if (!P.ethos[PROF.top]) PROF.top = 0;
   const {good, bad} = profTraits(P), y = P.you, F = P.facts, adj = good.slice(0, 2).map(g => g[1]), top = bad[0];
   const since = new Date(F.since.slice(0, 10) + "T12:00").toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"});
   const side = (title, cls, xs) => `<div class="card ${cls}"><h3>${title}</h3>${xs.slice(0, 4).map(x => `<div class="trait"><b>${x[2]}</b><span>${x[3]}</span><em>${x[4]}</em></div>`).join("") || `<span class="mute">Nothing stands out yet.</span>`}</div>`;
-  box.innerHTML = `${P.windows.length > 1 ? snapBar(P) : ""}
-    <div class="hero"><div class="mute">Driver profile${PROF.view ? ` · ${PROF.view.startsWith("only") ? "" : "as of "}${snapName(PROF.view)}` : ""}</div>
+  box.innerHTML = `${snapBar(P.days)}
+    <div class="hero"><div class="mute">Driver profile · ${snapName(PROF.view)}</div>
       <h1>You're ${adj.length ? listed(adj) : "still finding your rhythm"}.${top ? ` Your main weakness: ${top[1]}.` : ""}</h1>
       <div class="facts">${[[F.laps, "laps"], [Math.round(F.km), "km"], [F.tracks, "tracks"], [P.cars.length, "cars"], [F.sessions, "sessions"]].map(([n, w]) => `<span><b>${n.toLocaleString()}</b> ${n === 1 ? w.replace(/s$/, "") : w}</span>`).join("")}<span class="mute">since ${since}</span></div></div>
     <div class="card" id="ethosTop">${profEthos(P)}</div><div class="card" id="ethosBy">${profEthosBy(P)}</div>

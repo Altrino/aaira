@@ -36,7 +36,7 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 |---|---|
 | Incidents | from where it happened until the speed is back to normal. After contact, the rest of the lap |
 | A bad (or lucky) corner before | arriving 2 normal spreads, and at least 3 km/h, off your usual speed. Not if you were already braking: that is this corner's own early braking |
-| Big losses | over 0.3 s off your usual: spins, saves, traffic. They are still counted under "Where your time goes" |
+| Big losses | over 0.3 s off your usual: spins, saves, traffic. They are still counted under "Everyday driving or mistakes?" |
 | Never counted at all | warm-up laps, staged mistakes, reset practice, impossible lap times, missing samples |
 
 An off with no incident points counts as normal driving. The laps don't show traffic that costs less than 0.3 s, tire wear, fuel load or weather, so those stay in.
@@ -53,9 +53,10 @@ The exclusions change the grades only, not the other sections of the page.
 
 ## Snapshots: how you change
 
-- The picker at the top shows the whole page as of any week or month you drove, or from only that one. **Compare with** draws the other snapshot as a dashed line on the chart and says in each row whether the grade really changed.
+- The page opens on the last 30 days. The picker at the top switches to all laps, a month, or any dates. Its calendar shows the laps counted each day (no warm-up or reset practice).
+- **Compare with** draws another snapshot as a dashed line on the chart and says in each row whether the grade really changed.
 - A snapshot isn't a saved picture. It is made again from the history in `pilot\driver_profile.json`, so old and new pages follow today's rules and compare fairly. If a rule changes, old snapshots change with it.
-- Use "only" snapshots to see growth: "up to" ones still hold your old laps, so they move slowly.
+- To see growth, compare stretches that don't overlap, such as two months. "How you're changing" always uses everything up to the last day picked.
 - **Changed** = beyond 2.6 standard errors of the difference, because six rows are checked at once. When two snapshots share laps, only the new laps' share counts. A different letter alone can be chance.
 - Each snapshot is graded against your best at that time. If your best gets faster, the grade can stay the same or drop. Lap times under "How you're changing" show that side.
 - The history survives deleted laps. A history file the app can't read or that comes from older rules is set aside as a backup, never overwritten. It exists only on your PC, so copy it now and then.

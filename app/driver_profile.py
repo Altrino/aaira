@@ -636,26 +636,25 @@ def summary(sessions: dict, taught: set[str] = frozenset()) -> dict:
     }
 
 
-def windows(sessions: dict) -> list[dict]:
-    """Every week and month you drove, newest first: the snapshots you can pick."""
-    return [{"by": by, "key": k, "sessions": sum(window_of(s, by) == k for s in sessions)}
-            for by in ("month", "week") for k in sorted({window_of(s, by) for s in sessions}, reverse=True)]
+def days(sessions: dict) -> list[dict]:
+    """Every day you drove, oldest first, with the laps counted that day."""
+    out: dict[str, int] = {}
+    for s, x in sessions.items():
+        out[driven_at(s)[:10]] = out.get(driven_at(s)[:10], 0) + x["laps"]
+    return [{"day": d, "laps": out[d]} for d in sorted(out)]
 
 
-def snapshot(sessions: dict, snap: str) -> dict:
-    """The sessions of one snapshot. 'upto:week:2026-12-14' = everything up to the end of that week, 'only:month:2026-12-01' =
-    only that month, '' = all. A snapshot is made again from your history, so old and new follow the same rules."""
-    if not snap:
-        return sessions
-    m = re.fullmatch(r"(upto|only):(week|month):(\d{4}-\d{2}-\d{2})", snap)
-    if not m:
-        raise ValueError("Unknown snapshot.")
-    kind, by, key = m.groups()
-    return {s: x for s, x in sessions.items() if (window_of(s, by) <= key if kind == "upto" else window_of(s, by) == key)}
+def snapshot(sessions: dict, first: str = "", last: str = "") -> dict:
+    """The sessions driven from one day to another ('2026-12-01'), both included; '' = no limit. A snapshot is made again
+    from your history, so old and new follow the same rules."""
+    for d in (first, last):
+        if d and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
+            raise ValueError("Unknown date.")
+    return {s: x for s, x in sessions.items() if (not first or driven_at(s)[:10] >= first) and (not last or driven_at(s)[:10] <= last)}
 
 
-def build(root: Path, groups: list[dict], corners_of, outside, labels: list[tuple[str, str]], taught: set[str] = frozenset(), snap: str = "") -> dict:
-    """snap: which snapshot(), all of it by default. groups: every track and car with its sessions. corners_of(session, group) -> (corners, lap length).
+def build(root: Path, groups: list[dict], corners_of, outside, labels: list[tuple[str, str]], taught: set[str] = frozenset(), first: str = "", last: str = "") -> dict:
+    """first, last: the days of the snapshot(), everything by default. groups: every track and car with its sessions. corners_of(session, group) -> (corners, lap length).
     outside(group) -> [(lap on the 1 m grid, corners, name)]. labels: your first-pass (cause, direction), each run once. taught: runs in label
     sheets, never shown as an example."""
     store, skipped, dirty = load_store(root), [], False
@@ -677,10 +676,12 @@ def build(root: Path, groups: list[dict], corners_of, outside, labels: list[tupl
                 skipped.append({"session": s, "why": str(e)})
     if dirty:
         save_store(root, store)
-    every, store = store, snapshot(store, snap)
+    every, store = store, snapshot(store, first, last)
     out = summary(store, taught)
-    out["windows"], out["snap"] = windows(every), {"key": snap, "sessions": sorted(store)}
-    if snap:                                              # labels carry no driving date to cut them by
+    out["days"], out["snap"] = days(every), {"sessions": sorted(store)}
+    if first:                                             # change over time needs what came before the snapshot too
+        out["progress"] = summary(snapshot(every, "", last))["progress"]
+    if first or last:                                     # labels carry no driving date to cut them by
         labels = []
     out["skipped"], out["updated"] = skipped, datetime.now().isoformat(timespec="minutes")
     out["outside"] = []
