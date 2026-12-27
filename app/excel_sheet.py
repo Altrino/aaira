@@ -20,7 +20,7 @@ LABELS = {
     "brake_pressure": "Peak brake clearly different (about 4% or more), or reached over more meters, with the brake point inside your usual. Still pressure if a higher peak is also held longer",
     "brake_release": "Trail release ends earlier/later or tapers differently into the corner, with brake point and pressure inside your usual. Peak about the same and extra brake held only while easing off = release late",
     "rotation": "Same path, but the car turns differently for the steering: more steering for the same yaw (push), or a slide held over many meters. Pushed wide = rotation, not line",
-    "line": "A different path on the map with normal steering for the yaw. If it came first and forced the pedals (tighter entry, so you braked early) = line, pedal in cause 2. If it only moved after the pedals = their result (write it in So). Pushed wide = rotation",
+    "line": "A different path on the map with normal steering for the yaw. If it came first and forced the pedals (tighter entry, so you braked early) = line, pedal in cause 2. If it only moved after the pedals = their result. Pushed wide = rotation",
     "apex_position": "Apex (closest to the inside of the turn) earlier or later: judge it on the line map. The slowest point is not the apex",
     "coasting": "More meters with both pedals off between brake release and throttle",
     "throttle_pickup": "First throttle meters later while the car already points like your reference. Later because it wasn't pointed yet = rotation or line",
