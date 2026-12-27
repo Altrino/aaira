@@ -3,6 +3,12 @@
   "want_default": 2,
   "targets": [
     {
+      "id": "braking",
+      "short": "Maximize braking",
+      "group": "Where time goes",
+      "idea": "Braking not maximized: wrong brake point, or not as hard as needed"
+    },
+    {
       "id": "speed_thrown_away",
       "short": "Speed thrown away",
       "group": "Where time goes",

@@ -1,0 +1,85 @@
+# The driver profile
+
+An introduction to a driver, made from their laps by plain code. No AI and no labels go into any grade. The same laps always give the same numbers. Code: `app/driver_profile.py` (numbers), `app/label_app.html` (page).
+
+## Make one for another driver
+
+1. Make a new, empty folder for them. One folder = one driver. Never mix two drivers' laps.
+2. Put each session in `laps\<track>_<car>_<YYYY-MM-DD_HHMM>\`. Laps from the logger work as they are. `app\import_laps.py` turns an iRacing `.ibt` file or a CSV export into laps. A folder with another name is skipped, and the page says so.
+3. Run `.venv\Scripts\python app\label_app.py --root <their folder>` and open **Profile**.
+
+No label sheet is needed: corners are found from the laps. A session needs 8 clean runs through a corner before that corner counts.
+
+**What it takes to trust it:** 30 or more corners over 3 or more tracks, and more than one car. With less, the page still works, shows "?" where it can't grade, and says what limits it.
+
+**Tested so far:** on one driver's laps only, including a copy with no labels and no history. The method is the same for anyone, but no second driver has been through it yet. CSV exports from other tools haven't been tried with a real file.
+
+## How a grade is made
+
+1. **Your optimum** is your fastest counted run in a corner, that session.
+2. **Match:** how often your other runs (all, or your top 3, 5, 10 or 20) are as good as the optimum on that measure, within your usual lap-to-lap variation.
+3. **Your normal:** how often any two of your runs match each other.
+4. **Gap** = match minus normal, over all corners. A = within 4 points, then 8 points a grade. The step is our choice.
+
+| Part of the Ethos | Measured by | Trust |
+|---|---|---|
+| Maximize braking | brake point and peak pressure, both ways, twice the variation. Never min speed | measured |
+| Carry speed | min speed | measured |
+| Use the grip | grip used on the way out, against the most you've shown | partly |
+| Stay within the grip | sliding, guessed from how fast the car turns | rough guess |
+| Balance the path | arc radius at the slowest point | measured |
+| Protect the exit | speed at the exit | measured |
+
+## What is left out, and why
+
+| Left out | Rule |
+|---|---|
+| Incidents | from where it happened until the speed is back to normal. After contact, the rest of the lap |
+| A bad (or lucky) corner before | arriving 2 normal spreads, and at least 3 km/h, off your usual speed. Not if you were already braking: that is this corner's own early braking |
+| Big losses | over 0.3 s off your usual: spins, saves, traffic. They are still counted under "Everyday driving or mistakes?" |
+| Never counted at all | warm-up laps, staged mistakes, reset practice, impossible lap times, missing samples |
+
+An off with no incident points counts as normal driving. The laps don't show traffic that costs less than 0.3 s, tire wear, fuel load or weather, so those stay in.
+
+The exclusions change the grades only, not the other sections of the page.
+
+## How sure a grade is
+
+- **Percent sure** = the chance the grade stays the same with many more laps like these. **Likely B to C** = where it lands 8 times in 10.
+- The sample is the corner, not the run: all runs in a corner share one optimum. Counting runs made the error 2 to 3 times too small. With 4 or more sessions, the error is also taken between sessions, and the larger one is used.
+- **"?"** = fewer than 15 corners, or an error over one grade.
+- **Checked** by redrawing corners from real laps 9,000 times per size: with 44 corners, grades claimed 70% sure on average were right 71% of the time. With 20: 63% claimed, 59% right. With 12: 69% claimed, 57% right, so under 15 isn't graded.
+- It doesn't cover what the laps can't show, or whether the measure is the right one for the idea.
+
+## Snapshots: how you change
+
+- The page opens on the last 30 days. The picker at the top switches to all laps, a month, or any dates. Its calendar shows the laps counted each day (no warm-up or reset practice).
+- **Compare with** draws another snapshot as a dashed line on the chart and says in each row whether the grade really changed.
+- A snapshot isn't a saved picture. It is made again from the history in `pilot\driver_profile.json`, so old and new pages follow today's rules and compare fairly. If a rule changes, old snapshots change with it.
+- To see growth, compare stretches that don't overlap, such as two months. "How you're changing" always uses everything up to the last day picked.
+- **Changed** = beyond 2.6 standard errors of the difference, because six rows are checked at once. When two snapshots share laps, only the new laps' share counts. A different letter alone can be chance.
+- Each snapshot is graded against your best at that time. If your best gets faster, the grade can stay the same or drop. Lap times under "How you're changing" show that side.
+- The history survives deleted laps. A history file the app can't read or that comes from older rules is set aside as a backup, never overwritten. It exists only on your PC, so copy it now and then.
+
+## What a grade does not say
+
+- An A is not the car's limit. You are only compared with yourself, so a habit on every lap, even your fastest, doesn't show. Only a faster driver's laps can show that.
+- Two drivers' grades can't be ranked against each other.
+- The colors in a bar are what came with a miss, not proof of the cause.
+- The parts overlap: a low min speed also hurts the exit.
+
+## How we got here (Dec 26 and 27, 2026)
+
+| First version | Problem | Now |
+|---|---|---|
+| Low min speed = overslowing | Two different things: a tighter arc also lowers it | Split by cause |
+| Corner tables | The rest of the app does that | The whole driver first, details further down |
+| Slowest runs against faster runs | Hard to read, and only explains bad runs | Everything against your optimum |
+| Optimum = average of the best 3 | The question is how often the top runs match the very best | Fastest run, and you pick how many runs to measure |
+| Braking judged with min speed | A missed brake point can still reach a good min speed | Braking scored on point and pressure only |
+| "Better than luck" | Read as a bar for being optimal | "Your normal" |
+| Green row = "fine" | No gap to yourself isn't proof you're at the limit | "No clear gap to your fastest run" |
+| Error counted per run | Far too sure: a grade could rest on chance | Error per corner and session, percent sure on every grade |
+| Every run counted | A bad corner before says nothing about this one | The exclusions above |
+
+Changing the rules: raise `MEASURED` when a per-run number changes. Raise `VERSION` only if old numbers become wrong, because sessions whose laps were deleted are then lost.
