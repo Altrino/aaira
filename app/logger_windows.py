@@ -162,6 +162,7 @@ class Overlay:
         self.picking = False               # the Focus Mode corner list is open
         self.focus_btn = tk.Button(buttons, text="Focus Mode", command=self.focus_clicked)
         self.focus_btn.pack(side="left", padx=4)
+        self.warm_btn = tk.Button(buttons, text="Skip warm-up", command=self.session.skip_warm_up)   # gone once laps count
         self.reset_btn = tk.Button(buttons, text="Reset usual", command=self.reset_clicked)
         self.reset_btn.pack(side="left", padx=4)
         tk.Button(buttons, text="Finish session", command=self.finish).pack(side="left", padx=4)
@@ -175,6 +176,10 @@ class Overlay:
         view = fm.view
         logging = self.session.logging
         need = fm.laps_needed() if self.picking else 0
+        if self.session.warming_up and not self.warm_btn.winfo_manager():
+            self.warm_btn.pack(side="left", padx=4, before=self.focus_btn)
+        elif not self.session.warming_up and self.warm_btn.winfo_manager():
+            self.warm_btn.pack_forget()
         key = json.dumps([state, view, logging, self.picking, need], sort_keys=True, default=str)
         if key != self._last:              # redraw only when something changed
             self._last = key

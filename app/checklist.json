@@ -1,5 +1,5 @@
 {
-  "_about": "Checklist used by record_laps.py. Edit targets or steps here; no code change needed. 'prestart': optional checks that must be ticked before recording (empty: none; one-time setup is in the README). 'auto' items are measured from your laps. 'after' steps are checked in the Finish panel. offtrack_policy: 'incidents' (default: an off with no incident points is legal track use and the lap stays clean; only incident points make it a mistake), 'allow_short' (offs up to offtrack_short_s seconds allowed) or 'strict' (any off is a mistake). experiments: [cause, short instruction, needs] with needs 'brake' (only corners you brake for), 'no_brake' (only flat or lift corners) or '' (any); one per staged lap, in turn, at a named corner. focus: Focus Mode. target = average of your best_of fastest runs of the corner this session; a try within tolerance_s of it is a hit; need_hits of the last_tries clears the drill; then the corner must hold in prove_hits of prove_laps full laps. Instructions stay a few words in capitals so they read at a glance.",
+  "_about": "Checklist used by record_laps.py. Edit targets or steps here; no code change needed. 'prestart': optional checks that must be ticked before recording (empty: none; one-time setup is in the README). 'auto' items are measured from your laps. 'after' steps are checked in the Finish panel. offtrack_policy: 'incidents' (default: an off with no incident points is legal track use and the lap stays clean; only incident points make it a mistake, and only at the corners they spoiled: the rest of the lap counts), 'allow_short' (offs up to offtrack_short_s seconds allowed) or 'strict' (any off is a mistake). experiments: [cause, short instruction, needs] with needs 'brake' (only corners you brake for), 'no_brake' (only flat or lift corners) or '' (any); one per staged lap, in turn, at a named corner. focus: Focus Mode. target = average of your best_of fastest runs of the corner this session; a try within tolerance_s of it is a hit; need_hits of the last_tries clears the drill; then the corner must hold in prove_hits of prove_laps full laps. Instructions stay a few words in capitals so they read at a glance.",
   "targets": {
     "clean_within": 0.015,
     "warmup_laps": 3,
@@ -55,7 +55,7 @@
     {
       "id": "offtracks",
       "type": "auto",
-      "label": "Off-tracks (clean unless they cost incident points)"
+      "label": "Off-tracks (with incident points: only the corners they spoiled are left out)"
     },
     {
       "id": "drive_minutes",

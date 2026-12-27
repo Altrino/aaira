@@ -54,7 +54,7 @@ import numpy as np
 import pandas as pd
 
 from focus_mode import FocusMode, after_line, is_jump
-from lap_tools import lift_input, normal_spread, variance_settings, staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_events, load_track, resample_by_distance, segment, segment_time
+from lap_tools import lift_input, normal_spread, variance_settings, staged_done, reset_jumps, too_fast, corner_features, off_stretches, spoiled, clean_times, offtrack_events, load_track, resample_by_distance, segment, segment_time
 
 G = 9.80665
 RAD2DEG = 180 / math.pi
@@ -85,7 +85,7 @@ DEFAULT_CHECKLIST = {
               {"id": "clean_laps", "type": "auto", "label": "Clean laps"},
               {"id": "slow_laps_per_section", "type": "auto", "label": "Laps losing time, per section"},
               {"id": "track_temp", "type": "auto", "label": "Track temp steady"},
-              {"id": "offtracks", "type": "auto", "label": "Off-tracks (clean unless they cost incident points)"},
+              {"id": "offtracks", "type": "auto", "label": "Off-tracks (with incident points: only the corners they spoiled are left out)"},
               {"id": "drive_minutes", "type": "auto", "label": "Driving time"}],
     "experiments": [["brake_point", "BRAKE 20 m EARLY"]],
 }
@@ -195,6 +195,8 @@ class Session:
         self.focus: dict | None = None     # last lap's one insight, counted down to on this lap
         self.slow_hits: dict[str, set] = {}   # corner -> laps that were clearly slow there (never shrinks)
         self.norm_from = 0                  # 'your usual' uses laps saved from here on (Reset usual button)
+        self.skip_warmup = False            # Skip warm-up button: laps count from the one being driven
+        self._bad: tuple = (None, {})       # where offs and incidents spoiled each lap (see bad_at)
         self._feat_cache: dict = {}
         self.gaps: dict[str, list] = {}    # per lap: (from_m, to_m) where samples went missing > 0.5 s
         self.focus_mode = FocusMode(self)   # one-corner practice with active reset, off until you pick a corner
@@ -245,7 +247,7 @@ class Session:
         jumps = reset_jumps(df, "t_abs")
         if jumps:
             ctx["reset"] = f"active reset at {jumps[0]:.0f} m"   # timing is meaningless: never counted
-        if self.n <= self.T["warmup_laps"]:
+        if self.n <= self.T["warmup_laps"] and not self.skip_warmup:
             ctx["warmup"] = True           # first laps of a session: tyres and driver warming up
         if "FuelLevel" in ctx_start and "FuelLevel" in ctx_end:
             ctx["fuel_used"] = round(ctx_start["FuelLevel"] - ctx_end["FuelLevel"], 3)
@@ -389,14 +391,16 @@ class Session:
         zones = [(c["name"], c["start_m"], c["end_m"]) for c in self.corners(normal)] or \
                 [(sec, a, b) for sec, a, b, _ in self.sections(length)]
         for sec, a, b in zones:
-            ts = {k: segment_time(v, a, b) for k, v in normal.items()}
+            ts = {k: segment_time(v, a, b) for k, v in normal.items() if not self.spoiled_at(k, a, b)}
+            if len(ts) < 3:
+                continue
             best_k = min(ts, key=ts.get)
             med = float(np.median(list(ts.values())))
             med_k = min(ts, key=lambda k: abs(ts[k] - med))
             loss = round(med - ts[best_k], 3)
             size = "easy_win" if loss > 0.3 else "medium" if loss >= 0.1 else "fine_tune"
             out.append({"section": sec, "loss_s": loss, "size": size,
-                        "why": self._why(normal, a, b, med_k, best_k)})
+                        "why": self._why({k: normal[k] for k in ts}, a, b, med_k, best_k)})
         order = {"easy_win": 0, "medium": 1, "fine_tune": 2}   # easy wins first, then by size of loss
         return sorted(out, key=lambda r: (order[r["size"]], -r["loss_s"]))[:top]
 
@@ -462,11 +466,16 @@ class Session:
             since = " since reset" if self.norm_from else ""
             return {"waiting": f"Starts after {need} clean laps{since} ({len(base)}/{need}).",
                     "title": "Corner recap", "have": len(base), "need": need}
-        run = self.laps[name]
+        everyone, run = base, self.laps[name]
         exp = self.experiments.get(name) or {}
         rows = []
         for i, c in enumerate(self.corners(self._counted())):
             a, b = c["start_m"], c["end_m"]
+            base = [k for k in everyone if not self.spoiled_at(k, a, b)]
+            # carried here from an off in an earlier corner: says nothing about how you drove this one
+            carried = self.spoiled_at(name, a, b) and not any(a <= x <= b for x, _ in self.bad_at()[name])
+            if len(base) < need or carried:
+                continue
             ts = [segment_time(self.laps[k], a, b) for k in base]
             sp = max(normal_spread(ts, S) or 0.0, float(S.get("live_min_time_spread_s", 0.01)))
             d = segment_time(run, a, b) - float(np.median(ts))
@@ -488,7 +497,7 @@ class Session:
         if focus:
             c = next(c for c in self.corners(self._counted()) if c["name"] == focus["corner"])
             focus = {**focus, "start_m": c["start_m"], "end_m": c["end_m"]}
-        return {"rows": rows, "n_base": len(base), "focus": focus}
+        return {"rows": rows, "n_base": len(everyone), "focus": focus}
 
     def _why_vs_usual(self, name: str, base: list[str], a: float, b: float, S: dict, edge: float) -> tuple[str, list]:
         """The inputs that differ most from usual, in words, and their keys (for ratings)."""
@@ -553,6 +562,29 @@ class Session:
             found = []
         self._corner_key, self._corner_cache = key, found
         return found
+
+    @property
+    def warming_up(self) -> bool:
+        """The lap being driven won't count: still one of the first few, and warm-up wasn't skipped."""
+        return not self.skip_warmup and self.n < self.T["warmup_laps"]
+
+    def skip_warm_up(self) -> None:
+        """Skip warm-up: every lap counts from the one being driven. Laps already saved as warm-up stay out."""
+        self.skip_warmup = True
+        self.state = {**self.state, "phase": "GREEN GREEN GREEN", "next": "Warm-up skipped. This lap counts.",
+                      "items": [i for i in self.state.get("items", []) if i["id"] != "warmup"]}
+        print("\nWarm-up skipped: laps count from this one.")
+
+    def bad_at(self) -> dict:
+        """Per counted lap, where an off or incident spoiled it. Its other corners count."""
+        laps = self._counted()
+        if self._bad[0] != set(laps):
+            policy = (self.T.get("offtrack_policy", "incidents"), float(self.T.get("offtrack_short_s", 0.3)))
+            self._bad = (set(laps), off_stretches(laps, self.ctx, policy))
+        return self._bad[1]
+
+    def spoiled_at(self, lap: str, a: float, b: float) -> bool:
+        return spoiled(self.bad_at().get(lap), a, b)
 
     def _counted(self) -> dict:
         skip = {k for k in self.laps if self.ctx.get(k, {}).get("warmup") or self.ctx.get(k, {}).get("reset")}
@@ -620,7 +652,7 @@ class Session:
         smoke_value, smoke_ok, smoke_problem = self.smoke_test()
         minutes = (time.time() - self.started) / 60 if self.started else 0.0
         common_items = {
-            "warmup": (f"{min(len(warm), T['warmup_laps'])}/{T['warmup_laps']} (not counted)", len(warm) >= T["warmup_laps"],
+            "warmup": ("skipped", True) if self.skip_warmup else (f"{min(len(warm), T['warmup_laps'])}/{T['warmup_laps']} (not counted)", len(warm) >= T["warmup_laps"],
                        {"count": [min(len(warm), T["warmup_laps"]), T["warmup_laps"]]}),
             "smoke_test": (smoke_value, smoke_ok),
             "drive_minutes": (f"{minutes:.0f} min", True),   # shown for reference, no target
@@ -628,7 +660,7 @@ class Session:
         if not times:
             tag = ("reset lap, not counted" if self.ctx.get(name, {}).get("reset")
                    else "warm-up lap" if name in warm else "experiment lap")
-            warm_done = len(warm) >= T["warmup_laps"]
+            warm_done = self.skip_warmup or len(warm) >= T["warmup_laps"]
             phase = "WARM UP"     # no counted laps yet: nothing to compare against
             # The moment warm-up ends, say so: the next lap already counts.
             nxt = smoke_problem or ("Warm-up done. From now on every lap counts: drive normally."
@@ -636,11 +668,13 @@ class Session:
             self.state = {"phase": phase, "lap": f"{name} saved ({tag}).", "items": self._items(common_items),
                           "next": nxt, "experiment": "", "recap": self.recap(name, [])}
             return [f"== {phase} ==", self.state["lap"], f"NEXT: {nxt}"]
-        best_id = min(times, key=times.get)
+        bad = self.bad_at()
+        best_id = min([k for k in times if k not in bad] or times, key=times.get)
         best = times[best_id]
-        policy = (T.get("offtrack_policy", "incidents"), float(T.get("offtrack_short_s", 0.3)))
-        offlaps = {k for k in normal if lap_offtrack_kind(self.ctx.get(k, {}), policy) == "mistake"}
-        clean = [k for k, t in times.items() if t <= best * (1 + T["clean_within"]) and k not in offlaps]
+        clean = clean_times(times, self.laps, bad, T["clean_within"])      # a lap with an off: judged on the rest of it
+        cs = self.corners(self._counted())
+        n_clean = min((sum(not self.spoiled_at(k, c["start_m"], c["end_m"]) for k in clean) for c in cs),     # at the corner
+                      default=sum(k not in bad for k in clean))                                               # with the fewest
         this_t = lap_t(name)
         tag = (" (reset, not counted)" if name in resets else " (experiment)" if name in self.experiments else "")
         lap_line = f"{name}{tag}: {this_t:.3f} s | best {best:.3f}"
@@ -676,9 +710,9 @@ class Session:
         auto = {
             **common_items,
             "offtracks": (f"{len(where)}" + (": " + ", ".join(where[-3:]) if where else ""), True),
-            "clean_laps": (f"{len(clean)}/{T['clean_laps']}, under {laptime_text(best * (1 + T['clean_within']))}",
-                           len(clean) >= T["clean_laps"],
-                           {"count": [len(clean), T["clean_laps"]], "note": f"under {laptime_text(best * (1 + T['clean_within']))}"}),
+            "clean_laps": (f"{n_clean}/{T['clean_laps']}, under {laptime_text(best * (1 + T['clean_within']))}",
+                           n_clean >= T["clean_laps"],
+                           {"count": [n_clean, T["clean_laps"]], "note": f"under {laptime_text(best * (1 + T['clean_within']))}"}),
             "slow_laps_per_section": (
                 ", ".join(f"{s} {n}/{T['slow_laps_per_section']}" for s, n in sections) or "after 3 clean laps",
                 bool(sections) and not weak,
@@ -690,8 +724,8 @@ class Session:
         # One next action, most important first.
         if smoke_problem:
             nxt = smoke_problem
-        elif len(clean) < T["clean_laps"]:
-            nxt = f"Drive {T['clean_laps'] - len(clean)} more clean laps."
+        elif n_clean < T["clean_laps"]:
+            nxt = f"Drive {T['clean_laps'] - n_clean} more clean laps."
         elif drift > T["track_temp_drift_c"]:
             nxt = "Track temp has moved a lot. Consider a new session."
         elif weak:
@@ -703,7 +737,7 @@ class Session:
         # heads-up just before the corner), then checked: did the telemetry change? (no click).
         if self.next_experiment:
             self.pending_experiment, self.next_experiment = self.next_experiment, None
-        elif (experiments_on and not self.pending_experiment and len(clean) >= T.get("experiment_after_clean", 4)
+        elif (experiments_on and not self.pending_experiment and n_clean >= T.get("experiment_after_clean", 4)
                 and len(normal) - self.normal_at_last_exp >= T["experiment_every"] - 1):
             self.normal_at_last_exp = len(normal)
             # Every cause in turn (so all of them get staged), each at a corner it fits:
@@ -731,7 +765,7 @@ class Session:
         # What the window's big status word says: warming up until "usual" exists, a blue
         # EXPERIMENTING while a staged lap is driven, otherwise green.
         phase = ("EXPERIMENTING" if self.pending_experiment
-                 else "WARM UP" if recap.get("need") else "GREEN GREEN GREEN")
+                 else "WARM UP" if recap.get("need") and not self.skip_warmup else "GREEN GREEN GREEN")
         self.state = {"phase": phase, "lap": lap_line, "items": items, "next": nxt,
                       "experiment": experiment, "where": now.get("where", ""), "cue": "",
                       "experiment_next": soon.get("instruction", ""), "where_next": soon.get("where", ""),
