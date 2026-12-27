@@ -154,11 +154,23 @@ def find_corners(folder: Path) -> tuple[list[dict], float]:
 
 
 def load_store(root: Path) -> dict:
+    """Your measured history. A file this version can't use is set aside, never overwritten: sessions whose laps are
+    gone exist nowhere else, and the snapshots are made from it."""
+    p, was = root / "pilot" / STORE, "unreadable"
     try:
-        s = json.loads((root / "pilot" / STORE).read_text(encoding="utf-8"))
-        return s["sessions"] if s.get("version") == VERSION else {}
-    except (OSError, ValueError, KeyError):
+        s = json.loads(p.read_text(encoding="utf-8"))
+        if s.get("version") == VERSION:
+            return s["sessions"]
+        was = f"v{s.get('version')}"
+    except OSError:
         return {}
+    except (ValueError, KeyError, AttributeError):
+        pass
+    aside, n = p.with_name(f"{p.stem}_{was}_backup.json"), 2
+    while aside.exists():
+        aside, n = p.with_name(f"{p.stem}_{was}_backup_{n}.json"), n + 1
+    p.replace(aside)
+    return {}
 
 
 def save_store(root: Path, sessions: dict) -> None:
@@ -313,7 +325,7 @@ ETHOS = {
     "path": ({"tight": ("arc_m", -1, 0.5)}, {"longer": ("path_m", 1, 0.3)}),
     "exit": ({"slow": ("exit_kmh", -1, 0.5)}, {"full": ("full_throttle_m", 1, 3)})}
 TOPS = (3, 5, 10, 20, 0)  # how many of your fastest runs in each corner to measure against the very fastest one (0 = all): you pick on the page
-MIN_SHOWN = 20         # runs a track, car, week or month needs before it gets a number
+MIN_SHOWN = 20         # runs a track or car needs before it gets a number
 FAR_BRAKING = 2.0      # the braking row checks point and pressure, both ways: at one spread four checks would fail too often by luck
 
 
@@ -435,8 +447,8 @@ def ethos(corners: list[dict]) -> dict:
 
 
 def ethos_views(sessions: dict) -> dict:
-    """For each number of top runs: the whole picture, then the same numbers for every track, car, week and month, newest first."""
-    of = {"track": lambda s: group_of(s).split("_")[0], "car": car_of, "week": lambda s: window_of(s, "week"), "month": lambda s: window_of(s, "month")}
+    """For each number of top runs: the whole picture, then the same numbers for every track and car, newest first."""
+    of = {"track": lambda s: group_of(s).split("_")[0], "car": car_of}
     size = {s: sum(len(c["runs"]) for c in x["corners"]) for s, x in sessions.items()}      # every run, used or not
     left = {"incident": 0, "before": 0, "big": 0}
     for x in sessions.values():
@@ -624,8 +636,26 @@ def summary(sessions: dict, taught: set[str] = frozenset()) -> dict:
     }
 
 
-def build(root: Path, groups: list[dict], corners_of, outside, labels: list[tuple[str, str]], taught: set[str] = frozenset()) -> dict:
-    """groups: every track and car with its sessions. corners_of(session, group) -> (corners, lap length).
+def windows(sessions: dict) -> list[dict]:
+    """Every week and month you drove, newest first: the snapshots you can pick."""
+    return [{"by": by, "key": k, "sessions": sum(window_of(s, by) == k for s in sessions)}
+            for by in ("month", "week") for k in sorted({window_of(s, by) for s in sessions}, reverse=True)]
+
+
+def snapshot(sessions: dict, snap: str) -> dict:
+    """The sessions of one snapshot. 'upto:week:2026-12-14' = everything up to the end of that week, 'only:month:2026-12-01' =
+    only that month, '' = all. A snapshot is made again from your history, so old and new follow the same rules."""
+    if not snap:
+        return sessions
+    m = re.fullmatch(r"(upto|only):(week|month):(\d{4}-\d{2}-\d{2})", snap)
+    if not m:
+        raise ValueError("Unknown snapshot.")
+    kind, by, key = m.groups()
+    return {s: x for s, x in sessions.items() if (window_of(s, by) <= key if kind == "upto" else window_of(s, by) == key)}
+
+
+def build(root: Path, groups: list[dict], corners_of, outside, labels: list[tuple[str, str]], taught: set[str] = frozenset(), snap: str = "") -> dict:
+    """snap: which snapshot(), all of it by default. groups: every track and car with its sessions. corners_of(session, group) -> (corners, lap length).
     outside(group) -> [(lap on the 1 m grid, corners, name)]. labels: your first-pass (cause, direction), each run once. taught: runs in label
     sheets, never shown as an example."""
     store, skipped, dirty = load_store(root), [], False
@@ -647,7 +677,11 @@ def build(root: Path, groups: list[dict], corners_of, outside, labels: list[tupl
                 skipped.append({"session": s, "why": str(e)})
     if dirty:
         save_store(root, store)
+    every, store = store, snapshot(store, snap)
     out = summary(store, taught)
+    out["windows"], out["snap"] = windows(every), {"key": snap, "sessions": sorted(store)}
+    if snap:                                              # labels carry no driving date to cut them by
+        labels = []
     out["skipped"], out["updated"] = skipped, datetime.now().isoformat(timespec="minutes")
     out["outside"] = []
     for g in groups:

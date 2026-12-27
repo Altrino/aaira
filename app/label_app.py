@@ -1243,7 +1243,7 @@ class State:
                           **{k: st[k] for k in ("k", "gaps", "split", "part_names")}}}
 
     # ---- driver profile: habits across every track and car (read-only for the sheets, driver_profile.py)
-    def profile(self) -> dict:
+    def profile(self, snap: str = "") -> dict:
         def corners_of(name: str, g: dict) -> tuple[list[dict], float]:
             if g["base"] is None:                          # no label sheet for this track and car yet
                 most = max(g["sessions"], key=lambda n: (len(ls.lap_files(self.root / "laps" / n)), n))
@@ -1267,7 +1267,7 @@ class State:
             return [min(laps, key=lambda x: x[0])[1:]] if laps else []
 
         with self.profile_lock:
-            return dp.build(self.root, self.line_groups(sheetless=True), corners_of, outside, self.first_labels(), self.sheet_runs())
+            return dp.build(self.root, self.line_groups(sheetless=True), corners_of, outside, self.first_labels(), self.sheet_runs(), snap)
 
     def sheet_runs(self) -> set[str]:
         """Every run in any label sheet, as '<lap>|<corner>'."""
@@ -1398,7 +1398,7 @@ def make_handler(state: State):
                 elif u.path == "/api/line_groups":
                     self._json({"groups": state.line_groups()})
                 elif u.path == "/api/profile":
-                    self._json(state.profile())
+                    self._json(state.profile(q.get("snap", "")))
                 elif u.path == "/api/lines":
                     self._json(state.lines(q))
                 elif u.path == "/api/item":

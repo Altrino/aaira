@@ -51,6 +51,15 @@ The exclusions change the grades only, not the other sections of the page.
 - **Checked** by redrawing corners from real laps 9,000 times per size: with 44 corners, grades claimed 70% sure on average were right 71% of the time. With 20: 63% claimed, 59% right. With 12: 69% claimed, 57% right, so under 15 isn't graded.
 - It doesn't cover what the laps can't show, or whether the measure is the right one for the idea.
 
+## Snapshots: how you change
+
+- The picker at the top shows the whole page as of any week or month you drove, or from only that one. **Compare with** draws the other snapshot as a dashed line on the chart and says in each row whether the grade really changed.
+- A snapshot isn't a saved picture. It is made again from the history in `pilot\driver_profile.json`, so old and new pages follow today's rules and compare fairly. If a rule changes, old snapshots change with it.
+- Use "only" snapshots to see growth: "up to" ones still hold your old laps, so they move slowly.
+- **Changed** = beyond 2.6 standard errors of the difference, because six rows are checked at once. When two snapshots share laps, only the new laps' share counts. A different letter alone can be chance.
+- Each snapshot is graded against your best at that time. If your best gets faster, the grade can stay the same or drop. Lap times under "How you're changing" show that side.
+- The history survives deleted laps. A history file the app can't read or that comes from older rules is set aside as a backup, never overwritten. It exists only on your PC, so copy it now and then.
+
 ## What a grade does not say
 
 - An A is not the car's limit. You are only compared with yourself, so a habit on every lap, even your fastest, doesn't show. Only a faster driver's laps can show that.

@@ -27,6 +27,7 @@
   /* profile */
   #profile { flex:1; min-height:0; overflow-y:auto; display:grid; gap:14px; align-content:start; padding:28px max(16px, calc((100% - 980px) / 2)) 72px; }
   #profile .hero { padding:4px 4px 10px; } #profile h1 { font-size:30px; line-height:1.22; font-weight:700; margin:4px 0 10px; max-width:820px; text-wrap:balance; }
+  .snap { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; margin:0 4px 12px; font-size:13.5px; } .snap label { font-weight:600; } .snap select { height:34px; max-width:270px; margin-right:14px; } .eth .up { color:#17663a; } .eth .down { color:#b42318; }
   #profile .hero p { font-size:16px; margin:0 0 16px; max-width:760px; } #profile .facts { display:flex; flex-wrap:wrap; gap:6px 26px; align-items:baseline; } #profile .facts b { font-size:22px; }
   #profile h2 { font-size:15px; margin:10px 4px 0; } #profile h3 { font-size:16px; margin:0 0 8px; } #profile h4 { font-size:14px; margin:18px 0 0; } #profile p { margin:0 0 10px; font-size:13.5px; }
   #profile .two { display:grid; grid-template-columns:1fr 1fr; gap:14px; } #profile .good { border-top:4px solid var(--ok); } #profile .bad { border-top:4px solid var(--run); }
@@ -1078,9 +1079,35 @@ const canGrade = e => !!(e && e.grade), gradeOf = e => canGrade(e) ? e.grade : "
 const clearGap = e => e.error !== null && Math.abs(e.gap) > 2 * e.error ? Math.sign(e.gap) : 0;
 const fallen = e => Math.min(4.5, Math.max(0, -e.gap / GRADE_STEP));                           // 0 = the A mark, one mark per grade
 const howSure = e => !canGrade(e) ? "too little data to grade" : `${Math.min(99, Math.round(e.sure))}% sure${e.range[0] !== e.range[1] ? `, likely ${e.range[0]} to ${e.range[1]}` : ""}`;
+// Snapshots (Albert, Dec 27): the whole page as of any week or month, or from only that week or month, and one against another.
+const snapName = k => { if (!k) return "today"; const [kind, by, d] = k.split(":"); return kind === "only" ? `only ${windowName(d, by)}` : by === "month" ? `end of ${windowName(d, by)}` : isoDay(d, 6); };
+function snapBar(P) {
+  const last = {}, opts = {upto:[], only:[]};
+  P.windows.forEach(w => { const n = ` (${count(w.sessions, "session")})`;
+    if (last[w.by]) opts.upto.push([`upto:${w.by}:${w.key}`, `Up to ${snapName(`upto:${w.by}:${w.key}`)}`]);          // the newest one is today's page
+    last[w.by] = true; opts.only.push([`only:${w.by}:${w.key}`, `Only ${windowName(w.key, w.by)}${n}`]); });
+  const pick = (id, now, first, skip) => `<select id="${id}" onchange="setSnap()"><option value="${first[0]}">${first[1]}</option>${id === "snapVs" && PROF.view ? `<option value="today" ${now === "today" ? "selected" : ""}>Today, all laps</option>` : ""}${[["upto", "Everything up to a date"], ["only", "Only one week or month"]].map(([k, t]) => { const xs = opts[k].filter(o => o[0] !== skip);
+    return xs.length ? `<optgroup label="${t}">${xs.map(([v, n]) => `<option value="${v}" ${v === now ? "selected" : ""}>${n}</option>`).join("")}</optgroup>` : ""; }).join("")}</select>`;
+  return `<div class="snap"><label for="snapView">Snapshot</label>${pick("snapView", PROF.view, ["", "Today, all laps"], "")}<label for="snapVs">Compare with</label>${pick("snapVs", PROF.vs, ["", "Nothing"], PROF.view)}</div>`;
+}
+function setSnap() {
+  PROF.view = document.getElementById("snapView").value; PROF.vs = document.getElementById("snapVs").value;
+  if (PROF.vs === (PROF.view || "today")) PROF.vs = "";
+  goProfile();
+}
+// Did a grade really change between two snapshots? Shared sessions make them move together, so only the new laps' share of
+// the error counts then. Clear = beyond 2.6 standard errors, because six rows are checked at once.
+function moved(e, o) {
+  if (!canGrade(e) || !canGrade(o)) return null;
+  const a = PROF.data.snap.sessions, b = PROF.old.snap.sessions, inside = (x, y) => x.every(s => y.includes(s)), d = e.gap - o.gap;
+  const err = inside(a, b) || inside(b, a) ? Math.sqrt(Math.abs(o.error ** 2 - e.error ** 2)) || Math.max(o.error, e.error) : Math.hypot(o.error, e.error);
+  return {d, clear:Math.abs(d) > 2.6 * err};
+}
+const movedText = m => !m ? "can't compare yet" : m.clear ? `<b class="${m.d > 0 ? "up" : "down"}">${m.d > 0 ? "▲ closer to your best" : "▼ further from your best"}</b>` : "no clear change";
+const ethosOld = () => PROF.old ? (PROF.old.ethos[PROF.top] || PROF.old.ethos[0]).all : null;
 function statWheel(E) {                  // six axes like a Stand's stat chart (Albert, Dec 27): the Ethos's order, clockwise from the top
   const C = 200, at = (deg, r) => [C + r * Math.sin(deg * Math.PI / 180), C - r * Math.cos(deg * Math.PI / 180)].map(v => v.toFixed(1)), STEP = 18;
-  const rows = ETHOS.map(([k, name], i) => ({name, e:E[k], deg:i * 60, low:i > 1 && i < 5}));
+  const O = ethosOld(), rows = ETHOS.map(([k, name], i) => ({k, name, e:E[k], deg:i * 60, low:i > 1 && i < 5}));
   const arc = (r, a, b, sweep) => `M${at(a, r)} A${r} ${r} 0 0 ${sweep} ${at(b, r)}`;
   return `<svg class="wheel" viewBox="0 0 400 400" role="img" aria-label="${esc(rows.map(r => `${r.name}: ${gradeOf(r.e)}`).join(", "))}">
     <defs><pattern id="tone" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><rect width="4" height="4" fill="#a8dcf2"/><circle cx="2" cy="2" r="1.35" fill="#2b9fd6"/></pattern>
@@ -1090,6 +1117,7 @@ function statWheel(E) {                  // six axes like a Stand's stat chart (
     ${[...Array(8)].map((_, i) => `<rect x="${196 + 4 * (i % 2)}" y="${8 + 4 * (i >> 1)}" width="4" height="4" fill="${(i + (i >> 1)) % 2 ? "#14171f" : "#fff"}"/>`).join("")}
     <circle cx="200" cy="200" r="104" fill="#fff" stroke="#1d2330" stroke-width="1.3"/>
     <polygon points="${rows.filter(r => canGrade(r.e)).map(r => at(r.deg, STEP * (5 - fallen(r.e))).join(",")).join(" ")}" fill="url(#tone)" stroke="#1b7fb0" stroke-width="1.5"/>
+    ${O && ETHOS.some(e => canGrade(O[e[0]])) ? `<polygon points="${rows.filter(r => canGrade(O[r.k])).map(r => at(r.deg, STEP * (5 - fallen(O[r.k]))).join(",")).join(" ")}" fill="none" stroke="#1d2330" stroke-width="2" stroke-dasharray="5 4"/>` : ""}
     ${rows.map(r => `<path d="M200 200L${at(r.deg, 104)}" stroke="#1d2330" stroke-width="1.2"/>${[1, 2, 3, 4, 5].map(n => { const [x, y] = at(r.deg, n * STEP); return `<circle cx="${x}" cy="${y}" r="2.3" fill="#1d2330"/>`; }).join("")}`).join("")}
     ${[..."EDCBA"].map((g, n) => `<text x="207" y="${(C - (n + 1) * STEP + 4).toFixed(0)}" class="lv">${g}</text>`).join("")}
     ${rows.map((r, i) => { const [x, y] = at(r.deg, 126); return `<text x="${x}" y="${y}" dy="10" class="gr">${gradeOf(r.e)}</text><text class="nm"><textPath href="#wl${i}" startOffset="50%">${r.name}</textPath></text>`; }).join("")}</svg>`;
@@ -1099,7 +1127,13 @@ function profSummary(P, E, rows, top) {
   return `<div class="esum">${statWheel(E)}<div>
     ${gaps.length ? `<h4>Your biggest gap: ${gaps[0][0].toLowerCase()}</h4><p>${gaps.slice(0, 3).map(([name, e]) => `${name}: ${(-e.gap).toFixed(0)} points below your normal, ±${(2 * e.error).toFixed(0)}`).join("<br>")}</p>` : open ? `<h4>Too little data to say</h4><p>Some parts can't be graded for your ${top}. Try "All".</p>` : `<h4>No gap stands out</h4><p>Your ${top} are about as close to your fastest as any two of your runs.</p>`}
     <p class="mute"><b>A</b> within ${GRADE_STEP / 2} points of your normal<br>${[..."BCD"].map((g, i) => `<b>${g}</b> ${GRADE_STEP * (i + 0.5)} to ${GRADE_STEP * (i + 1.5)} points below<br>`).join("")}<b>E</b> more than that${open ? "<br><b>?</b> too little data to grade" : ""}</p>
-    <p class="mute">Graded against your own driving, so an A isn't the car's limit. The six can overlap: a low min speed also hurts the exit.</p>${profSure(P, E)}</div></div>`;
+    <p class="mute">Graded against your own driving, so an A isn't the car's limit. The six can overlap: a low min speed also hurts the exit.</p>${profMoved(E)}${profSure(P, E)}</div></div>`;
+}
+function profMoved(E) {
+  const O = ethosOld();
+  if (!O) return "";
+  const xs = ETHOS.map(([k, name]) => [name, moved(E[k], O[k])]), clear = xs.filter(x => x[1] && x[1].clear), none = xs.every(x => !x[1]);
+  return `<p><b>Dashed line: ${snapName(PROF.vs === "today" ? "" : PROF.vs)}.</b> ${none ? "Too little data in one of the two to compare the grades." : clear.length ? clear.map(([n, m]) => `${n} ${m.d > 0 ? "clearly closer to your best" : "clearly further from your best"}`).join("; ") + "." : "No grade has clearly changed. A different letter alone can be chance."}</p>`;
 }
 // How far to trust the page, and why: from the data itself, the same way for every driver.
 function profSure(P, E) {
@@ -1113,30 +1147,30 @@ function profSure(P, E) {
   return `<p class="mute"><b>How sure is this?</b> ${sure} of 6 grades ${sure === 1 ? "is" : "are"} at least 80% sure to stay the same with more laps like these.${why.length ? ` What limits it: ${why.join("; ")}.` : ""}</p>`;
 }
 function profEthos(P) {
-  const V = ethosNow(P), E = V.all, rows = ETHOS.filter(e => E[e[0]]), all = P.ethos[0].corners, top = PROF.top ? `top ${PROF.top} runs` : "runs", few = V.corners < all ? `Only ${V.corners} of ${all} corners have ${PROF.top} clean runs` : "";
+  const O = ethosOld(), V = ethosNow(P), E = V.all, rows = ETHOS.filter(e => E[e[0]]), all = P.ethos[0].corners, top = PROF.top ? `top ${PROF.top} runs` : "runs", few = V.corners < all ? `Only ${V.corners} of ${all} corners have ${PROF.top} clean runs` : "";
   return `<div class="progHead"><h3>You against our Driving Ethos</h3>${segBar(PROF.top, [3, 5, 10, 20, 0].map(n => [n, n ? "Top " + n : "All"]), "setTop")}</div>
     ${rows.length ? profSummary(P, E, rows, top) : `<p>${few}. Pick a smaller number.</p>`}
     <p class="mute">How often your ${top} in a corner match your optimum: your fastest run there that session, not the car's limit.<br>Your normal: how often any two of your runs match each other.<br>Other colors: what came with the misses.</p>
     ${rows.map(([k, name, what, also, sure, note]) => { const e = E[k], vs = clearGap(e), low = canGrade(e) && e.grade !== "A" || vs < 0;
       const more = k === "braking" ? Object.entries(BRAKE_WAYS).map(([m, w]) => `${w} ${(100 - e.also[m]).toFixed(0)}%`) : Object.entries(also).filter(([m]) => m in e.also).map(([m, w]) => `${w} ${e.also[m].toFixed(0)}%`);
       const cut = Object.entries(e.why).filter(c => c[1] >= 0.5).sort((a, b) => (a[0] === "none") - (b[0] === "none") || b[1] - a[1]).map(([w, v]) => [ETHOS_WHY[w][0], v, ETHOS_WHY[w][1], w === "none"]);
-      return `<div class="eth"><div class="ehead"><span title="${esc([note, more.length ? (k === "braking" ? "Misses: " : "Also matching: ") + more.join(", ") : ""].filter(Boolean).join(". "))}"><b class="grade">${gradeOf(e)}</b><b>${name}</b> <small class="mute">${what}${sure ? ` · ${sure}` : ""}${k === "overused" && canGrade(e) ? "" : ` · ${howSure(e)}`}</small></span>${used(e.n, V.total)}</div>
+      return `<div class="eth"><div class="ehead"><span title="${esc([note, more.length ? (k === "braking" ? "Misses: " : "Also matching: ") + more.join(", ") : ""].filter(Boolean).join(". "))}"><b class="grade">${gradeOf(e)}</b><b>${name}</b> <small class="mute">${what}${sure ? ` · ${sure}` : ""}${k === "overused" && canGrade(e) ? "" : ` · ${howSure(e)}`}${O ? ` · was ${gradeOf(O[k])}, ${movedText(moved(e, O[k]))}` : ""}</small></span>${used(e.n, V.total)}</div>
         <div class="ebar"><i class="${low ? "pale" : ""}" style="flex:${e.match} 1 0;background:${low ? "#b7dfc6" : "#1f7a4d"}"><b>${e.match.toFixed(0)}% match · ${low ? "below" : vs > 0 ? "above" : "about"} your normal (${e.chance.toFixed(0)}%)</b><span>${vs < 0 ? "hard to repeat your fastest run here" : !canGrade(e) ? "too little data to say" : low ? "maybe a gap, not certain yet" : "no clear gap to your fastest run"}</span></i>${cut.map(([w, v, col, pale]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}</div></div>`; }).join("")}
     <details class="efoot"><summary class="mute">Left out of the grades: ${Object.values(V.left).reduce((a, b) => a + b, 0)} of ${V.total} runs that don't show how you drive a corner</summary><ul>${Object.entries(LEFT).map(([k, w]) => `<li><b>${V.left[k]}</b> ${w}</li>`).join("")}</ul>Never counted at all: warm-up laps, staged mistakes, reset practice and runs with missing data. Big losses still show under "Where your time goes". Not visible in the laps, so not left out: traffic that costs less than 0.3 s, worn tires, fuel and weather.</details>
     <details class="efoot"><summary class="mute">Not measured yet: ${ETHOS_MISSING.length} more ideas</summary>${ETHOS_MISSING.join(", ")}.</details>`;
 }
 const HEAT = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#2370cd", "#1b64be", "#1757ac", "#0f4a96"];   // 30% to 90%, light to dark
 function profEthosBy(P) {
-  const B = ethosNow(P).by, by = B[PROF.ethos] ? PROF.ethos : "track", name = {track:trackName, car:carName, week:k => windowName(k, "week"), month:k => windowName(k, "month")}[by];
+  const B = ethosNow(P).by, by = B[PROF.ethos] ? PROF.ethos : "track", name = {track:trackName, car:carName}[by];
   const errs = B[by].flatMap(r => Object.values(r.match)).map(v => v[2]).filter(v => v !== null).sort((a, b) => a - b), off = errs.length ? Math.round(2 * errs[errs.length >> 1]) : 0;
   const cell = v => { if (!v) return `<td class="heat none" title="Too few runs">–</td>`;
     const i = Math.max(0, Math.min(HEAT.length - 1, Math.floor((v[0] - 30) / 60 * HEAT.length))); return `<td class="heat" title="Your normal = about ${v[1].toFixed(0)}%${v[2] ? `. Could be off by ${(2 * v[2]).toFixed(0)} points` : ""}"><i style="background:${HEAT[i]};color:${i > 4 ? "#fff" : "#13233f"}">${v[0].toFixed(0)}%</i></td>`; };
-  return `<div class="progHead"><h3>Broken down</h3>${segBar(by, [["track", "By track"], ["car", "By car"], ["week", "By week"], ["month", "By month"]], "setEthosBy")}</div>
+  return `<div class="progHead"><h3>Broken down</h3>${segBar(by, [["track", "By track"], ["car", "By car"]], "setEthosBy")}</div>
     <p class="mute">Share of your ${PROF.top ? `top ${PROF.top}` : ""} runs that match your optimum. Darker = closer to it. Newest first.${off ? ` One row rests on few corners: a number can be off by about ${off} points, so read small differences as chance.` : ""}</p>
     <table class="heatmap"><tr><th></th>${ETHOS.map(c => `<th>${c[1]}</th>`).join("")}</tr>${B[by].map(r => `<tr><td><b>${esc(name(r.key))}</b> <small class="mute">${r.n} of ${r.total} runs</small></td>${ETHOS.map(c => cell(r.match[c[0]])).join("")}</tr>`).join("")}</table>`;
 }
 // Progress by week, month or session (Albert, Dec 26). Your choice is remembered.
-const PROF = {by:"week", ethos:"track", top:0, data:null};
+const PROF = {by:"week", ethos:"track", top:0, data:null, view:"", vs:"", old:null, ask:0};
 try { PROF.by = localStorage.getItem("profBy") || "week"; PROF.ethos = localStorage.getItem("ethosBy") || "track"; PROF.top = +(localStorage.getItem("ethosTop") ?? 0); } catch (e) {}
 const isoDay = (k, add = 0) => { const d = new Date(k + "T12:00"); d.setDate(d.getDate() + add); return d.toLocaleDateString(undefined, {month:"short", day:"numeric"}); };
 const windowName = (k, by) => by === "session" ? `${trackName(k)}, ${sessWhen(k)}` : by === "month" ? new Date(k + "T12:00").toLocaleDateString(undefined, {month:"short", year:"numeric"}) : `${isoDay(k)} to ${isoDay(k, 6)}`;
@@ -1187,7 +1221,7 @@ function profDetails(P) {
   out.push(drop("In your real car", "what to take with you", `<ul><li><b>Worth looking for there:</b> ${(bad => bad.length ? `whether ${bad[0][1]}, and ` : "")(profTraits(P).bad)}how well you repeat your best.</li>
     <li><b>Won't carry over:</b> brake points, pedal pressure and speeds. You also feel grip there that the sim can't give you.</li>
     <li><b>Check it, don't assume it:</b> compare your min speed between your fast and usual laps on a GPS lap timer. Build speed up in small steps.</li></ul>`));
-  out.push(drop("How this is measured", "", `<ul><li>From your laps, by plain code, not AI. The coaching advice is fixed text based on our Driving Ethos. Your labels aren't used in any score.</li><li>Warm-up laps, staged mistakes and reset practice are left out.</li>
+  out.push(drop("How this is measured", "", `<ul><li>A snapshot is made again from your saved history, so old and new pages follow the same rules.</li><li>From your laps, by plain code, not AI. The coaching advice is fixed text based on our Driving Ethos. Your labels aren't used in any score.</li><li>Warm-up laps, staged mistakes and reset practice are left out.</li>
     <li>You're compared with your own best. What counts as a strength is our own mark, not a ranking against other drivers.</li>${P.skipped.length ? `<li title="${esc(P.skipped.map(s => `${s.session}: ${s.why}`).join("\n"))}">${count(P.skipped.length, "session")} couldn't be read.</li>` : ""}</ul>`));
   return out.join("");
 }
@@ -1196,15 +1230,17 @@ async function goProfile() {
   showPage("profile", "profile"); clearBar();
   const box = document.getElementById("profile");
   if (!box.innerHTML) box.innerHTML = `<div class="card mute">Reading all your laps. The first time can take a minute.</div>`;
-  let P;
-  try { P = await api("/api/profile"); } catch (e) { box.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  let P, old = null;
+  const ask = ++PROF.ask, get = k => api("/api/profile?snap=" + encodeURIComponent(k));
+  try { P = await get(PROF.view); if (PROF.vs) old = await get(PROF.vs === "today" ? "" : PROF.vs); if (ask !== PROF.ask) return; } catch (e) { box.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  if (!P.points.length && PROF.view) { box.innerHTML = snapBar(P) + `<div class="card">Too few laps in this snapshot. It needs one session with 8 clean runs through a corner.</div>`; return; }
   if (!P.points.length) { box.innerHTML = `<div class="card">No profile yet. It needs one session with 8 clean runs through a corner.</div>`; return; }
-  PROF.data = P; if (!P.ethos[PROF.top]) PROF.top = 0;
+  PROF.data = P; PROF.old = old; if (!P.ethos[PROF.top]) PROF.top = 0;
   const {good, bad} = profTraits(P), y = P.you, F = P.facts, adj = good.slice(0, 2).map(g => g[1]), top = bad[0];
   const since = new Date(F.since.slice(0, 10) + "T12:00").toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"});
   const side = (title, cls, xs) => `<div class="card ${cls}"><h3>${title}</h3>${xs.slice(0, 4).map(x => `<div class="trait"><b>${x[2]}</b><span>${x[3]}</span><em>Seen in ${x[4]}</em></div>`).join("") || `<span class="mute">Nothing stands out yet.</span>`}</div>`;
-  box.innerHTML = `
-    <div class="hero"><div class="mute">Driver profile</div>
+  box.innerHTML = `${P.windows.length > 1 ? snapBar(P) : ""}
+    <div class="hero"><div class="mute">Driver profile${PROF.view ? ` · ${PROF.view.startsWith("only") ? "" : "as of "}${snapName(PROF.view)}` : ""}</div>
       <h1>You're ${adj.length ? listed(adj) : "still finding your rhythm"}.${top ? ` Your main weakness: ${top[1]}.` : ""}</h1>
       <p>${y.mistakes_pct < 50 ? `Most of what you lose is small: about <b>${y.small_s.toFixed(2)} s</b> a corner.` : `Most of what you lose comes from big losses${y.big_s ? `, about <b>${y.big_s.toFixed(2)} s</b> each` : ""}.`}${top && COACH[top[0]] ? ` <b>Work on this first:</b> ${COACH[top[0]].first[0].toLowerCase() + COACH[top[0]].first.slice(1)}` : ""}</p>
       <div class="facts">${[[F.laps, "laps"], [Math.round(F.km), "km"], [F.tracks, "tracks"], [P.cars.length, "cars"], [F.sessions, "sessions"]].map(([n, w]) => `<span><b>${n.toLocaleString()}</b> ${n === 1 ? w.replace(/s$/, "") : w}</span>`).join("")}<span class="mute">since ${since}</span></div></div>
