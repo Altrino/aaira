@@ -26,6 +26,7 @@ G = 9.80665
 MPS_MAX = 130.0            # a "Speed" column that goes above this can't be m/s, so it's km/h
 OFF_TRACK_MAX_M = 40.0     # an outside lap whose GPS is typically further than this from yours is another track
 EVEN_WITHIN = 0.15         # samples count as evenly timed if 90% of the steps are this close to the usual one
+POSITION_TYPES = {1: 2, 2: 1, 3: 3, 4: 0}      # Garage 61's pit lane, pit stop, on track, off track -> iRacing's numbers
 TIME_FIX_MAX = 0.02        # trust the lap time in the file name if it's within 2% of the rebuilt one
 
 
@@ -167,6 +168,8 @@ def garage61_lap(text: str, length_m: float, time_s: float | None = None) -> pd.
     for col, src in (("rpm", "RPM"), ("lat", "Lat"), ("lon", "Lon")):
         if src in raw:
             lap[col] = num(src)
+    if "PositionType" in raw:
+        lap["surface"] = num("PositionType").map(POSITION_TYPES)
     if "ABSActive" in raw:
         lap["abs"] = (raw["ABSActive"].astype(str).str.strip().str.lower().isin(["true", "1", "1.0"])).astype(float)
     lap = lap.reindex(columns=ALL_COLS)

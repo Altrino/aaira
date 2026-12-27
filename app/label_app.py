@@ -1012,12 +1012,12 @@ class State:
 
     # ---- case study: your fastest laps and corners vs an outside lap (read-only, nothing is saved)
     def case_groups(self) -> list[dict]:
-        """Every track and car you have sheets for, most recently driven first."""
+        """Every track, car and iRacing season you have sheets for, most recently driven first."""
         groups: dict[str, list[str]] = {}
         for p in sorted((self.root / "laps").glob("*/")):
             if corners_for(self.root, p.name, CURRENT_REFERENCE):
-                groups.setdefault(cs.group_of(p.name), []).append(p.name)
-        out = [{"group": g, "sessions": sorted(ss, key=cs.driven_at, reverse=True), "refs": cs.reference_laps(self.root, g)}
+                groups.setdefault(dp.comparable_group(p.name), []).append(p.name)
+        out = [{"group": g, "sessions": sorted(ss, key=cs.driven_at, reverse=True), "refs": dp.comparable_outside(self.root, ss)}
                for g, ss in groups.items()]
         return sorted(out, key=lambda e: cs.driven_at(e["sessions"][0]), reverse=True)
 
@@ -1126,20 +1126,25 @@ class State:
         if g is None:
             raise ValueError("Pick a track first.")
         se = self.own_session(g["sessions"][0])
-        return cs.add_garage61(self.root, group, filename, text, se.lap(cs.corner_list(se.corners)[0][1]["ref_lap"]))
+        out = cs.add_garage61(self.root, cs.group_of(g["sessions"][0]), filename, text, se.lap(cs.corner_list(se.corners)[0][1]["ref_lap"]))
+        if out["id"] not in [r["id"] for r in dp.comparable_outside(self.root, g["sessions"])]:
+            out["msg"] += " It counts for this iRacing season, so it isn't shown with these older laps."
+        return out
 
     # ---- my lines: every run through a corner vs your absolute fastest (read-only, nothing is saved)
     def line_groups(self, sheetless: bool = False) -> list[dict]:
-        """Every track and car with corners known, most recently driven first. A session needs no label sheet
-        of its own: the newest one with a sheet gives the corners. sheetless: also those with no sheet at all (base None)."""
+        """Every track, car and iRacing season with corners known, most recently driven first. A session needs no label
+        sheet of its own: the newest one with a sheet gives the corners, from another season if need be (only where a corner
+        starts and ends, never times). sheetless: also those with no sheet at all (base None)."""
         groups: dict[str, list[str]] = {}
         for p in (self.root / "laps").glob("*/"):
             if ls.lap_files(p):
-                groups.setdefault(cs.group_of(p.name), []).append(p.name)
+                groups.setdefault(dp.comparable_group(p.name), []).append(p.name)
         out = []
         for g, ss in groups.items():
             ss.sort(key=cs.driven_at, reverse=True)
-            base = next((n for n in ss if corners_for(self.root, n, CURRENT_REFERENCE)), None)
+            same = [n for k, v in groups.items() if k != g and cs.group_of(v[0]) == cs.group_of(ss[0]) for n in v]
+            base = next((n for n in [*ss, *sorted(same, key=cs.driven_at, reverse=True)] if corners_for(self.root, n, CURRENT_REFERENCE)), None)
             if base or sheetless:
                 out.append({"group": g, "sessions": ss, "base": base})
         return sorted(out, key=lambda e: cs.driven_at(e["sessions"][0]), reverse=True)
@@ -1259,7 +1264,7 @@ class State:
 
         def outside(g: dict) -> list[tuple]:
             laps = []
-            for r in cs.reference_laps(self.root, g["group"]) if g["base"] else []:
+            for r in dp.comparable_outside(self.root, g["sessions"]) if g["base"] else []:
                 if not r["stitched"]:                       # one real lap, the fastest
                     base = self.own_session(g["base"])
                     lap, _, t = cs.load_reference(self.root, r["id"], base.length())

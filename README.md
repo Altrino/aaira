@@ -26,7 +26,7 @@ Records your iRacing laps and builds labeling sheets. Your laps and sheets stay 
 - **Label:** double-click `label.bat`. Your browser opens the labeling screen.
 - **Get the latest version:** double-click `update.bat`. It shows what changed and re-runs setup only when needed.
 
-**Once, for your old laps:** `check_garage61.bat` lists what Garage 61 has from before aaira and tests two laps. It needs a [Garage 61 API token](https://garage61.net/developer/applications), kept on your PC outside this folder.
+**Once, for your old laps:** `check_garage61.bat` lists what Garage 61 has from before aaira and tests two laps. Then `import_garage61.bat` brings them in, a few at a time: run it once a day until it says all done. Both need a [Garage 61 API token](https://garage61.net/developer/applications), kept on your PC outside this folder.
 
 Then follow [docs/PILOT_STEPS.md](docs/PILOT_STEPS.md) for driving, sheets and labeling.
 
