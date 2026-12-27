@@ -6,7 +6,10 @@ Built from the laps alone, by plain code: no AI, and no labels in any score. Lab
 Three numbers are tracked, one point per session:
   room_s     how far your usual run is from your best, per corner. "Best" = the best you'd expect in 8 runs, so a
              long session doesn't look worse just because it had more chances at one great run.
-  give_kmh   how much slower your slowest point is in your usual runs than in your fastest third.
+  give_kmh   how much lower your min speed is in your usual runs than in your fastest third.
+
+A low min speed is a result, not a cause (Albert, Dec 26). So your lowest min speed runs are split by what the car did
+at the slowest point: overslowed (about the usual arc, less grip used) or a tighter arc (which needs a lower speed).
   big_pct    corner runs that lost more than 0.3 s to your usual, or had an incident.
 
 Each session is measured once and kept in pilot\\driver_profile.json, so the history survives deleted laps.
@@ -25,12 +28,14 @@ import line_study as ls
 from case_study import driven_at, full_lap_time, group_of
 from lap_tools import corner_features
 
-VERSION = 1            # raise it when a measurement changes: every session is then measured again
+VERSION = 2            # raise it when a measurement changes: every session is then measured again
 STORE = "driver_profile.json"
 MIN_RUNS = 8           # runs a corner needs in one session before it counts
 BIG_S = 0.3            # over your usual by this much = a big loss (same as the label sheets' "easy win")
 CAP_S = 1.0            # one spin counts as this much at most, or it would drown everything else
 EDGE = 0.2             # "a lot more / less than usual" = the outer fifth of your runs on each side
+NEAR = 12              # samples (about 1 m each) either side of the slowest point for the arc and the grip there
+MOSTLY = 2 / 3         # a drop in min speed is put down to one reason when that explains at least this share of it
 MIN_CORNERS = 8        # corners needed before an input is judged
 SURE = 2.5             # a cost counts as clear when it is this many standard errors above zero
 MIN_SESSIONS = 6       # sessions needed before "getting better" can be said at all
@@ -39,13 +44,14 @@ RECENT = 3             # ... comparing this many newest sessions with the ones b
 
 # input -> (name, "a lot less" in words, "a lot more" in words)
 INPUTS = {
-    "min_kmh": ("Speed at the slowest point", "Too slow", "Too fast"),
+    "min_kmh": ("Min speed", "Lower", "Higher"),
     "brake_on_m": ("Brake point", "Too early", "Too late"),
     "peak_brake": ("Brake pressure", "Too light", "Too hard"),
     "brake_off_m": ("End of brake release", "Too early", "Too late"),
     "throttle_on_m": ("Throttle pickup", "Too early", "Too late"),
 }
 KEEP = [*INPUTS, "exit_kmh"]
+ARC = ("arc_m", "grip_g")
 
 # the label study's root mistakes (Dec 22): what your own cause labels say, grouped
 ROOTS = {
@@ -66,6 +72,17 @@ def car_of(session: str) -> str:
 
 # ---------------------------------------------------------------- one session
 
+def at_slowest(seg) -> dict:
+    """The arc you drove (m) and the cornering grip you used (g) around the slowest point. From speed and yaw rate:
+    speed squared = arc x grip, so a lower min speed is always a tighter arc, less grip, or both."""
+    v, yaw = seg["speed"].values / 3.6, np.abs(np.radians(seg["yaw_rate"].values.astype(float)))
+    i = int(np.argmin(v))
+    v, yaw = v[max(0, i - NEAR):i + NEAR + 1].mean(), yaw[max(0, i - NEAR):i + NEAR + 1].mean()
+    if not yaw > 0.02:                                    # nearly straight, or no yaw recorded
+        return dict.fromkeys(ARC)
+    return {"arc_m": round(float(v / yaw), 2), "grip_g": round(float(v * yaw / 9.80665), 4)}
+
+
 def measure(folder: Path, corners: list[dict], length_m: float) -> dict:
     """Every normal run through every corner of one session. Warm-up laps, staged mistakes and reset practice are
     left out: they say nothing about how you usually drive."""
@@ -76,7 +93,7 @@ def measure(folder: Path, corners: list[dict], length_m: float) -> dict:
         for r in ls.runs_through(stretches, c)[0]:
             f = corner_features(r["seg"])
             runs.append({"lap": r["lap"].rsplit("_lap", 1)[-1], "t": round(r["time_s"], 4), "incident": r["kind"] == "incident",
-                         **{k: None if f[k] is None or np.isnan(f[k]) else round(float(f[k]), 3) for k in KEEP}})
+                         **{k: None if f[k] is None or np.isnan(f[k]) else round(float(f[k]), 3) for k in KEEP}, **at_slowest(r["seg"])})
         out.append({"name": c["name"], "start_m": c["start_m"], "end_m": c["end_m"], "runs": runs})
     whole = [full_lap_time(s["grid"], length_m) for s in stretches
              if s["parts"] == 1 and not s["bad"] and s["grid"]["dist"].iloc[0] < 50 and s["grid"]["dist"].iloc[-1] > length_m - 50]
@@ -155,6 +172,29 @@ def habits(corners: list[dict]) -> list[dict]:
     return out
 
 
+def split_drop(run: dict, arc: float, grip: float) -> str:
+    """Why this run's min speed is below normal: 'overslowed', 'tighter arc' or 'both'."""
+    a, g = -np.log(run["arc_m"] / arc), -np.log(run["grip_g"] / grip)
+    if a + g <= 0:
+        return ""
+    return "overslowed" if g / (a + g) >= MOSTLY else "tighter arc" if a / (a + g) >= MOSTLY else "both"
+
+
+def low_min_speed(corners: list[dict]) -> dict:
+    """Your lowest fifth of min speeds in each corner, by reason."""
+    out = {"overslowed": 0, "tighter arc": 0, "both": 0}
+    for c in corners:
+        runs = [r for r in c["runs"] if not r["incident"] and r["arc_m"]]
+        if len(runs) < MIN_RUNS:
+            continue
+        cut = np.quantile([r["min_kmh"] for r in runs], EDGE)
+        arc, grip = (float(np.median([r[k] for r in runs])) for k in ARC)
+        for r in runs:
+            if r["min_kmh"] <= cut and (why := split_drop(r, arc, grip)):
+                out[why] += 1
+    return out
+
+
 def change(values: list[float]) -> dict:
     """Is this number moving? values: one per session, oldest first. Lower is better. Says so only when the newest
     sessions differ from the older ones by more than sessions normally differ."""
@@ -218,7 +258,7 @@ def summary(sessions: dict) -> dict:
     latest = points[-1]["session"] if points else ""
     worst = sorted(spots[group_of(latest)][1], key=lambda x: -x["room_s"])[:3] if points else []
     return {
-        "points": points, "tracks": len({group_of(p["session"]).split("_")[0] for p in points}), "habits": habits(every),
+        "points": points, "tracks": len({group_of(p["session"]).split("_")[0] for p in points}), "habits": habits(every), "low": low_min_speed(every),
         "give": {"agree": sum(x["give_kmh"] > 0 for x in stats), "corners": len(stats)},
         "trend": {k: change([p[k] for p in points]) for k in ("room_s", "give_kmh", "big_pct")},
         "cars": [{"car": c, "sessions": len(ps), **{k: mean(ps, k) for k in ("room_s", "give_kmh", "big_pct")}} for c, ps in cars.items()],
