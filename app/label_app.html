@@ -37,7 +37,8 @@
   .split { display:flex; gap:3px; font-size:13px; } .split > div { min-width:92px; } .split i { display:block; height:12px; border-radius:3px; margin-bottom:4px; }
   .eth { padding:8px 0; } .ehead { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:6px; }
   .used { color:var(--mute); white-space:nowrap; display:flex; align-items:center; gap:7px; font-variant-numeric:tabular-nums; } .used i { width:70px; height:6px; border-radius:3px; background:#e5e7eb; overflow:hidden; } .used u { display:block; height:100%; background:#6b7280; } .eth small { font-size:12.5px; }
-  .ebar { display:flex; gap:3px; } .ebar i { flex-basis:0; min-width:max-content; box-sizing:border-box; height:38px; padding:3px 7px; border-radius:4px; font-style:normal; font-size:12px; line-height:16px; white-space:nowrap; color:#fff; } .ebar i.pale { color:#374151; }
+  .ebar { display:flex; gap:3px; } .ebar i { flex-basis:0; min-width:max-content; box-sizing:border-box; height:38px; padding:3px 7px; border-radius:4px; font-style:normal; font-size:12px; line-height:16px; white-space:nowrap; color:#fff; } .ebar i.pale { color:#374151; } .ebar i.ink { color:var(--ink); }
+  .esum { padding:4px 0 12px; border-bottom:1px solid var(--line); margin-bottom:6px; } .esum small { font-size:12.5px; } .esum > small { display:block; margin-top:6px; } .dot { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:7px; vertical-align:-1px; }
   .ebar b { display:block; font-size:13px; }
   .efoot { font-size:12.5px; margin:6px 0 0; }
   .heatmap { width:100%; border-spacing:3px; border-collapse:separate; font-size:13px; } .heatmap th { font-size:12.5px; font-weight:600; vertical-align:bottom; text-align:center; } .heatmap td:first-child { white-space:nowrap; padding-right:10px; }
@@ -1061,23 +1062,34 @@ const ETHOS = [                          // in the Ethos's order: kind, name, wh
   ["exit", "Protect the exit", "exit speed", {full:"full throttle point"}, "", "Often the result of an earlier loss"]];
 const ETHOS_WHY = {point:["brake point", "#be185d"], pressure:["pressure", "#c2410c"], braked:["more brake", "#c73a32"], arc:["tighter arc", "#3b6fd8"],
   low:["low min speed", "#b45309"], throttle:["late throttle", "#7c3aed"], both:["both", "#4b5563"], none:["unclear", "#d5dae2"]};
+const ETHOS_COLOR = {braking:["#e87ba4", 1], speed:["#2672ce"], unused:["#eda100", 1], overused:["#1baf7a", 1], path:["#43309c"], exit:["#cb4410"]};     // fill, 1 = dark text on it
 const BRAKE_WAYS = {early:"early", late:"late", soft:"softer", hard:"harder"};
 const ETHOS_MISSING = ["Camber, crests and compressions", "Smooth weight transfer", "Whether your line suits the car", "Pedals and steering working together", "Steering rate", "Rotation carried over from the last corner", "Giving up a corner for a better exit"];
-const ethosNow = P => P.ethos[PROF.top] || P.ethos[5];
+const ethosNow = P => P.ethos[PROF.top] || P.ethos[0];
 function setTop(n) { PROF.top = n; try { localStorage.setItem("ethosTop", n); } catch (e) {} drawEthos(); }
 function setEthosBy(by) { PROF.ethos = by; try { localStorage.setItem("ethosBy", by); } catch (e) {} drawEthos(); }
 function drawEthos() { document.getElementById("ethosTop").innerHTML = profEthos(PROF.data); document.getElementById("ethosBy").innerHTML = profEthosBy(PROF.data); }
 const segBar = (now, xs, fn) => `<span class="seg">${xs.map(([k, n]) => `<button class="${k === now ? "on" : ""}" aria-pressed="${k === now}" onclick="${fn}(${typeof k === "number" ? k : `'${k}'`})">${n}</button>`).join("")}</span>`;
 const used = (n, all) => `<small class="used" title="${esc(`${n.toLocaleString()} runs counted here. Left out: ${PROF.top ? `runs outside your top ${PROF.top}, ` : ""}the fastest run itself, runs with an incident, corners with too few clean runs, and runs that don't record this`)}"><i><u style="width:${100 * n / all}%"></u></i>${n.toLocaleString()} of ${all.toLocaleString()} runs</small>`;
+// How far a row is below (or above) your normal: a clear gap only beyond 2 standard errors.
+const ethosGap = e => Math.abs(e.match - e.chance) > 2 * Math.sqrt(e.chance * (100 - e.chance) / e.n) ? e.match - e.chance : 0;
+function profSummary(E, rows, top, few) {     // the clear gaps of all six rows, as shares of their sum
+  const gaps = rows.map(([k, name]) => [k, name, Math.max(0, -ethosGap(E[k]))]).sort((a, b) => b[2] - a[2]), all = gaps.reduce((a, g) => a + g[2], 0), none = gaps.filter(g => !g[2]).map(g => g[1]);
+  return `<div class="esum"><div class="ehead"><b>Where your gap to your fastest run is</b><small class="mute">${few}</small></div>
+    ${all ? `<div class="ebar">${gaps.filter(g => g[2]).map(([k, name, g]) => `<i class="${ETHOS_COLOR[k][1] ? "ink" : ""}" style="flex:${g} 1 0;background:${ETHOS_COLOR[k][0]}" title="${esc(`${name}: matches ${g.toFixed(0)} points less often than your normal`)}"><b>${(100 * g / all).toFixed(0)}%</b><span>${name}</span></i>`).join("")}</div>
+      <small class="mute">${none.length ? `No clear gap: ${listed(none.map(n => n.toLowerCase()))}. ` : ""}The six can overlap: a low min speed also hurts the exit.</small>`
+      : `<div class="ebar"><i style="flex:1;background:#1f7a4d"><b>No clear gap</b><span>your ${top} are about as close to your fastest as any two of your runs</span></i></div>`}</div>`;
+}
 function profEthos(P) {
-  const V = ethosNow(P), E = V.all, rows = ETHOS.filter(e => E[e[0]]), all = P.ethos[0].corners, top = PROF.top ? `top ${PROF.top} runs` : "runs";
+  const V = ethosNow(P), E = V.all, rows = ETHOS.filter(e => E[e[0]]), all = P.ethos[0].corners, top = PROF.top ? `top ${PROF.top} runs` : "runs", few = V.corners < all ? `Only ${V.corners} of ${all} corners have ${PROF.top} clean runs` : "";
   return `<div class="progHead"><h3>You against our Driving Ethos</h3>${segBar(PROF.top, [3, 5, 10, 20, 0].map(n => [n, n ? "Top " + n : "All"]), "setTop")}</div>
-    <p class="mute">How often your ${top} in a corner match your optimum: your fastest run there that session, not the car's limit.${V.corners < all ? ` Only ${V.corners} of ${all} corners have ${PROF.top} clean runs.` : ""}<br>Your normal: how often any two of your runs match each other.<br>Other colors: what came with the misses.</p>
-    ${rows.map(([k, name, what, also, sure, note]) => { const e = E[k], gap = e.match - e.chance, vs = Math.abs(gap) > 2 * Math.sqrt(e.chance * (100 - e.chance) / e.n) ? Math.sign(gap) : 0;     // clear only beyond 2 standard errors
+    ${rows.length ? profSummary(E, rows, top, few) : `<p>${few}. Pick a smaller number.</p>`}
+    <p class="mute">How often your ${top} in a corner match your optimum: your fastest run there that session, not the car's limit.<br>Your normal: how often any two of your runs match each other.<br>Other colors: what came with the misses.</p>
+    ${rows.map(([k, name, what, also, sure, note]) => { const e = E[k], vs = Math.sign(ethosGap(e));
       const more = k === "braking" ? Object.entries(BRAKE_WAYS).map(([m, w]) => `${w} ${(100 - e.also[m]).toFixed(0)}%`) : Object.entries(also).filter(([m]) => m in e.also).map(([m, w]) => `${w} ${e.also[m].toFixed(0)}%`);
       const cut = Object.entries(e.why).filter(c => c[1] >= 0.5).sort((a, b) => (a[0] === "none") - (b[0] === "none") || b[1] - a[1]).map(([w, v]) => [ETHOS_WHY[w][0], v, ETHOS_WHY[w][1], w === "none"]);
-      return `<div class="eth"><div class="ehead"><span title="${esc([note, more.length ? (k === "braking" ? "Misses: " : "Also matching: ") + more.join(", ") : ""].filter(Boolean).join(". "))}"><b>${name}</b> <small class="mute">${what}${sure ? ` · ${sure}` : ""}</small></span>${used(e.n, V.total)}</div>
-        <div class="ebar"><i class="${vs < 0 ? "pale" : ""}" style="flex:${e.match} 1 0;background:${vs < 0 ? "#b7dfc6" : "#1f7a4d"}"><b>${e.match.toFixed(0)}% match · ${vs < 0 ? "below" : vs ? "above" : "about"} your normal (${e.chance.toFixed(0)}%)</b><span>${vs < 0 ? "hard to repeat your fastest run here" : "no clear gap to your fastest run"}</span></i>${cut.map(([w, v, col, pale]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}</div></div>`; }).join("") || `<p>Not enough runs for this yet. Pick a smaller number.</p>`}
+      return `<div class="eth"><div class="ehead"><span title="${esc([note, more.length ? (k === "braking" ? "Misses: " : "Also matching: ") + more.join(", ") : ""].filter(Boolean).join(". "))}"><i class="dot" style="background:${ETHOS_COLOR[k][0]}"></i><b>${name}</b> <small class="mute">${what}${sure ? ` · ${sure}` : ""}</small></span>${used(e.n, V.total)}</div>
+        <div class="ebar"><i class="${vs < 0 ? "pale" : ""}" style="flex:${e.match} 1 0;background:${vs < 0 ? "#b7dfc6" : "#1f7a4d"}"><b>${e.match.toFixed(0)}% match · ${vs < 0 ? "below" : vs ? "above" : "about"} your normal (${e.chance.toFixed(0)}%)</b><span>${vs < 0 ? "hard to repeat your fastest run here" : "no clear gap to your fastest run"}</span></i>${cut.map(([w, v, col, pale]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}</div></div>`; }).join("")}
     <details class="efoot"><summary class="mute">Not measured yet: ${ETHOS_MISSING.length} more ideas</summary>${ETHOS_MISSING.join(", ")}.</details>`;
 }
 const HEAT = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#2370cd", "#1b64be", "#1757ac", "#0f4a96"];   // 30% to 90%, light to dark
@@ -1090,8 +1102,8 @@ function profEthosBy(P) {
     <table class="heatmap"><tr><th></th>${ETHOS.map(c => `<th>${c[1]}</th>`).join("")}</tr>${B[by].map(r => `<tr><td><b>${esc(name(r.key))}</b> <small class="mute">${r.n} of ${r.total} runs</small></td>${ETHOS.map(c => cell(r.match[c[0]])).join("")}</tr>`).join("")}</table>`;
 }
 // Progress by week, month or session (Albert, Dec 26). Your choice is remembered.
-const PROF = {by:"week", ethos:"track", top:5, data:null};
-try { PROF.by = localStorage.getItem("profBy") || "week"; PROF.ethos = localStorage.getItem("ethosBy") || "track"; PROF.top = +(localStorage.getItem("ethosTop") ?? 5); } catch (e) {}
+const PROF = {by:"week", ethos:"track", top:0, data:null};
+try { PROF.by = localStorage.getItem("profBy") || "week"; PROF.ethos = localStorage.getItem("ethosBy") || "track"; PROF.top = +(localStorage.getItem("ethosTop") ?? 0); } catch (e) {}
 const isoDay = (k, add = 0) => { const d = new Date(k + "T12:00"); d.setDate(d.getDate() + add); return d.toLocaleDateString(undefined, {month:"short", day:"numeric"}); };
 const windowName = (k, by) => by === "session" ? `${trackName(k)}, ${sessWhen(k)}` : by === "month" ? new Date(k + "T12:00").toLocaleDateString(undefined, {month:"short", year:"numeric"}) : `${isoDay(k)} to ${isoDay(k, 6)}`;
 function profTrend([k, name, unit, dp, up, tip], G, by) {
@@ -1153,7 +1165,7 @@ async function goProfile() {
   let P;
   try { P = await api("/api/profile"); } catch (e) { box.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
   if (!P.points.length) { box.innerHTML = `<div class="card">No profile yet. It needs one session with 8 clean runs through a corner.</div>`; return; }
-  PROF.data = P; if (!P.ethos[PROF.top]) PROF.top = 5;
+  PROF.data = P; if (!P.ethos[PROF.top]) PROF.top = 0;
   const {good, bad} = profTraits(P), y = P.you, F = P.facts, adj = good.slice(0, 2).map(g => g[1]), top = bad[0];
   const since = new Date(F.since.slice(0, 10) + "T12:00").toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"});
   const side = (title, cls, xs) => `<div class="card ${cls}"><h3>${title}</h3>${xs.slice(0, 4).map(x => `<div class="trait"><b>${x[2]}</b><span>${x[3]}</span><em>Seen in ${x[4]}</em></div>`).join("") || `<span class="mute">Nothing stands out yet.</span>`}</div>`;
