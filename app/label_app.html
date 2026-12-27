@@ -1047,7 +1047,7 @@ function profWhere(P) {                   // the other two rows of "Where your t
   return `<div class="card"><div class="ask" style="border:0;padding:4px 0"><span><b>Everyday driving or mistakes?</b><br><small class="mute">${y.small_s.toFixed(2)} s a corner${y.big_s ? `, ${y.big_s.toFixed(2)} s per big loss (1 in ${Math.round(y.big_every)})` : ""}</small></span>${
     splitBar([["small, everyday", 100 - y.mistakes_pct, "#3b6fd8"], ["big", y.mistakes_pct, "#d6453d", "More than 0.3 s over your usual, or an incident"]])}</div></div>`;
 }
-// You against our Driving Ethos (Albert, Dec 27): its five ways to lose time, and what the laps can't show. Only ever against your own runs.
+// You against our Driving Ethos (Albert, Dec 27): its six ways to lose time, and what the laps can't show. Only ever against your own runs.
 const ETHOS = [                          // in the Ethos's order: kind, name, what its bar measures, other measures, how sure, why not surer
   ["braking", "Maximize braking", "brake point and pressure", {}, "", "Right brake point, as hard as the car needs. Min speed is not part of it"],
   ["speed", "Carry speed", "min speed", {more:"total braking", pickup:"throttle pickup"}, "", ""],
