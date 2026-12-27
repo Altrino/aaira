@@ -111,7 +111,7 @@ class FocusMode:
     def _runs(self, laps: dict, a: float, fin: float) -> list[dict]:
         out = []
         for k, lap in list(laps.items()):
-            if had_incident(lap, a, fin) or any(g0 <= fin and g1 >= a for g0, g1 in self.s.gaps.get(k, [])):
+            if self.s.spoiled_at(k, a, fin) or any(g0 <= fin and g1 >= a for g0, g1 in self.s.gaps.get(k, [])):
                 continue
             out.append({"lap": k, "time": segment_time(lap, a, fin)})
         return out

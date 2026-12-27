@@ -24,6 +24,7 @@ import_laps.py writes these files; everything else reads them.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -688,3 +689,106 @@ def lap_offtrack_kind(ctx: dict, policy: tuple[str, float]) -> str:
     if mode == "allow_short" and all((e.get("duration_s") or 99) <= short for e in offs):
         return "track_limits"
     return "mistake"
+
+
+BACK_KMH = 3.0       # after an off the car is back to normal once its speed is this close to your usual,
+BACK_PCT = 0.02      # or within this share of it,
+BACK_OVER_M = 30     # over this many meters in a row
+EXIT_LEAD_M = 30     # an off this soon after a corner starts comes from the exit before it (corners start 30 m before the brakes)
+
+
+def costly_events(lap: pd.DataFrame, policy: tuple[str, float]) -> list[dict]:
+    """The offs and incidents the policy doesn't allow, each from where the car left the track."""
+    offs = _surface_events(lap)
+    out = []
+    for e in incident_events(lap):         # the points arrive a little after the car went off
+        before = [x for x in offs if x["start_m"] <= e["start_m"] and e["start_m"] - x["end_m"] < 300]
+        out.append({"start_m": min([x["start_m"] for x in before[-1:]] + [e["start_m"]]), "end_m": e["end_m"],
+                    "contact": e["incident"] >= 4})
+    if policy[0] != "incidents":
+        out += [{**e, "contact": False} for e in offs if policy[0] == "strict" or (e["duration_s"] or 99) > policy[1]]
+    return sorted(out, key=lambda e: e["start_m"])
+
+
+def off_stretches(laps: dict[str, pd.DataFrame], context: dict, policy: tuple[str, float]) -> dict[str, list[tuple[float, float]]]:
+    """Per lap, the stretches an off or incident spoiled: from where the car left the track until its speed is
+    back to your usual, carried over the line into the next lap. The rest of the lap still counts (Albert, Dec 26).
+    After contact the rest of the lap is out too: the car may be damaged. A lap whose incident can't be placed is
+    out completely. Laps are on the 1 m grid (resample_by_distance)."""
+    events = {k: costly_events(lap, policy) for k, lap in laps.items()}
+    clean = [lap for k, lap in laps.items() if not events[k]] or list(laps.values())
+    if not clean:
+        return {}
+    grid = np.arange(0.0, max(float(lap["dist"].iloc[-1]) for lap in laps.values()) + 1)
+    usual = np.median([np.interp(grid, lap["dist"], lap["speed"]) for lap in clean], axis=0)
+
+    def back_at(lap: pd.DataFrame, from_m: float) -> float | None:
+        """Where the speed is back to usual, or None if not before the end of the lap."""
+        d = lap["dist"].values
+        u = np.interp(d, grid, usual)
+        ok = (np.abs(lap["speed"].values - u) <= np.maximum(BACK_KMH, BACK_PCT * u)) & (d >= from_m)
+        run = np.convolve(ok, np.ones(BACK_OVER_M), "valid") >= BACK_OVER_M
+        return float(d[int(np.argmax(run))]) if run.any() else None
+
+    out: dict[str, list[tuple[float, float]]] = {}
+    carried = None                         # number of the lap that ended before the car was back to normal
+    for k in sorted(laps):
+        lap, end = laps[k], float(laps[k]["dist"].iloc[-1])
+        number = int(m[1]) if (m := re.search(r"_lap(\d+)$", k)) else None
+        bad, open_end = [], False
+        if carried is not None and number == carried + 1:
+            back = back_at(lap, 0.0)
+            open_end = back is None
+            if back != float(lap["dist"].iloc[0]):
+                bad.append((0.0, end if back is None else back))
+        for e in events[k]:
+            back = None if e["contact"] else back_at(lap, e["end_m"])
+            open_end = back is None
+            bad.append((e["start_m"], end if back is None else back))
+        if not events[k] and lap_offtrack_kind(context.get(k, {}), policy) == "mistake" or \
+                not events[k] and policy[0] == "incidents" and (context.get(k, {}).get("incidents_added") or 0) > 0:
+            bad = [(0.0, end)]             # known to have an incident, but not where
+        carried = number if open_end else None
+        if bad:
+            out[k] = bad
+    return out
+
+
+def clean_times(times: dict[str, float], laps: dict[str, pd.DataFrame], bad: dict, within: float) -> list[str]:
+    """Laps within this share of your fastest one. A lap with an off is judged on the rest of the lap."""
+    whole = [k for k in times if not bad.get(k)] or list(times)
+    best = min(whole, key=times.get)
+    out = []
+    for k, t in times.items():
+        lost, same = 0.0, 0.0
+        for a, b in _joined(bad.get(k) or []):
+            lost, same = lost + segment_time(laps[k], a, b), same + segment_time(laps[best], a, b)
+        rest = times[best] - same
+        if rest > 1.0 and t - lost <= rest * (1 + within):
+            out.append(k)
+    return out
+
+
+def _joined(stretches: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    out: list[tuple[float, float]] = []
+    for a, b in sorted(stretches):
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def without_g(lap: pd.DataFrame, stretches: list[tuple[float, float]] | None) -> pd.DataFrame:
+    """The lap with its g-forces blanked where an off spoiled it, so a slide never sets the grip limit."""
+    if not stretches:
+        return lap
+    lap = lap.copy()
+    for a, b in stretches:
+        lap.loc[(lap["dist"] >= a - EXIT_LEAD_M) & (lap["dist"] <= b), ["lat_g", "long_g"]] = np.nan
+    return lap
+
+
+def spoiled(stretches: list[tuple[float, float]] | None, start_m: float, end_m: float) -> bool:
+    """Did an off or incident touch this corner? (stretches: one lap's, from off_stretches)"""
+    return any(a - EXIT_LEAD_M <= end_m and b >= start_m for a, b in stretches or [])

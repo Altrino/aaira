@@ -18,7 +18,7 @@ Records your iRacing laps and builds labeling sheets. Your laps and sheets stay 
 - Replay recording on (Options > Replay).
 - Borderless or windowed mode, so the checklist window stays visible.
 - For data sessions: Test Drive, fixed weather and time of day, same car across tracks.
-- The first 3 laps are warm-up and don't count.
+- The first 3 laps are warm-up and don't count. Already warm? Click Skip warm-up and every lap counts, from the one you're driving.
 
 ## Every day
 

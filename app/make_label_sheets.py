@@ -18,7 +18,7 @@ What it does, in order:
                 carries <lap>.source.json with its measured error (lap_tools.lap_source)
  3. Measures noise per corner: how much its time varies across your clean laps.
     The gate is 2x that spread, at least 0.02 s. Losses under the gate are noise.
-    Obvious mistakes (incident laps, or runs slower than typical by more than
+    Obvious mistakes (corners an incident spoiled, or runs slower than typical by more than
     max(0.3 s, 5x spread)) are left out of the baseline and tagged obvious_mistake=yes.
     Each run gets a size from its loss vs the reference: easy_win > 0.3 s,
     medium 0.1-0.3 s, fine_tune < 0.1 s. The 30-item sheet takes about a third of each.
@@ -48,7 +48,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from lap_tools import (TOO_CLOSE_X, lap_source, time_error, normal_spread, grip_limit, grip_limits_by_corner, staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_policy, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
+from lap_tools import (TOO_CLOSE_X, lap_source, time_error, normal_spread, grip_limit, grip_limits_by_corner, staged_done, reset_jumps, too_fast, corner_features, lap_offtrack_kind, offtrack_policy, off_stretches, spoiled, clean_times, without_g, excluded_laps, gap_features, lap_time, line_features, load_context, load_lap,
                     load_laps, load_track, resample_by_distance, segment, segment_time)
 from plot_run_vs_reference import plot_item
 from excel_sheet import write_sheet
@@ -57,10 +57,13 @@ MIN_GATE_S = 0.02
 CLEAN_WITHIN = 0.015   # a lap is "clean" if within 1.5% of the fastest lap
 
 
-def clean_laps(laps: dict) -> list[str]:
-    times = {k: lap_time(v) for k, v in laps.items()}
-    best = min(times.values())
-    return [k for k, t in times.items() if t <= best * (1 + CLEAN_WITHIN)]
+def clean_laps(laps: dict, bad: dict | None = None) -> list[str]:
+    return clean_times({k: lap_time(v) for k, v in laps.items()}, laps, bad or {}, CLEAN_WITHIN)
+
+
+def fine_at(laps: dict, bad: dict, span: dict) -> dict:
+    """The laps no off or incident spoiled at this corner or section (all of them if that leaves none)."""
+    return {k: v for k, v in laps.items() if not spoiled(bad.get(k), span["start_m"], span["end_m"])} or laps
 
 
 # Size of a run's loss vs the corner's reference, so labeling covers the full range.
@@ -81,28 +84,32 @@ def _median_spread(ts: np.ndarray) -> tuple[float, float]:
     return med, 1.4826 * float(np.median(np.abs(ts - med)))
 
 
-def noise_by_corner(laps: dict, track: dict, base: dict, incident: set = frozenset()) -> tuple[pd.DataFrame, set]:
+def noise_by_corner(laps: dict, track: dict, base: dict, bad_at: dict | None = None) -> tuple[pd.DataFrame, set]:
     """Per corner: the typical (median) time and the lap-to-lap spread of your clean runs,
     and the gate = 2x spread (at least 0.02 s). A run counts as a real loss only if it is
     slower than the typical run by more than the gate.
     Obvious mistakes: runs slower than typical by more than max(0.3 s, 5x spread). They are
     left out of the typical time and spread (then recomputed), and tagged in the sheets.
-    `base` = laps allowed in the baseline; `incident` = laps with incident points (all
-    their runs are obvious mistakes). Staged experiment laps are outside `base` but are
+    `base` = laps allowed in the baseline; `bad_at` = where offs and incidents spoiled a lap
+    (those runs are obvious mistakes, the lap's other corners count). Staged experiment laps are outside `base` but are
     not mistakes: they are tagged by their own columns. Returns the report and the
     set of (lap, corner) runs that are obvious mistakes."""
-    clean = clean_laps(base)
-    rows, mistakes = [], set()
+    bad_at = bad_at or {}
+    clean = clean_laps(base, bad_at)
+    rows, mistakes, fewest = [], set(), len(clean)
     for cx in track["complexes"]:
         for c in cx["corners"]:
             t = {k: segment_time(laps[k], c["start_m"], c["end_m"]) for k in laps}
-            ts = np.array([t[k] for k in clean])
+            hurt = {k for k in laps if spoiled(bad_at.get(k), c["start_m"], c["end_m"])}
+            here = [k for k in clean if k not in hurt]
+            fewest = min(fewest, len(here))
+            ts = np.array([t[k] for k in here or clean])
             if not len(ts):
                 continue
             med, mad = _median_spread(ts)
             limit = max(MISTAKE_MIN_S, MISTAKE_SPREADS * mad)
-            bad = {k for k in laps if k in incident or t[k] - med > limit}
-            keep = np.array([t[k] for k in clean if k not in bad])
+            bad = {k for k in laps if k in hurt or t[k] - med > limit}
+            keep = np.array([t[k] for k in here if k not in bad])
             if len(keep) >= 3 and len(keep) < len(ts):
                 med, mad = _median_spread(keep)      # baseline without the mistakes
             mistakes |= {(k, c["name"]) for k in bad}
@@ -113,28 +120,29 @@ def noise_by_corner(laps: dict, track: dict, base: dict, incident: set = frozens
                 "gate_s": round(max(MIN_GATE_S, 2 * mad), 3),
                 "obvious_mistakes": sum(1 for k in laps if k in base and (k, c["name"]) in mistakes),
             })
-    if len(clean) < 8:
-        print(f"WARNING: only {len(clean)} clean laps. Noise estimates need about 8 or more.")
+    if fewest < 8:
+        print(f"WARNING: only {fewest} clean laps at the corner with the fewest. Noise estimates need about 8 or more.")
     return pd.DataFrame(rows), mistakes
 
 
-def pick_references(laps: dict, track: dict, kind: str, ext_lap: pd.DataFrame | None):
+def pick_references(laps: dict, track: dict, kind: str, ext_lap: pd.DataFrame | None, bad_at: dict | None = None):
     """Return {complex name: (reference lap id, lap data)}; with corner_best also
-    {("corner", corner name): (lap id, lap data)} = that corner's fastest baseline run."""
-    refs = {}
+    {("corner", corner name): (lap id, lap data)} = that corner's fastest baseline run.
+    A lap with an off or incident is never the reference where it was spoiled."""
+    refs, bad_at = {}, bad_at or {}
     if kind == "corner_best":
         for cx in track["complexes"]:
             for c in cx["corners"]:
-                k = min(laps, key=lambda k: segment_time(laps[k], c["start_m"], c["end_m"]))
+                k = min(fine_at(laps, bad_at, c), key=lambda k: segment_time(laps[k], c["start_m"], c["end_m"]))
                 refs[("corner", c["name"])] = (k, laps[k])
         kind = "stitched"                 # sections compare against their own fastest run
     if kind == "best_lap":
-        best = min(laps, key=lambda k: lap_time(laps[k]))
+        best = min([k for k in laps if k not in bad_at] or laps, key=lambda k: lap_time(laps[k]))
         return {cx["name"]: (best, laps[best]) for cx in track["complexes"]}
     if kind == "external":
         return {cx["name"]: ("external", ext_lap) for cx in track["complexes"]}
     for cx in track["complexes"]:   # stitched
-        k = min(laps, key=lambda k: segment_time(laps[k], cx["start_m"], cx["end_m"]))
+        k = min(fine_at(laps, bad_at, cx), key=lambda k: segment_time(laps[k], cx["start_m"], cx["end_m"]))
         refs[cx["name"]] = (k, laps[k])
     return refs
 
@@ -264,15 +272,16 @@ SPREAD_FEATURES = ["brake_on_m", "peak_brake", "brake_release_m", "min_kmh", "ap
                    "grip_entry_pct", "grip_exit_pct"]
 
 
-def input_spread(laps: dict, track: dict, limits: dict | None = None) -> pd.DataFrame:
+def input_spread(laps: dict, track: dict, limits: dict | None = None, bad_at: dict | None = None) -> pd.DataFrame:
     """Normal lap-to-lap spread of each input, per corner, over clean laps.
     Same definition as the labeling screen and the live recap (variance_settings.json)."""
-    clean = clean_laps(laps)
+    bad_at = bad_at or {}
+    clean = {k: laps[k] for k in clean_laps(laps, bad_at)}
     rows = []
     for cx in track["complexes"]:
         for c in cx["corners"]:
             feats = pd.DataFrame([corner_features(segment(laps[k], c["start_m"], c["end_m"]), (limits or {}).get(c["name"]))
-                                  for k in clean])
+                                  for k in fine_at(clean, bad_at, c)])
             row = {"complex": cx["name"], "corner": c["name"]}
             for f in SPREAD_FEATURES:
                 v = feats[f].dropna() if f in feats else pd.Series(dtype=float)
@@ -282,7 +291,7 @@ def input_spread(laps: dict, track: dict, limits: dict | None = None) -> pd.Data
     return pd.DataFrame(rows)
 
 
-def grip_by_corner(laps: dict, track: dict, limit: dict) -> pd.DataFrame:
+def grip_by_corner(laps: dict, track: dict, limit: dict, bad_at: dict | None = None) -> pd.DataFrame:
     """Per corner: how much of the WHOLE-TRACK grip limit your typical clean run uses (median),
     on entry, on exit and in its weakest 20 m. Low numbers can mean grip you leave unused even
     in your best lap, but also an off-camber corner or a crest (and high ones banking or a
@@ -291,11 +300,12 @@ def grip_by_corner(laps: dict, track: dict, limit: dict) -> pd.DataFrame:
     The per-run grip columns in the sheets use each corner's own limit instead."""
     if not limit:
         return pd.DataFrame()
-    clean = clean_laps(laps)
+    bad_at = bad_at or {}
+    clean = {k: laps[k] for k in clean_laps(laps, bad_at)}
     rows = []
     for cx in track["complexes"]:
         for c in cx["corners"]:
-            feats = pd.DataFrame([corner_features(segment(laps[k], c["start_m"], c["end_m"]), limit) for k in clean])
+            feats = pd.DataFrame([corner_features(segment(laps[k], c["start_m"], c["end_m"]), limit) for k in fine_at(clean, bad_at, c)])
             if feats.empty:
                 continue
             rows.append({"corner": c["name"], "runs": len(feats),
@@ -561,15 +571,14 @@ def main() -> None:
     ctx = load_context(args.laps)
     policy = offtrack_policy()
     kinds = {k: lap_offtrack_kind(ctx.get(k, {}), policy) for k in laps}
-    offlaps = {k for k, v in kinds.items() if v == "mistake"}
-    incident = {k for k in laps if (ctx.get(k, {}).get("incidents_added") or 0) > 0}   # incident points: never baseline
-    offlaps |= incident
+    bad_at = off_stretches(laps, ctx, policy)     # where an off or incident spoiled a lap: the rest of it counts
     staged = {k for k in laps if k in exps}
     if staged:
         print(f"{len(staged)} staged experiment laps: kept as items, left out of references and noise.")
-    base = {k: v for k, v in laps.items() if k not in offlaps and k not in staged}   # off-track mistakes: labeled, never a reference
-    if offlaps:
-        print(f"{len(offlaps)} laps with off-track mistakes: kept as items, left out of references and noise.")
+    base = {k: v for k, v in laps.items() if k not in staged}
+    for k, at in bad_at.items():
+        names = [c["name"] for cx in track["complexes"] for c in cx["corners"] if spoiled(at, c["start_m"], c["end_m"])]
+        print(f"{k}: incident, left out of references and noise at {', '.join(names) or 'no corner'}. Its other corners count.")
     tl = [k for k, v in kinds.items() if v == "track_limits"]
     if tl:
         print(f"{len(tl)} laps use track limits (short offs, policy {policy[0]}): treated as normal laps, tagged.")
@@ -577,10 +586,11 @@ def main() -> None:
     if args.reference == "external" and ext is None:
         raise SystemExit("--reference external needs --ref-lap")
 
-    noise, mistakes = noise_by_corner(laps, track, base, incident)
-    refs = pick_references(base, track, args.reference, ext)
-    limit = grip_limit(base)   # the most grip the car showed in your clean laps, by speed and direction
-    climits = grip_limits_by_corner(base, track, limit)   # the same per corner (camber, elevation)
+    noise, mistakes = noise_by_corner(laps, track, base, bad_at)
+    refs = pick_references(base, track, args.reference, ext, bad_at)
+    grippy = {k: without_g(v, bad_at.get(k)) for k, v in base.items()}
+    limit = grip_limit(grippy)   # the most grip the car showed in your clean laps, by speed and direction
+    climits = grip_limits_by_corner(grippy, track, limit)   # the same per corner (camber, elevation)
     items = build_items(laps, track, refs, noise, args.reference, ctx, mistakes, climits)
     if items.empty:
         raise SystemExit(f"Only {len(laps)} counted lap(s) after warm-up: drive more laps, then run this again.")
@@ -589,7 +599,7 @@ def main() -> None:
     spans = {c["name"]: (c["start_m"], c["end_m"]) for cx in track["complexes"] for c in cx["corners"]}
     for lap_id, e in exps.items():       # did you actually do it? inferred when not known yet
         if lap_id in laps and "start_m" in e and e.get("done") is None:
-            e["done"] = staged_done(laps[lap_id], list(base.values()), e["start_m"], e["end_m"], e["cause"],
+            e["done"] = staged_done(laps[lap_id], list(fine_at(base, bad_at, e).values()), e["start_m"], e["end_m"], e["cause"],
                                     raw=raw.get(lap_id))
             print(f"Staged lap {lap_id}: {e['instruction']} -> {'done' if e['done'] else 'unknown (gap in the data)' if e['done'] is None else 'not seen in the telemetry'}")
 
@@ -606,7 +616,7 @@ def main() -> None:
     here = [staged_here(r) for r in items.itertuples()]
     items["experiment_cause"] = [exps[r.lap]["cause"] if h else "" for r, h in zip(items.itertuples(), here)]
     items["experiment_corner"] = [exps[r.lap]["corner"] if h else "" for r, h in zip(items.itertuples(), here)]
-    spread = input_spread(base, track, climits)
+    spread = input_spread(base, track, climits, bad_at)
 
     args.out.mkdir(parents=True, exist_ok=True)
     add_replay_times(items, laps, track, args.laps)
@@ -619,7 +629,7 @@ def main() -> None:
     write_sheet(pilot, spread=spread, path=args.out / f"{session}_label_{args.n}_{args.reference}.csv")
     save_corners(track, refs, spread, args, args.out / f"{session}_corners_{args.reference}.json", limit, climits)
 
-    grip = grip_by_corner(base, track, limit)
+    grip = grip_by_corner(base, track, limit, bad_at)
     if not grip.empty:
         grip.to_csv(args.out / f"{session}_grip_by_corner.csv", index=False)
 

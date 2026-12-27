@@ -19,9 +19,9 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
-from lap_tools import (OFF_TRACK, _xy, bend_side, corner_features, excluded_laps, jump_rows, lap_offtrack_kind, lift_input, line_features,
+from lap_tools import (OFF_TRACK, _xy, bend_side, corner_features, excluded_laps, jump_rows, lift_input, line_features, off_stretches,
                        load_context, load_lap, lap_time, normal_spread, offtrack_policy, resample_by_distance, segment,
-                       segment_time, too_fast)
+                       segment_time, spoiled, too_fast)
 
 END_SLACK_M = 3.0       # a lap's last sample can stop up to about a frame short of the line
 LINE_KINK_M = 0.5       # GPS moving this far sideways within 1 m is a jump, not driving
@@ -117,13 +117,15 @@ def load_stretches(folder: Path) -> list[dict]:
         is_try, c = "_try" in p.stem, {**ctx.get(p.stem, {}), **(tries.get(p.stem) or {})}
         parts = pieces(raw)
         kind = "warm-up" if c.get("warmup") else "staged mistake" if p.stem in skip else ""
-        if not kind and len(parts) == 1 and ((c.get("incidents_added") or 0) > 0 or lap_offtrack_kind(c, policy) == "mistake"):
-            kind = "incident"
         if len(parts) == 1 and not is_try and not c.get("reset"):
             whole[p.stem] = lap_time(raw)
         for i, part in enumerate(parts):
             out.append({"id": f"{p.stem}#{i}", "lap": p.stem, "try": is_try or len(parts) > 1, "kind": kind,
                         "parts": len(parts), "holes": holes(part), "grid": resample_by_distance(part)})
+    full = {s["lap"]: s["grid"] for s in out if s["parts"] == 1 and not s["try"] and not ctx.get(s["lap"], {}).get("reset")}
+    bad = off_stretches(full, ctx, policy)                   # where an off or incident spoiled a full lap
+    for s in out:
+        s["bad"] = bad.get(s["lap"], []) if s["lap"] in full else []
     odd = too_fast(whole)                                    # a reset the jump check missed: its times mean nothing
     return [s for s in out if s["lap"] not in odd]
 
@@ -168,8 +170,9 @@ def runs_through(stretches: list[dict], c: dict) -> tuple[list[dict], int]:
             continue
         seg, kind = segment(g, a, b), s["kind"]
         inc = seg["incidents"].dropna()
-        if not kind and s["parts"] > 1 and len(inc) and inc.iloc[-1] > inc.iloc[0]:
-            kind = "incident"                                # in a lap with resets, only this corner's own incidents count
+        own = (s["parts"] > 1 or s["try"]) and len(inc) and inc.iloc[-1] > inc.iloc[0]
+        if not kind and (own or spoiled(s["bad"], a, b)):
+            kind = "incident"                                # only the corners the off or incident touched
         out.append({**s, "seg": seg, "kind": kind, "time_s": time_through(g, a, b), "line": line_ok(seg),
                     "off": bool((seg["surface"] == OFF_TRACK).any())})
     for _ in range(2):                                       # again without the worst ones, which hide the merely bad
