@@ -1260,7 +1260,17 @@ class State:
             return [min(laps, key=lambda x: x[0])[1:]] if laps else []
 
         with self.profile_lock:
-            return dp.build(self.root, self.line_groups(), corners_of, outside, self.first_labels())
+            return dp.build(self.root, self.line_groups(), corners_of, outside, self.first_labels(), self.sheet_runs())
+
+    def sheet_runs(self) -> set[str]:
+        """Every run in any label sheet, as '<lap>|<corner>'."""
+        out: set[str] = set()
+        for p in label_sheets(self.root):
+            try:
+                out |= {run_of(str(i)) for i in self.sheet(p.relative_to(self.root).as_posix()).df["item_id"]}
+            except Exception:  # noqa: BLE001   a broken sheet shows up on the home page
+                continue
+        return out
 
     def first_labels(self) -> list[tuple[str, str]]:
         """Your own first-pass (cause, direction), each run once however many sheets it sits in; no blind, pro or tiny-loss labels."""
