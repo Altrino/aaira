@@ -35,9 +35,9 @@
   .coach { display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:8px 32px; } .coach h4 { margin:0 0 4px !important; font-size:14.5px !important; } .coach dl { margin:0; font-size:13.5px; } .coach dt { font-size:12.5px; color:var(--mute); margin-top:8px; } .coach dd { margin:0; }
   .ask small { font-size:12.5px; } .ask { display:grid; grid-template-columns:270px 1fr; gap:14px; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
   .split { display:flex; gap:3px; font-size:13px; } .split > div { min-width:92px; } .split i { display:block; height:12px; border-radius:3px; margin-bottom:4px; }
-  .eth { display:grid; grid-template-columns:190px 1fr; gap:14px; align-items:center; padding:7px 0; } .eth small { font-size:12.5px; }
-  .ebar { display:flex; gap:3px; position:relative; } .ebar i { flex-basis:0; min-width:0; overflow:hidden; box-sizing:border-box; height:38px; padding:3px 7px; border-radius:4px; font-style:normal; font-size:12px; line-height:16px; white-space:nowrap; color:#fff; } .ebar i.pale { color:#374151; }
-  .ebar b { display:block; font-size:13px; } .ebar .thin > * { visibility:hidden; } .ekey { font-size:12px; } .ekey:not(:empty) { margin-top:4px; }
+  .eth { padding:8px 0; } .eth > span { display:block; margin-bottom:8px; } .eth small { font-size:12.5px; }
+  .ebar { display:flex; gap:3px; position:relative; } .ebar i { flex-basis:0; min-width:max-content; box-sizing:border-box; height:38px; padding:3px 7px; border-radius:4px; font-style:normal; font-size:12px; line-height:16px; white-space:nowrap; color:#fff; } .ebar i.pale { color:#374151; }
+  .ebar b { display:block; font-size:13px; }
   .ebar s::before, .ebar s::after { content:""; position:absolute; width:2px; height:6px; background:var(--ink); } .ebar s { position:absolute; top:0; bottom:0; } .ebar s::before { top:-6px; } .ebar s::after { bottom:-6px; }
   .efoot { font-size:12.5px; margin:6px 0 0; } .efoot s { display:inline-block; width:2px; height:11px; background:var(--ink); margin-right:6px; vertical-align:-1px; }
   .heatmap { width:100%; border-spacing:3px; border-collapse:separate; font-size:13px; } .heatmap th { font-size:12.5px; font-weight:600; vertical-align:bottom; text-align:center; } .heatmap td:first-child { white-space:nowrap; padding-right:10px; }
@@ -1075,8 +1075,8 @@ function profEthos(P) {
     ${rows.map(([k, name, what, also, sure, note]) => { const e = E[k];
       const more = k === "braking" ? Object.entries(BRAKE_WAYS).map(([m, w]) => `${w} ${(100 - e.also[m]).toFixed(0)}%`) : Object.entries(also).filter(([m]) => m in e.also).map(([m, w]) => `${w} ${e.also[m].toFixed(0)}%`);
       const cut = Object.entries(e.why).filter(c => c[1] >= 0.5).sort((a, b) => (a[0] === "none") - (b[0] === "none") || b[1] - a[1]).map(([w, v]) => [ETHOS_WHY[w][0], v, ETHOS_WHY[w][1], w === "none"]);
-      return `<div class="eth"><span title="${esc([note, more.length ? (k === "braking" ? "Misses: " : "Also matching: ") + more.join(", ") : ""].filter(Boolean).join(". "))}"><b>${name}</b><br><small class="mute">${what}${sure ? ` · ${sure}` : ""}</small></span>
-        <div><div class="ebar">${[["match", e.match, "#1f7a4d"], ...cut].map(([w, v, col, pale]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}<s style="left:${e.chance}%"></s></div><div class="ekey mute"></div></div></div>`; }).join("") || `<p>Not enough runs for this yet. Pick a smaller number.</p>`}
+      return `<div class="eth"><span title="${esc([note, more.length ? (k === "braking" ? "Misses: " : "Also matching: ") + more.join(", ") : ""].filter(Boolean).join(". "))}"><b>${name}</b> <small class="mute">${what}${sure ? ` · ${sure}` : ""}</small></span>
+        <div class="ebar" data-mark="${e.chance / e.match}">${[["match", e.match, "#1f7a4d"], ...cut].map(([w, v, col, pale]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}<s></s></div></div>`; }).join("") || `<p>Not enough runs for this yet. Pick a smaller number.</p>`}
     ${rows.length ? `<p class="mute efoot"><s></s> Green up to the black marks = no real gap, just normal variation.</p>` : ""}
     <details class="efoot"><summary class="mute">Not measured yet: ${ETHOS_MISSING.length} more ideas</summary>${ETHOS_MISSING.join(", ")}.</details>`;
 }
@@ -1089,12 +1089,8 @@ function profEthosBy(P) {
     <p class="mute">Share of runs that match your optimal. Darker is better. Newest first.</p>
     <table class="heatmap"><tr><th></th>${ETHOS.map(c => `<th>${c[1]}</th>`).join("")}</tr>${B[by].map(r => `<tr><td><b>${esc(name(r.key))}</b> <small class="mute">${count(r.n, "run")}</small></td>${ETHOS.map(c => cell(r.match[c[0]])).join("")}</tr>`).join("")}</table>`;
 }
-function fitEthos() {                    // a part too thin for its label gets the label under the bar instead of a cut-off word
-  document.querySelectorAll("#profile .ebar").forEach(bar => {
-    const out = [...bar.querySelectorAll("i")].filter(i => { i.classList.remove("thin"); return i.scrollWidth > i.clientWidth; });
-    out.forEach(i => i.classList.add("thin"));
-    bar.nextElementSibling.textContent = out.map(i => i.title).join(", ");
-  });
+function fitEthos() {                    // thin parts are drawn wide enough for their label, so the mark goes by the green part as drawn
+  document.querySelectorAll("#profile .ebar").forEach(bar => { bar.lastElementChild.style.left = Math.min(100, 100 * bar.firstElementChild.offsetWidth * bar.dataset.mark / bar.clientWidth) + "%"; });
 }
 window.addEventListener("resize", fitEthos);
 // Progress by week, month or session (Albert, Dec 26). Your choice is remembered.
