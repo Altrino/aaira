@@ -55,7 +55,7 @@ INPUTS = {
     "brake_off_m": ("End of brake release", "Too early", "Too late"),
     "throttle_on_m": ("Throttle pickup", "Too early", "Too late"),
 }
-KEEP = [*INPUTS, "min_kmh", "entry_kmh", "throttle_lift", "coast_m", "grip_entry_pct", "grip_exit_pct"]
+KEEP = [*INPUTS, "min_kmh", "entry_kmh", "throttle_lift", "full_throttle_m", "grip_entry_pct", "grip_exit_pct"]
 MEASURED = 2           # raise when a run gets new numbers: sessions still on disk are measured again, deleted ones keep what they have
 SLIDE_DPS = 8.0        # turning this much faster (deg/s) than sideways grip explains = sliding (an estimate: laps have no tire slip)
 ARC = ("arc_m", "grip_g")
@@ -288,12 +288,14 @@ def low_min_speed(corners: list[dict]) -> dict:
             "late_then_more": compare([x["more_brake"] for x in braked if x["late"]], [x["more_brake"] for x in braked if not x["late"]])}
 
 
-ETHOS = {               # the Driving Ethos's five ways to lose time -> number, which side of your usual, least normal spread
-    "speed": {"slowed": None, "coasted": ("coast_m", 1, 3), "throttle": ("throttle_on_m", 1, 3)},
-    "unused": {"way_in": ("grip_entry_pct", -1, 1), "way_out": ("grip_exit_pct", -1, 1)},
-    "overused": {"slid": ("slide_m", 1, 3)},
-    "path": {"tight": ("arc_m", -1, 0.5), "long": ("path_m", 1, 0.3)},
-    "exit": {"slow": ("exit_kmh", -1, 0.5)}}
+# The Driving Ethos's five ways to lose time: part -> the numbers that show it (number, which side of your usual, least
+# normal spread). Coasting isn't a part of its own (Albert, Dec 27): it counts where it ends up, as overslowed or late throttle.
+ETHOS = {
+    "speed": {"slowed": [("min_kmh", -1, 0.5)], "throttle": [("throttle_on_m", 1, 3), ("full_throttle_m", 1, 3)]},
+    "unused": {"way_in": [("grip_entry_pct", -1, 1)], "way_out": [("grip_exit_pct", -1, 1)]},
+    "overused": {"slid": [("slide_m", 1, 3)]},
+    "path": {"tight": [("arc_m", -1, 0.5)], "long": [("path_m", 1, 0.3)]},
+    "exit": {"slow": [("exit_kmh", -1, 0.5)]}}
 
 
 def ethos(corners: list[dict]) -> dict:
@@ -307,14 +309,15 @@ def ethos(corners: list[dict]) -> dict:
             continue
         cut, arc, grip = np.quantile([r["t"] for r in runs], 1 - EDGE), np.median([r["arc_m"] for r in runs]), np.median([r["grip_g"] for r in runs])
         usual = {}
-        for key, _, least in [("min_kmh", -1, 0.5), *(p for kind in ETHOS.values() for p in kind.values() if p)]:
+        for key, _, least in (n for parts in ETHOS.values() for ns in parts.values() for n in ns):
             v = [r[key] for r in runs if r[key] is not None]
             if len(v) >= MIN_RUNS:
                 usual[key] = float(np.median(v)), max(spread(v), least)
-        off = lambda r, key, side: key in usual and r[key] is not None and side * (r[key] - usual[key][0]) / usual[key][1] > 1
+        off = lambda r, ns: any(k in usual and r[k] is not None and side * (r[k] - usual[k][0]) / usual[k][1] > 1 for k, side, _ in ns)
         for r in runs:
-            rows.append((bool(r["t"] >= cut), {kind: {k: off(r, *p[:2]) if p else off(r, "min_kmh", -1) and split_drop(r, arc, grip) in ("overslowed", "both")
-                                                     for k, p in parts.items()} for kind, parts in ETHOS.items()}))
+            seen = {kind: {part: off(r, ns) for part, ns in parts.items()} for kind, parts in ETHOS.items()}
+            seen["speed"]["slowed"] &= split_drop(r, arc, grip) in ("overslowed", "both")      # a lower min speed the arc didn't need
+            rows.append((bool(r["t"] >= cut), seen))
     slow, rest = [x for is_slow, x in rows if is_slow], [x for is_slow, x in rows if not is_slow]
     out = {}
     for kind, parts in ETHOS.items():
