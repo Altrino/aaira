@@ -32,7 +32,8 @@
   #profile .two { display:grid; grid-template-columns:1fr 1fr; gap:14px; } #profile .good { border-top:4px solid var(--ok); } #profile .bad { border-top:4px solid var(--run); }
   .trait { padding:8px 0; border-top:1px solid var(--line); } .trait > b { display:block; font-size:14.5px; } .trait span { font-size:13.5px; } .trait em { display:block; font-style:normal; font-size:12.5px; color:var(--mute); }
   .progHead { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:6px; } .progHead h3 { margin:0 !important; }
-  .ask { display:grid; grid-template-columns:210px 1fr; gap:14px; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
+  .coach { display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:8px 32px; } .coach h4 { margin:0 0 4px !important; font-size:14.5px !important; } .coach dl { margin:0; font-size:13.5px; } .coach dt { font-size:12.5px; color:var(--mute); margin-top:8px; } .coach dd { margin:0; }
+  .ask small { font-size:12.5px; } .ask { display:grid; grid-template-columns:270px 1fr; gap:14px; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
   .split { display:flex; gap:3px; font-size:13px; } .split > div { min-width:92px; } .split i { display:block; height:12px; border-radius:3px; margin-bottom:4px; }
   .sizes { display:flex; gap:32px; font-size:13.5px; } .sizes b { font-size:20px; }
   #profile h4 + .trends { margin-top:6px; } .trends { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:18px; } .trend svg { display:block; width:100%; } .trend .big { font-size:26px; font-weight:650; } .trend small { font-size:14px; font-weight:500; }
@@ -960,6 +961,7 @@ function hotLine(r) {                     // the hovered run, drawn strong on th
 if (typeof REMOTE !== "undefined") document.getElementById("profLink").classList.add("hidden");   // home only: needs your lap files
 // Where a strength starts. Our own marks, not a comparison with other drivers: we have no data on them.
 const STRONG = {pace_pct:99, clean_pct:90, brake_m:3, one_go_pct:90};
+const PHASES = ["Way in", "Middle", "Way out"];
 const carName = c => c ? c.replace(/-/g, " ").replace(/\b(gt\d|gr\d+|r)\b/gi, x => x.toUpperCase()).replace(/^./, x => x.toUpperCase()) : "Unknown car";
 const trackName = g => pretty(g.split("_")[0].replace(/-/g, " "));
 const count = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? "" : "s"}`;
@@ -997,24 +999,50 @@ function profTraits(P) {
   if (P.cold && P.cold.clear) bad.push([null, "you start cold", "You start cold", `Your first 3 counted laps lose <b>${P.cold.s.toFixed(2)} s</b> a corner to the rest.`, `${P.cold.slower} of ${count(P.cold.sessions, "session")}`]);
   return {good, bad};
 }
-const FIRST = {                          // what a coach would have you work on first, for your biggest weakness
-  more_brake_s:"Hit your usual brake point, then brake the way you do on your best runs, without adding extra.",
-  tight_s:"Use the whole track on the way in, so the car doesn't have to turn as tightly at the slowest point.",
-  pace_pct:"Pick one corner in Focus Mode and repeat your best run there.", brake_m:"Pick one brake marker per corner and hit it every lap.",
-  one_go_pct:"Wait a moment longer, then go to throttle once.", clean_pct:"Leave a little margin in the corners where you lose big."};
+// What a coach adds to a number: why it costs time (from our Driving Ethos) and what to try. Fixed text, not AI.
+const COACH = {
+  more_brake_s:{why:"Speed you throw away on the way in has to be built up again on the way out. When you brake late there is less room, so it's natural to add pedal, and the car ends up slower than the corner needs.",
+    first:"Hit your usual brake point, then brake the way you do on your best runs, without adding extra.", know:"Overbraking, per 10 corners"},
+  tight_s:{why:"The tighter the arc, the less speed the car can hold with the same grip. A rounder arc lets min speed rise without asking more of the tires.",
+    first:"Use the whole track on the way in, so the car doesn't have to turn as tightly at its slowest point.", know:"Tight arcs, per 10 corners"},
+  pace_pct:{why:"A best you can't repeat is time you already know how to find.", first:"Pick one corner in Focus Mode and repeat your best run there.", know:"Repeating your best"},
+  brake_m:{why:"Everything after the brake point depends on it. When it moves, the rest of the corner has to adapt.", first:"Pick one brake marker per corner and hit it every lap.", know:"Brake point variation"},
+  one_go_pct:{why:"Lifting again usually means the throttle came before the car was ready, and it costs you all the way out.", first:"Wait a moment longer, then go to throttle once.", know:"One go to throttle"},
+  clean_pct:{why:"One big loss undoes many good corners.", first:"Leave a little margin in the corners where you lose big.", know:"Clean corners"}};
+const EXAMPLE = {more_brake_s:"more_brake", tight_s:"tight"};
+function profExample(e) {                // one real run of yours against your best there
+  const by = (v, dp, u, more, less) => `<b>${Math.abs(v).toFixed(dp)}${u}</b> ${v > 0 ? more : less}`, bits = [];
+  if (e.late) bits.push(`you braked ${by(e.brake_on_m, 0, " m", "later", "earlier")}`);
+  if (e.brake_sum_pct >= 3) bits.push(`you used <b>${e.brake_sum_pct.toFixed(0)}%</b> more brake`);
+  if (e.arc_m <= -2) bits.push(`your arc was tighter, a <b>${e.arc.toFixed(0)} m</b> radius instead of ${e.best_arc.toFixed(0)} m`);
+  bits.push(`min speed was ${by(e.min_kmh, 0, " km/h", "higher", "lower")}`);
+  return `<b>${esc(trackName(e.group))} ${esc(e.corner)}, lap ${+e.lap}.</b> Compared with your best run there (lap ${+e.best_lap}), ${listed(bits)}. It cost <b>${e.lost_s.toFixed(2)} s</b>.
+    <a onclick="profOpen()" data-e="${esc(JSON.stringify([e.group, e.session, e.corner, e.lap]))}" tabindex="0">See both runs in My lines</a>`;
+}
+function profOpen() {
+  const [group, session, corner, lap] = JSON.parse(event.currentTarget.dataset.e);
+  Object.assign(LINES, {way:""}, {group, session, corner, run:`${session}_lap${lap}#0`, run_session:session}); goLines();
+}
+function profCoach(P, bad) {
+  const xs = bad.filter(x => COACH[x[0]]).slice(0, 2);
+  if (!xs.length) return "";
+  return `<div class="card"><h3>What a coach would tell you</h3><div class="coach">${xs.map((x, i) => { const c = COACH[x[0]], e = P.examples[EXAMPLE[x[0]]];
+    return `<div><h4>${i + 1}. ${x[2]}</h4><dl><dt>Why it costs time</dt><dd>${c.why}</dd>${e ? `<dt>A clear example from your laps</dt><dd>${profExample(e)}</dd>` : ""}<dt>Try this</dt><dd>${c.first}</dd><dt>It's working when</dt><dd>"${c.know}" improves below.</dd></dl></div>`; }).join("")}</div></div>`;
+}
 const splitBar = parts => `<div class="split">${parts.filter(p => p[1] >= 0.5).map(([name, pct, col, tip]) => `<div style="flex:${pct} 1 0" title="${esc(tip || "")}"><i style="background:${col}"></i><b>${pct.toFixed(0)}%</b> ${name}</div>`).join("")}</div>`;
 const CAUSE = {more_brake:"Braked more than usual", late:"Braked later than usual", early:"Braked earlier than usual", tight:"Turned a tighter arc", slow_in:"Arrived slower"};
+const LINK = {more_brake:"braking more than usual", late:"braking late", early:"braking early", tight:"a tighter arc", slow_in:"arriving slower"};
 function profWhere(P) {
-  const y = P.you, l = P.low.reasons, n = l.overslowed + l["tighter arc"] + l.both, rows = [], lap = P.points.reduce((a, p) => a + p.lap_s, 0) / P.points.length;
-  rows.push(["Everyday driving or big losses?", splitBar([["small everyday losses", 100 - y.mistakes_pct, "#3b6fd8"], ["big losses", y.mistakes_pct, "#d6453d", "More than 0.3 s over your usual, or an incident"]])]);
-  rows.push(["How big are they?", `<div class="sizes"><div><b>${y.small_s.toFixed(2)} s</b> a corner, everyday<br><span class="mute">About ${lap.toFixed(1)} s a lap between your usual corners and your best ones</span></div>${
-    y.big_s ? `<div><b>${y.big_s.toFixed(2)} s</b> for a big loss, on average<br><span class="mute">About one in every ${Math.round(y.big_every)} corners</span></div>` : ""}</div>`]);
+  const y = P.you, l = P.low.reasons, n = l.overslowed + l["tighter arc"] + l.both, rows = [];
+  rows.push(["Everyday driving or mistakes?", splitBar([["small everyday losses", 100 - y.mistakes_pct, "#3b6fd8"], ["big losses", y.mistakes_pct, "#d6453d", "More than 0.3 s over your usual, or an incident"]]),
+    `About ${y.small_s.toFixed(2)} s a corner everyday${y.big_s ? `, ${y.big_s.toFixed(2)} s for a big loss` : ""}.`]);
+  if (y.phases) rows.push(["Which part of the corner?", splitBar(PHASES.map((p, i) => [p.toLowerCase(), y.phases[i], ["#3b6fd8", "#6b7280", "#7c3aed"][i], ["Corner start to the slowest point", "Slowest point to full throttle", "Full throttle to the next corner"][i]])),
+    "Speed lost earlier keeps costing you on the way out."]);
+  const linked = Object.entries(P.low.causes).filter(c => c[1].clear).sort((a, b) => (b[1].pct - b[1].other_pct) - (a[1].pct - a[1].other_pct));
   if (n) rows.push(["Why is min speed low?", splitBar([["overslowed", 100 * l.overslowed / n, "#d6453d", "About your usual arc, but less grip used: the car could have gone faster there"],
-    ["tighter arc", 100 * l["tighter arc"] / n, "#3b6fd8", "The car turned tighter at the slowest point, which needs a lower speed: line or rotation, not overslowing"], ["both", 100 * l.both / n, "#6b7280"]])]);
-  const cs = Object.entries(P.low.causes).sort((a, b) => (b[1].pct - b[1].other_pct) - (a[1].pct - a[1].other_pct));
-  if (cs.length) rows.push(["What was different in those runs?", `<table class="case prof"><tr><th>What you did</th><th class="n">Lowest min speed runs</th><th class="n">Your other runs</th><th></th></tr>${cs.map(([k, c]) =>
-    `<tr><td>${CAUSE[k]}</td><td class="n"><b>${c.pct.toFixed(0)}%</b></td><td class="n">${c.other_pct.toFixed(0)}%</td><td>${c.clear ? `<b style="color:#9b2c22">Clear link</b>` : `<span class="mute">No clear link</span>`}</td></tr>`).join("")}</table>`]);
-  return `<div class="card"><h3>Where your time goes</h3>${rows.map(([q, b]) => `<div class="ask"><span>${q}</span>${b}</div>`).join("")}</div>`;
+    ["tighter arc", 100 * l["tighter arc"] / n, "#3b6fd8", "The car turned tighter at the slowest point, which needs a lower speed: line or rotation, not overslowing"], ["both", 100 * l.both / n, "#6b7280"]]),
+    linked.length ? `Goes with ${listed(linked.slice(0, 2).map(([k]) => LINK[k]))}.` : ""]);
+  return `<div class="card"><h3>Where your time goes</h3>${rows.map(([q, b, so]) => `<div class="ask"><span><b>${q}</b><br><small class="mute">${so}</small></span>${b}</div>`).join("")}</div>`;
 }
 // Progress by week, month or session (Albert, Dec 26). Your choice is remembered.
 const PROF = {by:"week", data:null};
@@ -1053,6 +1081,12 @@ function profDetails(P) {
     h.clear ? `<b>+${h.cost_s.toFixed(2)} s</b>` : `<span class="mute">${h.cost_s < -2.5 * h.se ? "faster" : "no clear cost"}</span>`}</div></td>`;
   const drop = (title, hint, body) => `<details class="card"><summary><b>${title}</b> <span class="mute">${hint}</span></summary>${body}</details>`;
   const out = [];
+  const y = P.you, lap = P.points.reduce((a, p) => a + p.lap_s, 0) / P.points.length;
+  out.push(drop("How big your losses are", `about ${y.small_s.toFixed(2)} s in an everyday corner`, `<div class="sizes"><div><b>${y.small_s.toFixed(2)} s</b> a corner, everyday<br><span class="mute">About ${lap.toFixed(1)} s a lap between your usual corners and your best ones</span></div>${
+    y.big_s ? `<div><b>${y.big_s.toFixed(2)} s</b> for a big loss, on average<br><span class="mute">About one in every ${Math.round(y.big_every)} corners</span></div>` : ""}</div>`));
+  const cs = Object.entries(P.low.causes).sort((a, b) => (b[1].pct - b[1].other_pct) - (a[1].pct - a[1].other_pct));
+  if (cs.length) out.push(drop("When your min speed is low", "what you did differently in those runs", `<table class="case prof"><tr><th>What you did</th><th class="n">Lowest min speed runs</th><th class="n">Your other runs</th><th></th></tr>${cs.map(([k, c]) =>
+    `<tr><td>${CAUSE[k]}</td><td class="n"><b>${c.pct.toFixed(0)}%</b></td><td class="n">${c.other_pct.toFixed(0)}%</td><td>${c.clear ? `<b style="color:#9b2c22">Clear link</b>` : `<span class="mute">No clear link</span>`}</td></tr>`).join("")}</table>`));
   if (P.habits.length) out.push(drop("Your inputs", "what each one costs when you do more or less of it than usual", `<table class="case prof">${Object.values(by).map(([a, b]) => `<tr><td>${a.input}</td>${cell(a)}${cell(b)}</tr>`).join("")}</table>`));
   out.push(drop("Car by car", "do you drive them all the same way?", `<table class="case prof"><tr><th>Car</th><th class="n">Laps</th>${FOLLOW.map(f => `<th class="n" title="${esc(f[5])}">${f[1]}</th>`).join("")}</tr>
     ${P.cars.map(c => `<tr><td>${esc(carName(c.car))}</td><td class="n">${c.laps}</td>${FOLLOW.map(([k, , u, dp]) => `<td class="n">${c[k] === null ? "" : c[k].toFixed(dp).replace(/^-(0\.?0*)$/, "$1") + u}</td>`).join("")}</tr>`).join("")}</table>`));
@@ -1062,7 +1096,7 @@ function profDetails(P) {
   out.push(drop("In your real car", "what to take with you", `<ul><li><b>Worth looking for there:</b> whether you add extra brake after braking late, and how well you repeat your best.</li>
     <li><b>Won't carry over:</b> brake points, pedal pressure and speeds. You also feel grip there that the sim can't give you.</li>
     <li><b>Check it, don't assume it:</b> compare your min speed between your fast and usual laps on a GPS lap timer. Build speed up in small steps.</li></ul>`));
-  out.push(drop("How this is measured", "", `<ul><li>From your laps, by plain code, not AI. Your labels aren't used in any score.</li><li>Warm-up laps, staged mistakes and reset practice are left out.</li>
+  out.push(drop("How this is measured", "", `<ul><li>From your laps, by plain code, not AI. The coaching advice is fixed text based on our Driving Ethos. Your labels aren't used in any score.</li><li>Warm-up laps, staged mistakes and reset practice are left out.</li>
     <li>You're compared with your own best. What counts as a strength is our own mark, not a ranking against other drivers.</li>${P.skipped.length ? `<li title="${esc(P.skipped.map(s => `${s.session}: ${s.why}`).join("\n"))}">${count(P.skipped.length, "session")} couldn't be read.</li>` : ""}</ul>`));
   return out.join("");
 }
@@ -1081,10 +1115,10 @@ async function goProfile() {
   box.innerHTML = `
     <div class="hero"><div class="mute">Driver profile</div>
       <h1>You're ${adj.length ? listed(adj) : "still finding your rhythm"}.${top ? ` Your main weakness: ${top[1]}.` : ""}</h1>
-      <p>${y.mistakes_pct < 50 ? `Most of what you lose is small: about <b>${y.small_s.toFixed(2)} s</b> a corner.` : `Most of what you lose comes from big losses${y.big_s ? `, about <b>${y.big_s.toFixed(2)} s</b> each` : ""}.`}${top && FIRST[top[0]] ? ` <b>Work on this first:</b> ${FIRST[top[0]][0].toLowerCase() + FIRST[top[0]].slice(1)}` : ""}</p>
+      <p>${y.mistakes_pct < 50 ? `Most of what you lose is small: about <b>${y.small_s.toFixed(2)} s</b> a corner.` : `Most of what you lose comes from big losses${y.big_s ? `, about <b>${y.big_s.toFixed(2)} s</b> each` : ""}.`}${top && COACH[top[0]] ? ` <b>Work on this first:</b> ${COACH[top[0]].first[0].toLowerCase() + COACH[top[0]].first.slice(1)}` : ""}</p>
       <div class="facts">${[[F.laps, "laps"], [Math.round(F.km), "km"], [F.tracks, "tracks"], [P.cars.length, "cars"], [F.sessions, "sessions"]].map(([n, w]) => `<span><b>${n.toLocaleString()}</b> ${n === 1 ? w.replace(/s$/, "") : w}</span>`).join("")}<span class="mute">since ${since}</span></div></div>
     <div class="two">${side("What you do well", "good", good)}${side("What holds you back", "bad", bad)}</div>
-    ${profWhere(P)}<div class="card" id="profProg">${profProgress(P)}</div>
+    ${profCoach(P, bad)}${profWhere(P)}<div class="card" id="profProg">${profProgress(P)}</div>
     <h2>Details</h2>${profDetails(P)}`;
 }
 
