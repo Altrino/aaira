@@ -1064,7 +1064,7 @@ function profEthos(P) {
     <p class="mute">How often each loss shows in your slowest fifth of runs. Longer bar = more often. One run can show several.</p>
     ${rows.map(([k, name, parts, how, why]) => { const e = E[k], sure = how === "Measured";
       const cut = [...Object.entries(parts).map(([p, [word, col]]) => [word, e.parts[p], col]), ["both", e.parts.more, "#4b5563"]].filter(c => c[1] >= 0.5).sort((a, b) => b[1] - a[1]);
-      return `<div class="eth"><div class="ehead"><b>${name}</b><small class="mute">${e.pct.toFixed(0)}%, against ${e.other_pct.toFixed(0)}% in your other runs${e.clear ? "" : ": no clear difference"}</small>
+      return `<div class="eth"><div class="ehead"><b>${name}</b><small class="mute">${e.pct.toFixed(0)}% seen, ${(100 - Math.round(e.pct)).toFixed(0)}% ${sure ? "not seen" : "can't say"} · your other runs: ${e.other_pct.toFixed(0)}% seen${e.clear ? "" : ", no clear difference"}</small>
           <span class="how ${sure ? "ok" : ""}" title="${esc(why)}">${sure ? "✓ " : how === "Partly" ? "~ " : "? "}${how}</span></div>
         <div class="ebar" style="width:${e.pct}%">${cut.map(([w, v, col]) => `<i style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}</div><div class="ekey mute"></div></div>`; }).join("")}
     <details class="eth"><summary class="mute">Not measured yet: ${ETHOS_MISSING.length} more ideas</summary>${ETHOS_MISSING.join(", ")}.</details></div>`;
