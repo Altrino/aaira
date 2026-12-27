@@ -35,6 +35,9 @@
   .coach { display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:8px 32px; } .coach h4 { margin:0 0 4px !important; font-size:14.5px !important; } .coach dl { margin:0; font-size:13.5px; } .coach dt { font-size:12.5px; color:var(--mute); margin-top:8px; } .coach dd { margin:0; }
   .ask small { font-size:12.5px; } .ask { display:grid; grid-template-columns:270px 1fr; gap:14px; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
   .split { display:flex; gap:3px; font-size:13px; } .split > div { min-width:92px; } .split i { display:block; height:12px; border-radius:3px; margin-bottom:4px; }
+  .ask.eth { grid-template-columns:270px 1fr 104px; font-size:13px; } .ebar { position:relative; height:12px; margin-bottom:4px; background:#e9ecf1; border-radius:3px; } .ebar i { display:block; height:100%; border-radius:3px; background:#8a93a3; } .ebar i.clear { background:var(--run); }
+  .ebar u { position:absolute; top:-4px; bottom:-4px; width:3px; margin-left:-1px; background:var(--ink); outline:1.5px solid #fff; } .tick { display:inline-block; width:3px; height:14px; background:var(--ink); vertical-align:-2px; margin:0 2px; }
+  .how { justify-self:end; font-size:12px; white-space:nowrap; padding:2px 8px; border-radius:9px; background:#fdf0d5; color:#7a4b00; } .how.ok { background:#e5f4ea; color:#17663a; } .missing { display:flex; flex-wrap:wrap; gap:5px; } .missing span { font-size:12px; padding:2px 8px; border-radius:9px; background:#f1f3f7; color:#4b5563; }
   .sizes { display:flex; gap:32px; font-size:13.5px; } .sizes b { font-size:20px; }
   #profile h4 + .trends { margin-top:6px; } .trends { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:18px; } .trend svg { display:block; width:100%; } .trend .big { font-size:26px; font-weight:650; } .trend small { font-size:14px; font-weight:500; }
   .say { font-size:12.5px; color:var(--mute); } .say.better { color:#17663a; font-weight:600; } .say.worse { color:#9b2c22; font-weight:600; }
@@ -1044,6 +1047,25 @@ function profWhere(P) {
     linked.length ? `Goes with ${listed(linked.slice(0, 2).map(([k]) => LINK[k]))}.` : ""]);
   return `<div class="card"><h3>Where your time goes</h3>${rows.map(([q, b, so]) => `<div class="ask"><span><b>${q}</b><br><small class="mute">${so}</small></span>${b}</div>`).join("")}</div>`;
 }
+// You against our Driving Ethos (Albert, Dec 27): its five ways to lose time, and what the laps can't show. Only ever against your own runs.
+const ETHOS = [                          // kind, name, its parts, how well laps show it, why not better
+  ["speed", "Speed thrown away", {slowed:"overslowed", coasted:"coasted", throttle:"late throttle"}, "Measured", ""],
+  ["unused", "Grip left unused", {way_in:"way in", way_out:"way out"}, "Partly", "Compared with the most grip you have shown, not the car's real limit. Wrong gear and abrupt inputs aren't counted"],
+  ["overused", "Grip overused", {slid:"slid more than usual"}, "Rough guess", "Guessed from how fast the car turns. The laps have no tire slip"],
+  ["path", "Path out of balance", {tight:"too tight", long:"too long"}, "Measured", ""],
+  ["exit", "Exit compromised", {slow:"slower where your best run is flat out"}, "Measured", "Often the result of an earlier loss"]];
+const ETHOS_MISSING = ["Camber, crests and compressions", "Smooth weight transfer", "Whether your line suits the car", "Pedals and steering working together", "Steering rate", "Rotation carried over from the last corner", "Giving up a corner for a better exit"];
+function profEthos(P) {
+  const E = P.ethos, rows = ETHOS.filter(e => E[e[0]]);
+  if (!rows.length) return "";
+  return `<div class="card"><h3>You against our Driving Ethos</h3>
+    <p>How often each kind of loss shows in your slowest fifth of runs. The <i class="tick"></i> mark is your other runs, so this is you against yourself. One run can show several.</p>
+    ${rows.map(([k, name, parts, how, why]) => { const e = E[k], ps = Object.entries(e.parts).sort((a, b) => b[1] - a[1]);
+      return `<div class="ask eth"><span><b>${name}</b><br><small class="mute">${ps.map(([p, v]) => parts[p] + (ps.length > 1 ? ` ${v.toFixed(0)}%` : "")).join(", ")}</small></span>
+        <div><div class="ebar"><i class="${e.clear ? "clear" : ""}" style="width:${e.pct}%"></i><u style="left:${e.other_pct}%"></u></div><b>${e.pct.toFixed(0)}%</b> slowest runs, ${e.other_pct.toFixed(0)}% others${e.clear ? "" : `<span class="mute">, no clear difference</span>`}</div>
+        <span class="how ${how === "Measured" ? "ok" : ""}" title="${esc(why)}">${how === "Measured" ? "✓ " : how === "Partly" ? "~ " : "? "}${how}</span></div>`; }).join("")}
+    <div class="ask eth"><span><b>Not measured yet</b><br><small class="mute">Also in the Ethos</small></span><div class="missing">${ETHOS_MISSING.map(m => `<span>${m}</span>`).join("")}</div><span class="how">✕ Missing</span></div></div>`;
+}
 // Progress by week, month or session (Albert, Dec 26). Your choice is remembered.
 const PROF = {by:"week", data:null};
 try { PROF.by = localStorage.getItem("profBy") || "week"; } catch (e) {}
@@ -1118,7 +1140,7 @@ async function goProfile() {
       <p>${y.mistakes_pct < 50 ? `Most of what you lose is small: about <b>${y.small_s.toFixed(2)} s</b> a corner.` : `Most of what you lose comes from big losses${y.big_s ? `, about <b>${y.big_s.toFixed(2)} s</b> each` : ""}.`}${top && COACH[top[0]] ? ` <b>Work on this first:</b> ${COACH[top[0]].first[0].toLowerCase() + COACH[top[0]].first.slice(1)}` : ""}</p>
       <div class="facts">${[[F.laps, "laps"], [Math.round(F.km), "km"], [F.tracks, "tracks"], [P.cars.length, "cars"], [F.sessions, "sessions"]].map(([n, w]) => `<span><b>${n.toLocaleString()}</b> ${n === 1 ? w.replace(/s$/, "") : w}</span>`).join("")}<span class="mute">since ${since}</span></div></div>
     <div class="two">${side("What you do well", "good", good)}${side("What holds you back", "bad", bad)}</div>
-    ${profCoach(P, bad)}${profWhere(P)}<div class="card" id="profProg">${profProgress(P)}</div>
+    ${profCoach(P, bad)}${profWhere(P)}${profEthos(P)}<div class="card" id="profProg">${profProgress(P)}</div>
     <h2>Details</h2>${profDetails(P)}`;
 }
 
