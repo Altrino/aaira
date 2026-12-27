@@ -35,7 +35,8 @@
   .coach { display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:8px 32px; } .coach h4 { margin:0 0 4px !important; font-size:14.5px !important; } .coach dl { margin:0; font-size:13.5px; } .coach dt { font-size:12.5px; color:var(--mute); margin-top:8px; } .coach dd { margin:0; }
   .ask small { font-size:12.5px; } .ask { display:grid; grid-template-columns:270px 1fr; gap:14px; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
   .split { display:flex; gap:3px; font-size:13px; } .split > div { min-width:92px; } .split i { display:block; height:12px; border-radius:3px; margin-bottom:4px; }
-  .eth { padding:8px 0; } .eth > span { display:block; margin-bottom:8px; } .eth small { font-size:12.5px; }
+  .eth { padding:8px 0; } .ehead { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:6px; }
+  .used { color:var(--mute); white-space:nowrap; display:flex; align-items:center; gap:7px; font-variant-numeric:tabular-nums; } .used i { width:70px; height:6px; border-radius:3px; background:#e5e7eb; overflow:hidden; } .used u { display:block; height:100%; background:#6b7280; } .eth small { font-size:12.5px; }
   .ebar { display:flex; gap:3px; } .ebar i { flex-basis:0; min-width:max-content; box-sizing:border-box; height:38px; padding:3px 7px; border-radius:4px; font-style:normal; font-size:12px; line-height:16px; white-space:nowrap; color:#fff; } .ebar i.pale { color:#374151; }
   .ebar b { display:block; font-size:13px; }
   .efoot { font-size:12.5px; margin:6px 0 0; }
@@ -1067,6 +1068,7 @@ function setTop(n) { PROF.top = n; try { localStorage.setItem("ethosTop", n); } 
 function setEthosBy(by) { PROF.ethos = by; try { localStorage.setItem("ethosBy", by); } catch (e) {} drawEthos(); }
 function drawEthos() { document.getElementById("ethosTop").innerHTML = profEthos(PROF.data); document.getElementById("ethosBy").innerHTML = profEthosBy(PROF.data); }
 const segBar = (now, xs, fn) => `<span class="seg">${xs.map(([k, n]) => `<button class="${k === now ? "on" : ""}" aria-pressed="${k === now}" onclick="${fn}(${typeof k === "number" ? k : `'${k}'`})">${n}</button>`).join("")}</span>`;
+const used = (n, all) => `<small class="used" title="${esc(`${n.toLocaleString()} runs counted here. Left out: ${PROF.top ? `runs outside your top ${PROF.top}, ` : ""}the fastest run itself, runs with an incident, corners with too few clean runs, and runs that don't record this`)}"><i><u style="width:${100 * n / all}%"></u></i>${n.toLocaleString()} of ${all.toLocaleString()} runs</small>`;
 function profEthos(P) {
   const V = ethosNow(P), E = V.all, rows = ETHOS.filter(e => E[e[0]]), all = P.ethos[0].corners, top = PROF.top ? `top ${PROF.top} runs` : "runs";
   return `<div class="progHead"><h3>You against our Driving Ethos</h3>${segBar(PROF.top, [3, 5, 10, 20, 0].map(n => [n, n ? "Top " + n : "All"]), "setTop")}</div>
@@ -1074,7 +1076,7 @@ function profEthos(P) {
     ${rows.map(([k, name, what, also, sure, note]) => { const e = E[k], gap = e.match - e.chance, vs = Math.abs(gap) > 2 * Math.sqrt(e.chance * (100 - e.chance) / e.n) ? Math.sign(gap) : 0;     // clear only beyond 2 standard errors
       const more = k === "braking" ? Object.entries(BRAKE_WAYS).map(([m, w]) => `${w} ${(100 - e.also[m]).toFixed(0)}%`) : Object.entries(also).filter(([m]) => m in e.also).map(([m, w]) => `${w} ${e.also[m].toFixed(0)}%`);
       const cut = Object.entries(e.why).filter(c => c[1] >= 0.5).sort((a, b) => (a[0] === "none") - (b[0] === "none") || b[1] - a[1]).map(([w, v]) => [ETHOS_WHY[w][0], v, ETHOS_WHY[w][1], w === "none"]);
-      return `<div class="eth"><span title="${esc([note, more.length ? (k === "braking" ? "Misses: " : "Also matching: ") + more.join(", ") : ""].filter(Boolean).join(". "))}"><b>${name}</b> <small class="mute">${what}${sure ? ` · ${sure}` : ""}</small></span>
+      return `<div class="eth"><div class="ehead"><span title="${esc([note, more.length ? (k === "braking" ? "Misses: " : "Also matching: ") + more.join(", ") : ""].filter(Boolean).join(". "))}"><b>${name}</b> <small class="mute">${what}${sure ? ` · ${sure}` : ""}</small></span>${used(e.n, V.total)}</div>
         <div class="ebar">${[[`match · ${vs < 0 ? "below" : vs ? "above" : "about"} luck (${e.chance.toFixed(0)}%)`, e.match, vs < 0 ? "#b7dfc6" : "#1f7a4d", vs < 0], ...cut].map(([w, v, col, pale]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}</div></div>`; }).join("") || `<p>Not enough runs for this yet. Pick a smaller number.</p>`}
     ${rows.length ? `<p class="mute efoot">Luck = how often any two of your runs match. Pale green = clearly below it.</p>` : ""}
     <details class="efoot"><summary class="mute">Not measured yet: ${ETHOS_MISSING.length} more ideas</summary>${ETHOS_MISSING.join(", ")}.</details>`;
@@ -1086,7 +1088,7 @@ function profEthosBy(P) {
     const i = Math.max(0, Math.min(HEAT.length - 1, Math.floor((v[0] - 30) / 60 * HEAT.length))); return `<td class="heat" title="Luck alone = about ${v[1].toFixed(0)}%"><i style="background:${HEAT[i]};color:${i > 4 ? "#fff" : "#13233f"}">${v[0].toFixed(0)}%</i></td>`; };
   return `<div class="progHead"><h3>Broken down</h3>${segBar(by, [["track", "By track"], ["car", "By car"], ["week", "By week"], ["month", "By month"]], "setEthosBy")}</div>
     <p class="mute">Share of your ${PROF.top ? `top ${PROF.top}` : ""} runs that match your optimum. Darker is better. Newest first.</p>
-    <table class="heatmap"><tr><th></th>${ETHOS.map(c => `<th>${c[1]}</th>`).join("")}</tr>${B[by].map(r => `<tr><td><b>${esc(name(r.key))}</b> <small class="mute">${count(r.n, "run")}</small></td>${ETHOS.map(c => cell(r.match[c[0]])).join("")}</tr>`).join("")}</table>`;
+    <table class="heatmap"><tr><th></th>${ETHOS.map(c => `<th>${c[1]}</th>`).join("")}</tr>${B[by].map(r => `<tr><td><b>${esc(name(r.key))}</b> <small class="mute">${r.n} of ${r.total} runs</small></td>${ETHOS.map(c => cell(r.match[c[0]])).join("")}</tr>`).join("")}</table>`;
 }
 // Progress by week, month or session (Albert, Dec 26). Your choice is remembered.
 const PROF = {by:"week", ethos:"track", top:5, data:null};

@@ -361,6 +361,7 @@ def ethos(corners: list[dict]) -> dict:
 def ethos_views(sessions: dict) -> dict:
     """For each number of top runs: the whole picture, then the same numbers for every track, car, week and month, newest first."""
     of = {"track": lambda s: group_of(s).split("_")[0], "car": car_of, "week": lambda s: window_of(s, "week"), "month": lambda s: window_of(s, "month")}
+    size = {s: sum(len(c["runs"]) for c in x["corners"]) for s, x in sessions.items()}      # every run, used or not
     out = {}
     for top in TOPS:
         got = {s: against_optimum(sessions[s]["corners"], top) for s in sorted(sessions, key=driven_at, reverse=True)}
@@ -368,8 +369,8 @@ def ethos_views(sessions: dict) -> dict:
         for s, corners in got.items():
             for k, name in of.items():
                 by[k].setdefault(name(s), []).extend(corners)
-        out[top] = {"corners": sum(map(len, got.values())), "all": ethos([c for x in got.values() for c in x]),
-                    "by": {k: [{"key": name, "n": sum(c["n"] for c in x), "match": {kind: [e["match"], e["chance"]] for kind, e in ethos(x).items()}}
+        out[top] = {"corners": sum(map(len, got.values())), "total": sum(size.values()), "all": ethos([c for x in got.values() for c in x]),
+                    "by": {k: [{"key": name, "n": sum(c["n"] for c in x), "total": sum(size[s] for s in size if of[k](s) == name), "match": {kind: [e["match"], e["chance"]] for kind, e in ethos(x).items()}}
                                for name, x in parts.items() if x] for k, parts in by.items()}}
     return out
 
