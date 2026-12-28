@@ -1043,27 +1043,28 @@ function profTraits(P) {
   return {good, bad};
 }
 // What a coach adds to a number: why it costs time (from our Driving Ethos) and what to try. Fixed text, not AI.
+// For a driver who is already fast: say where the time is, never explain the basics (Albert, Dec 28)
 const COACH = {
   early:{what:"braking too early", why:"Braking too early shapes the rest of the corner: you come off the brake sooner, turn in slower and have to steer more.", first:"Brake a little later, so you still have some brake left when you turn in."},
   late:{what:"braking too late", why:"It pushes everything after it back: the release, the slowest point and the throttle.", first:"Move your brake point a few meters earlier and keep the same pressure."},
   soft:{what:"too little brake pressure", why:"The car isn't slowed when you turn in, so the braking runs into the corner.", first:"Same brake point, harder first hit."},
-  hard:{what:"too much brake pressure", why:"More pedal than the corner needed. The speed you lose has to be built up again on the way out.", first:"Keep your brake point, use a little less pedal."},
+  hard:{what:"too much brake pressure", why:"It was more pedal than the corner needed.", first:"Keep your brake point, use a little less pedal."},
   tight:{what:"a tighter arc", why:"Turning in one short, tight part costs time unless the exit gets faster.", first:"Turn a little more evenly through the corner. Square it only when the exit gets faster."},
-  wide:{what:"running wide mid-corner", why:"You drive further, and there is less room left for the exit.", first:"Look at the inside earlier, and hold the brake a touch longer to help the nose in."},
+  wide:{what:"running wide mid-corner", why:"It uses up the room you want on the exit.", first:"Look at the inside earlier, and hold the brake a touch longer to help the nose in."},
   wide_out:{what:"running wide on exit", why:"The line ran out of room, so the throttle has to wait or come off again.", first:"Wait until you see the exit, then go to throttle once."},
   less_in:{what:"asking for less while trail braking", why:"The tires had more to give between turn-in and the slowest point.", first:"Keep some brake while you turn in, and turn until the front just starts to push."},
   less_out:{what:"asking for less on the way out", why:"The tires had more to give before full throttle.", first:"Squeeze to full throttle sooner once you've picked it up."},
-  held_on:{what:"holding the brake longer", why:"The throttle can't start until the brake is off, so a later release moves the whole exit back.", first:"Finish your braking a little sooner, then go straight to a little throttle."},
-  late_go:{what:"a late throttle pickup", why:"Every meter without throttle is speed you don't have on the way out.", first:"Pick up a little throttle as soon as the car is pointed at the exit, then squeeze."},
-  pedal_in:{what:"too much brake while turning", why:"The front tires can't brake that hard and turn too.", first:"Ease off the brake as you add steering."},
-  rotated:{what:"over-rotating on the way in", why:"A sliding rear scrubs speed, and the corner has to wait for the catch.", first:"Release the brake more slowly as you turn in."},
-  abs:{what:"more ABS", why:"With ABS working, the front tires have little left to turn with.", first:"Use slightly less peak pressure, and ease off before you turn in."},
-  pedal_out:{what:"too much throttle", why:"The tires spend their grip on power instead of turning.", first:"Match the throttle to how much steering you take off."},
+  held_on:{what:"holding the brake longer", why:"The time is in the last part of your braking.", first:"Finish your braking a little sooner, then go straight to a little throttle."},
+  late_go:{what:"a late throttle pickup", why:"That wait follows you down the whole straight.", first:"Pick up a little throttle as soon as the car is pointed at the exit, then squeeze."},
+  pedal_in:{what:"too much brake while turning", why:"The fronts were still busy braking when you asked them to turn.", first:"Ease off the brake as you add steering."},
+  rotated:{what:"over-rotating on the way in", why:"The rotation came faster than you could use it.", first:"Release the brake more slowly as you turn in."},
+  abs:{what:"more ABS", why:"Time in ABS is front grip you can't use to turn.", first:"Use slightly less peak pressure, and ease off before you turn in."},
+  pedal_out:{what:"too much throttle", why:"It was more throttle than the car could turn with.", first:"Match the throttle to how much steering you take off."},
   slid_power:{what:"sliding on the throttle", why:"A slide on power costs drive down the straight.", first:"Squeeze the throttle more slowly while you still have steering in."},
   pace_pct:{why:"A best you can't repeat is time you already know how to find.", first:"Pick one corner in Focus Mode and repeat your best run there."},
   brake_m:{why:"When it moves, the rest of the corner has to adapt.", first:"Pick one brake marker per corner and hit it every lap."},
   one_go_pct:{why:"The throttle came before the car was ready.", first:"Wait a moment longer, then go to throttle once."},
-  cold:{why:"Those laps count as much as the later ones.", first:"Use your warm-up laps to reach your usual brake points before you push."},
+  cold:{why:"You find your rhythm a few laps in.", first:"Use your warm-up laps to reach your usual brake points before you push."},
   clean_pct:{why:"One big loss undoes many good corners.", first:"Leave a little margin in the corners where you lose big."}};
 // What an example shows for each tip: the number that differs, from driver_profile.py: example()
 const SHOW = {early:e => [-e.brake_on_m, " m", "braked", "earlier"], late:e => [e.brake_on_m, " m", "braked", "later"], soft:e => [-100 * e.peak_brake, "%", "", "less brake pressure"], hard:e => [100 * e.peak_brake, "%", "", "more brake pressure"],
