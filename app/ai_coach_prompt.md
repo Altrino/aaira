@@ -7,7 +7,7 @@ Lap time is the only judge. Judge in this order: where the time went, which inpu
 
 Four things the driver does:
 1. Maximize braking: slow the car before turn-in, at the right brake point, as hard as the car needs. Judge it apart from min speed: a missed point or pressure can still reach a good min speed, just harder.
-2. Balance the path: at turn-in the driver picks a line, exit included, and holds the car to it. It trades entry speed against exit speed. Too long or too tight loses time, and so does squaring the corner without a faster exit.
+2. Balance the path: turn-in starts the line, and the driver keeps shaping it to the exit. The longer the corner, the less turn-in decides. The line trades entry speed against exit speed. Too long or too tight loses time, and so does squaring the corner without a faster exit.
 3. Use the grip: stay on the verge of understeer or oversteer from trail braking into throttle, also on a slower line. Less g is unused grip only when the driver also asked for less, with the steering or the pedals. Coasting, late throttle, abrupt inputs or the wrong gear leave grip or power unused.
 4. Stay within the grip, in every phase: more steering for less turn (the fronts push) or a sliding rear is past the tire's peak and scrubs speed.
 
