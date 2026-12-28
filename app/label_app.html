@@ -54,6 +54,25 @@
   table.prof { margin-top:6px; } table.prof th.n { text-align:right; }
   .hb { display:grid; grid-template-columns:64px minmax(30px,1fr) 88px; gap:6px; align-items:center; } .hb i { height:10px; background:#f1f3f7; border-radius:3px; overflow:hidden; }
   .hb u { display:block; height:100%; background:#8a93a3; } .hb u.clear { background:var(--run); }
+  .elab { display:none; }
+  /* the profile on a phone (Albert, Dec 28): one column, nothing wider than the screen, labels under the bars */
+  @media (max-width:700px) {
+    html { -webkit-text-size-adjust:100%; }
+    header { flex-wrap:wrap; gap:6px 10px; padding:8px 12px; } #hbar[style*="hidden"], #where:empty, #count:empty { display:none; } #tabs a { padding:9px 12px; }
+    #profile { padding:14px 12px 72px; gap:12px; grid-template-columns:minmax(0,1fr); } #profile h1 { font-size:23px; } #profile .facts { gap:4px 18px; } #profile .facts b { font-size:19px; }
+    #profile .two, #profile .esum, #profile .coach, #profile .ask, .calTwo { grid-template-columns:minmax(0,1fr); } #profile .coach { gap:20px; } #profile .esum { gap:12px; }
+    #profile .snap { display:grid; grid-template-columns:auto minmax(0,1fr); margin:0 0 4px; } #profile .snap select { max-width:none; margin:0; height:44px; font-size:16px; }
+    #profile .progHead { flex-wrap:wrap; } #profile .seg button { min-height:42px; padding:6px 12px; }
+    #profile .ehead { flex-wrap:wrap; gap:4px 12px; } #profile .ebar { gap:2px; } #profile .ebar i { min-width:3px; height:16px; padding:0; } #profile .ebar i > * { display:none; }
+    .elab { display:flex; flex-wrap:wrap; gap:3px 12px; margin-top:6px; font-size:13px; } .elab span { white-space:nowrap; } .elab u { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; }
+    #profile .trends { grid-template-columns:repeat(2, minmax(0,1fr)); gap:18px 14px; } #profile .trend .big { font-size:22px; }
+    #profile .heatmap, #profile .heatmap tbody { display:block; } #profile .heatmap tr { display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:3px; margin-bottom:8px; } #profile .heatmap tr > :first-child { grid-column:1 / -1; padding:0; white-space:normal; } #profile .heatmap tr:first-child > :first-child { display:none; }
+    #profile .heatmap th { font-size:11px; line-height:1.2; padding:0; align-self:end; overflow-wrap:anywhere; } #profile .heat { width:auto; } #profile .heat i { padding:9px 0; }
+    #home { grid-template-columns:minmax(0,1fr); padding:14px 12px 72px; } #home .card div:not(.bigbar), #home .row { flex-wrap:wrap; } #home > *, #home > * > .card { min-width:0; max-width:100%; } #home > div:not(.card) { grid-template-columns:minmax(0,1fr) !important; } #home table { display:block; overflow-x:auto; } #home .ms span { white-space:normal !important; } #home .card span { white-space:normal !important; } #home .ms .mute { order:3; flex:1 0 100% !important; } #home .ms b:last-of-type { margin-left:auto; }
+    #home table.need tbody { display:block; } #home table.need tr { display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; padding:6px 0; border-bottom:1px solid var(--line); } #home table.need td { border:0; width:auto !important; } #home table.need td:first-child { flex:1; } #home table.need td:nth-child(n+3) { flex:1 0 100%; } #home [style*="columns:"]:not([style*="grid"]) { columns:1 !important; }
+    #profile table.prof { display:block; overflow-x:auto; } #profile details > summary { padding:6px 0; }
+  }
+  #tapTip { position:fixed; left:12px; right:12px; bottom:16px; z-index:20; background:#1d2330; color:#fff; font-size:14px; padding:12px 14px; border-radius:10px; white-space:pre-line; }
   /* case study */
   #case { flex:1; min-height:0; overflow-y:auto; display:grid; gap:14px; align-content:start;
           padding:24px max(16px, calc((100% - 1080px) / 2)) 72px; }
@@ -971,7 +990,13 @@ function hotLine(r) {                     // the hovered run, drawn strong on th
 // ------------------------------------------------------------ profile (Albert, Dec 26)
 // An introduction to you as a driver: who you are, then the numbers, then the details. Whole-driver stats only, no
 // single corners (the other tabs do those). Built from the laps alone. Read-only.
-if (typeof REMOTE !== "undefined") document.getElementById("profLink").classList.add("hidden");   // home only: needs your lap files
+if (typeof REMOTE !== "undefined") document.getElementById("homeLink").insertAdjacentElement("afterend", document.getElementById("profLink"));   // the only two remote tabs, side by side
+if (matchMedia("(hover: none)").matches) document.getElementById("profile").addEventListener("click", e => {      // no mouse to hover with: a tap shows the explanation, the next one hides it
+  const old = document.getElementById("tapTip"); if (old) old.remove();
+  if (e.target.closest("button, a, select, summary")) return;
+  const at = e.target.closest("[title]"), dot = e.target.closest("g"), text = dot && dot.querySelector(":scope > title") ? dot.querySelector("title").textContent : at ? at.title : "";
+  if (text && !(old && old.textContent === text)) { const d = document.createElement("div"); d.id = "tapTip"; d.setAttribute("role", "status"); d.textContent = text; document.getElementById("profile").appendChild(d); }
+});
 // Where a strength starts. Our own marks, not a comparison with other drivers: we have no data on them.
 const STRONG = {pace_pct:99, clean_pct:90, brake_m:3, one_go_pct:90};
 const carName = c => c ? c.replace(/-/g, " ").replace(/\b(gt\d|gr\d+|r)\b/gi, x => x.toUpperCase()).replace(/^./, x => x.toUpperCase()) : "Unknown car";
@@ -1027,8 +1052,8 @@ function profExample(e) {                // one real run of yours against your b
   if (e.brake_sum_pct >= 3) bits.push(`<b>${e.brake_sum_pct.toFixed(0)}%</b> more brake`);
   if (e.arc_m <= -2) bits.push(`<b>${e.arc.toFixed(0)} m</b> radius instead of ${e.best_arc.toFixed(0)} m`);
   bits.push(`min speed ${by(e.min_kmh, 0, " km/h", "higher", "lower")}`);
-  return `<b>${esc(trackName(e.group))} ${esc(e.corner)}, lap ${+e.lap}.</b> Against lap ${+e.best_lap}: ${bits.join(", ")}. Cost <b>${e.lost_s.toFixed(2)} s</b>.
-    <a onclick="profOpen()" data-e="${esc(JSON.stringify([e.group, e.session, e.corner, e.lap]))}" tabindex="0">See both runs</a>`;
+  return `<b>${esc(trackName(e.group))} ${esc(e.corner)}, lap ${+e.lap}.</b> Against lap ${+e.best_lap}: ${bits.join(", ")}. Cost <b>${e.lost_s.toFixed(2)} s</b>.${
+    typeof REMOTE !== "undefined" ? "" : ` <a onclick="profOpen()" data-e="${esc(JSON.stringify([e.group, e.session, e.corner, e.lap]))}" tabindex="0">See both runs</a>`}`;
 }
 function profOpen() {
   const [group, session, corner, lap] = JSON.parse(event.currentTarget.dataset.e);
@@ -1079,7 +1104,8 @@ const howSure = e => !canGrade(e) ? "too little data" : `${Math.min(99, Math.rou
 const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const addDays = (k, n) => { const d = new Date(k + "T12:00"); d.setDate(d.getDate() + n); return dayKey(d); };
 const monthEnd = k => { const d = new Date(k.slice(0, 7) + "-01T12:00"); d.setMonth(d.getMonth() + 1, 0); return dayKey(d); };
-const snapDays = k => k === "all" ? ["", ""] : k === "last30" ? [addDays(dayKey(new Date()), -29), dayKey(new Date())] : k.split(":");
+const today = () => typeof REMOTE !== "undefined" && (REMOTE.ix || {}).today || dayKey(new Date());      // the remote page: the day it was last updated
+const snapDays = k => k === "all" ? ["", ""] : k === "last30" ? [addDays(today(), -29), today()] : k.split(":");
 const dayText = k => new Date(k + "T12:00").toLocaleDateString(undefined, {month:"short", day:"numeric", ...(k.slice(0, 4) === dayKey(new Date()).slice(0, 4) ? {} : {year:"numeric"})});
 function snapName(k) {
   if (k === "all") return "all laps";
@@ -1091,7 +1117,7 @@ const lapsIn = (days, k) => { const [a, b] = snapDays(k); return days.reduce((n,
 function snapBar(days) {
   const months = [...new Set(days.map(d => d.day.slice(0, 7) + "-01"))].reverse().map(m => `${m}:${monthEnd(m)}`);
   const pick = (id, now, first) => { const own = [...first, ...months].includes(now) ? [] : [now], opt = k => `<option value="${k}" ${k === now ? "selected" : ""}>${k === "none" ? "None" : `${snapName(k).replace(/^./, c => c.toUpperCase())} (${count(lapsIn(days, k), "lap")})`}</option>`;
-    return `<select id="${id}" onchange="setSnap('${id}')">${[...own, ...first].map(opt).join("")}<option value="pick">Pick dates…</option><optgroup label="By month">${months.map(opt).join("")}</optgroup></select>`; };
+    return `<select id="${id}" onchange="setSnap('${id}')">${[...own, ...first].map(opt).join("")}${typeof REMOTE !== "undefined" ? "" : `<option value="pick">Pick dates…</option>`}<optgroup label="By month">${months.map(opt).join("")}</optgroup></select>`; };
   return `<div class="snap"><label for="snapView">Snapshot</label>${pick("snapView", PROF.view, ["last30", "all"])}<label for="snapVs">Compare with</label>${pick("snapVs", PROF.vs, ["none", "last30", "all"])}<div id="snapCal" hidden></div></div>`;
 }
 function setSnap(id, value) {
@@ -1174,7 +1200,8 @@ function profEthos(P) {
       const more = k === "braking" ? Object.entries(BRAKE_WAYS).map(([m, w]) => `${w} ${(100 - e.also[m]).toFixed(0)}%`) : Object.entries(also).filter(([m]) => m in e.also).map(([m, w]) => `${w} ${e.also[m].toFixed(0)}%`);
       const cut = Object.entries(e.why).filter(c => c[1] >= 0.5).sort((a, b) => (a[0] === "none") - (b[0] === "none") || b[1] - a[1]).map(([w, v]) => [ETHOS_WHY[w][0], v, ETHOS_WHY[w][1], w === "none"]);
       return `<div class="eth"><div class="ehead"><span title="${esc([note, more.length ? (k === "braking" ? "Misses: " : "Also matching: ") + more.join(", ") : ""].filter(Boolean).join(". "))}"><b class="grade">${gradeOf(e)}</b><b>${name}</b> <small class="mute">${what}${sure ? ` · ${sure}` : ""}${k === "overused" && canGrade(e) ? "" : ` · ${howSure(e)}`}${O ? ` · was ${gradeOf(O[k])}, ${movedText(moved(e, O[k]))}` : ""}</small></span>${used(e.n, V.total)}</div>
-        <div class="ebar"><i class="${low ? "pale" : ""}" style="flex:${e.match} 1 0;background:${low ? "#b7dfc6" : "#1f7a4d"}"><b>${e.match.toFixed(0)}% match · normal ${e.chance.toFixed(0)}%</b><span>${vs < 0 ? "clear gap" : !canGrade(e) ? "too little data" : low ? "maybe a gap" : "no clear gap"}</span></i>${cut.map(([w, v, col, pale]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}</div></div>`; }).join("")}
+        <div class="ebar"><i class="${low ? "pale" : ""}" style="flex:${e.match} 1 0;background:${low ? "#b7dfc6" : "#1f7a4d"}"><b>${e.match.toFixed(0)}% match · normal ${e.chance.toFixed(0)}%</b><span>${vs < 0 ? "clear gap" : !canGrade(e) ? "too little data" : low ? "maybe a gap" : "no clear gap"}</span></i>${cut.map(([w, v, col, pale]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}</div>
+        <div class="elab"><span><u style="background:${low ? "#b7dfc6" : "#1f7a4d"}"></u>${e.match.toFixed(0)}% match · normal ${e.chance.toFixed(0)}%, ${vs < 0 ? "clear gap" : !canGrade(e) ? "too little data" : low ? "maybe a gap" : "no clear gap"}</span>${cut.map(([w, v, col]) => `<span><u style="background:${col}"></u>${v.toFixed(0)}% ${w}</span>`).join("")}</div></div>`; }).join("")}
     <details class="efoot"><summary class="mute">Left out: ${Object.values(V.left).reduce((a, b) => a + b, 0)} spoiled runs</summary><ul>${Object.entries(LEFT).map(([k, w]) => `<li><b>${V.left[k]}</b> ${w}</li>`).join("")}</ul>Also out: warm-up, staged mistakes, resets, missing data. Not visible in the laps: light traffic, tire wear, fuel, weather.</details>
     <details class="efoot"><summary class="mute">Not measured yet: ${ETHOS_MISSING.length} ideas</summary>${ETHOS_MISSING.join(", ")}.</details>`;
 }
@@ -1232,7 +1259,7 @@ function profDetails(P) {
   out.push(drop("Car by car", "", `<table class="case prof"><tr><th>Car</th><th class="n">Laps</th>${FOLLOW.map(f => `<th class="n" title="${esc(f[5])}">${f[1]}</th>`).join("")}</tr>
     ${P.cars.map(c => `<tr><td>${esc(carName(c.car))}</td><td class="n">${c.laps}</td>${FOLLOW.map(([k, , u, dp]) => `<td class="n">${c[k] === null ? "" : c[k].toFixed(dp).replace(/^-(0\.?0*)$/, "$1") + u}</td>`).join("")}</tr>`).join("")}</table>`));
   P.outside.forEach(o => { const low = o.rows.filter(r => r.fast_kmh <= -1.6), avg = o.rows.reduce((a, r) => a + r.fast_kmh, 0) / o.rows.length, late = low.filter(r => r.brake_m !== null && r.brake_m >= 3).length;      // 1.6 km/h: twice the error of a lap read from video
-    out.push(drop("Against a faster driver", esc(`${o.name}, ${trackName(o.group)}`), `<p>Your fastest runs have a lower min speed in <b>${low.length} of ${o.rows.length}</b> corners (average <b>${signed(avg, 1)} km/h</b>).${late ? ` In ${late} of them you already brake later.` : ""} <a onclick="goCase()">Case study</a></p>`)); });
+    out.push(drop("Against a faster driver", esc(`${o.name}, ${trackName(o.group)}`), `<p>Your fastest runs have a lower min speed in <b>${low.length} of ${o.rows.length}</b> corners (average <b>${signed(avg, 1)} km/h</b>).${late ? ` In ${late} of them you already brake later.` : ""}${typeof REMOTE !== "undefined" ? "" : ` <a onclick="goCase()">Case study</a>`}</p>`)); });
   if (L.n) out.push(drop("How you see yourself", `${L.n} labels`, splitBar(Object.entries(L.roots).map(([k, n], i) => [k.toLowerCase(), 100 * n / L.n, ["#d6453d", "#3b6fd8", "#7c3aed", "#6b7280"][i % 4]])) + `<p class="mute">Rough: only runs picked for your sheets.</p>`));
   out.push(drop("In your real car", "", `<ul><li><b>Check there:</b> ${(bad => bad.length ? `whether ${bad[0][1]}, and ` : "")(profTraits(P).bad)}how well you repeat your best.</li>
     <li><b>Won't carry over:</b> brake points, pedal pressure, speeds, grip feel.</li><li><b>How:</b> compare min speed on a GPS lap timer. Build up in small steps.</li></ul>`));
@@ -1246,7 +1273,7 @@ async function goProfile() {
   const box = document.getElementById("profile");
   if (!box.innerHTML) box.innerHTML = `<div class="card mute">Reading all your laps. The first time can take a minute.</div>`;
   let P, old = null;
-  const ask = ++PROF.ask, get = k => { const [a, b] = snapDays(k); return api(`/api/profile?from=${a}&to=${b}`); };
+  const ask = ++PROF.ask, get = k => { const [a, b] = snapDays(k); return api(`/api/profile?from=${a}&to=${b}&view=${k}`); };
   try { P = await get(PROF.view); if (PROF.vs !== "none") old = await get(PROF.vs); if (ask !== PROF.ask) return; } catch (e) { box.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
   PROF.days = P.days;
   if (!P.points.length) { box.innerHTML = (P.days.length ? snapBar(P.days) : "") + `<div class="card">${P.days.length ? "Too few laps in these dates." : "No profile yet."} It needs one session with 8 clean runs through a corner.</div>`; return; }
@@ -2392,7 +2419,8 @@ else if (h.startsWith("case")) goCase();
 else if (h.startsWith("examples|")) loadExamples().then(() => openExample(+h.split("|")[1] || 0)).then(() => S.data || goExamples()).catch(goExamples);
 else if (h.startsWith("examples")) goExamples();
 else if (h === "profile") goProfile();
-else if (h.includes("|")) { const [s, i] = h.split("|"); openSheet(s, +i).catch(goHome); } else goHome();
+else if (h.includes("|")) { const [s, i] = h.split("|"); openSheet(s, +i).catch(goHome); } else if (typeof REMOTE !== "undefined" && innerWidth <= 700) goProfile();      // labeling needs a bigger screen
+else goHome();
 </script>
 </body>
 </html>

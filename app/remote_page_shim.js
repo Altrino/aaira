@@ -1,7 +1,8 @@
 // Remote labeling: stands in for label_app.py's server inside the private Claude page.
 // Items come from the project's private files (written by export_remote.py); labels are
 // saved to the page's own private storage, one document per item, and come back home
-// with import_remote_labels.py. Replays, rebuilds and blind-relabel sheets stay at home.
+// with import_remote_labels.py. The driver profile is ready-made too: one file for all laps, the last 30 days and each month.
+// Replays, rebuilds and blind-relabel sheets stay at home.
 const REMOTE = {dir: "remote-labeling", ix: null, files: null, db: null, labels: {}, items: {}};
 
 async function remoteInit() {
@@ -17,7 +18,7 @@ async function remoteInit() {
     REMOTE.dir = hit.path.replace(/\/$/, "");
     REMOTE.ix = await remoteJson("index.json");
   }
-  remoteBanner(`Remote labeling · laps as of ${REMOTE.ix.built_at.replace("T", " ").slice(0, 16)}`);
+  remoteBanner(`Laps as of ${REMOTE.ix.today || REMOTE.ix.built_at.slice(0, 10)}`);
 }
 
 async function remoteJson(rel) {
@@ -193,6 +194,11 @@ async function api(path, body) {
   const u = new URL(path, "https://x/");
   if (u.pathname === "/api/home") return remoteHome();
   if (u.pathname === "/api/item") return remoteItem(u.searchParams.get("sheet"), +(u.searchParams.get("i") || 0));
+  if (u.pathname === "/api/profile") {
+    const view = u.searchParams.get("view");
+    if (!(REMOTE.ix.profile || []).includes(view)) throw new Error("This profile isn't on the remote page yet. Ask Claude to update it.");
+    return remoteJson(`profile/${view.replace(":", "_")}.json`);
+  }
   if (u.pathname === "/api/save") return remoteSave(body);
   if (u.pathname === "/api/ungold") return remoteUngold(body);
   return {msg: "This one works at home only (label.bat). Your remote labels reach your sheets at the next sync."};
