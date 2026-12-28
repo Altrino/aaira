@@ -27,7 +27,7 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 | Maximize braking | brake point and peak pressure, both ways, twice the variation. Never min speed | measured |
 | Balance the path | arc radius at the slowest point. The line is set at turn-in and held to the exit | measured |
 | Use the grip | missed = less g than your fastest run **and** you asked for less (front tires worked less, or less pedal), while trail braking or on the way out | measured, slip is an estimate |
-| Stay within the grip | fronts pushed (more steering than the turn needed, for less g) or rear slid (turned faster than sideways g explains) | rough guess |
+| Stay within the grip | fronts pushed (more steering than the turn needed, for less g), too much pedal, or rear slid (turned faster than sideways g explains) | rough guess |
 | **What you get** | | |
 | Entry speed | speed at your fastest run's turn-in point | measured |
 | Exit speed | speed at the exit | measured |
@@ -37,7 +37,16 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 **How grip is measured.** Using the grip means being on the verge of understeer or oversteer, also on a slower line, so g alone can't tell.
 1. *Grip made:* braking or accelerating plus cornering g, as a share of the most you've shown in that corner at that speed and in that direction. Read at the same places for every run: turn-in to the slowest point, and from there to full throttle.
 2. *Grip asked:* the pedal, and front slip = steering beyond what the car's path needs. What the path needs comes from the session's own gentle cornering (0.25 to 0.7 g).
-3. Less made and less asked = unused grip. Less made but more front slip, or a slide = past the grip. Less made for the same ask counts for neither, because the laps don't say why.
+3. The verdict, against your fastest run (a slide always counts as past the grip):
+
+| Car made | You asked for | Counts as |
+|---|---|---|
+| Less g | Less steering or pedal | Unused grip |
+| Less g | More steering | Past the grip: fronts pushed |
+| Less g | More steering, less brake (trail braking) | Past the grip: pushed with less brake, so less weight on the nose |
+| Less g | More pedal only | Past the grip: too much pedal |
+| Less g | Same | Neither, the laps don't say why |
+| Same or more g | Anything | Fine |
 
 Before Dec 28, less g alone counted as unused, which blamed runs that were already at the edge (over half of them).
 
