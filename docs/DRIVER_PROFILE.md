@@ -26,7 +26,7 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 | **What you do** | | |
 | Maximize braking | brake point (too early or too late) and peak pressure, both ways. Never min speed | measured |
 | Balance the path | missed = a clearly tighter arc than your fastest run, or clearly further from the inside (GPS), at the slowest point. Or wide on exit: clearly further from the inside 50 m later, or having to lift again without sliding, which often keeps the car from running wide. Turn-in starts the line, and the driver shapes it to the exit | measured |
-| Use the grip | missed = less g than your fastest run **and** you asked for less (front tires worked less, or less pedal), while trail braking or on the way out | measured, slip is an estimate |
+| Use the grip | missed = less g than your fastest run **and** you asked for less (front tires worked less, or less pedal), while trail braking or on the way out. Or the throttle came clearly later, without the car pushing or sliding | measured, slip is an estimate |
 | Stay within the grip | way in: too much brake, over-rotated, or clearly more ABS. Way out: slid on the throttle or too much throttle | rough guess |
 | **What you get** | | |
 | Entry speed | speed at your fastest run's turn-in point | measured |
@@ -89,6 +89,10 @@ The exclusions change the grades only, not the other sections of the page.
 - **Checked** by redrawing corners from real laps 3,500 times per size: with 44 corners, grades claimed 75% sure on average were right 76% of the time. With 25: 75% claimed, 73% right. With 15: 78% claimed, 73% right. Under 15 isn't graded.
 - It doesn't cover what the laps can't show, or whether the measure is the right one for the idea.
 
+## Headline, "What holds you back" and coach tips
+
+They follow the six points: every point below A, worst first. For the four things you do, the page names the most common part of the miss. Entry and exit speed are results, so there it names what showed up clearly more often than on your matching runs. "Seconds each" = slower than your matching runs in the same corner. The example is the real run that lost the most that way, never one from a label sheet. The tips are fixed text.
+
 ## Snapshots: how you change
 
 - The page opens on the last 30 days. The picker at the top switches to all laps, a month, or any dates. Its calendar shows the laps counted each day (no warm-up or reset practice).
@@ -118,6 +122,7 @@ The exclusions change the grades only, not the other sections of the page.
 | Optimum = average of the best 3 | The question is how often the top runs match the very best | Fastest run, and you pick how many runs to measure |
 | Braking judged with min speed | A missed brake point can still reach a good min speed | Braking scored on point and pressure only |
 | Tight arc = use more track | The track is usually used already | Squaring the corner more than needed, checked against exit speed |
+| Headline and tips against your usual run, grades against your fastest | They could disagree: "you overbrake" next to an A for braking | One source: headline, "What holds you back" and coach tips come from the six points |
 | Any extra pedal = overbraking | Braking late forces it, so the brake point is the mistake | Overbraking only counts when you didn't brake late |
 | Top 20 on any data | Few corners have 20 clean runs, so it showed only the longest sessions | Grayed out below half of your corners |
 | "Better than luck" | Read as a bar for being optimal | "Your normal" |

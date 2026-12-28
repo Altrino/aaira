@@ -1011,23 +1011,19 @@ const FOLLOW = [                         // the numbers followed over time: key,
   ["brake_m", "Brake point variation", " m", 1, false, "How far your brake point usually moves from lap to lap."],
   ["one_go_pct", "One go to throttle", "%", 0, true, "Corners where you don't lift again after picking up the throttle."],
   ["clean_pct", "Clean corners", "%", 0, true, "Corner runs with no incident and within 0.3 s of your usual."],
-  ["overbrake_s", "Overbraking, per 10 corners", " s", 2, false, "Time lost in runs where you braked more than usual without braking late. It shrinks when you do it less, and when it costs you less."],
-  ["tight_s", "Squaring too much, per 10 corners", " s", 2, false, "Time lost in runs where your arc at the slowest point was tighter than usual. It shrinks when you do it less, and when it costs you less."]];
+  ...[["braking", "Maximize braking"], ["path", "Balance the path"], ["unused", "Use the grip"], ["overused", "Stay within the grip"], ["entry", "Entry speed"], ["exit", "Exit speed"]].map(([k, n]) =>
+    [k + "_s", `${n}, per 10 corners`, " s", 2, false, "Time lost on the runs that missed it, against your runs that matched your fastest. It shrinks when you miss less often, and when a miss costs less."])];
 
 // The coach's read: [number it is followed by, short, title, what it means, the data behind it].
 function profTraits(P) {
-  const y = P.you, good = [], bad = [], ps = P.points, low = P.low.causes;
+  const y = P.you, good = [], bad = [], ps = P.points, E = P.ethos[0].all;
   const put = (key, up, a, b) => { if (y[key] === null) return;
     const pass = v => up ? v >= STRONG[key] : v <= STRONG[key], ok = pass(y[key]), have = ps.filter(p => p[key] !== null), hit = have.filter(p => pass(p[key]) === ok).length;
     (ok ? good : bad).push([key, ...(ok ? a : b), `${hit} of ${count(have.length, "session")}`]); };
-  const weak = (k, key, short, title, why) => { const w = P.weak[k], c = low[k];
-    if (w && w.clear && c && c.clear) bad.push([key, short, title, why, `${w.runs} of ${count(w.of, "run")}, ${w.each_s.toFixed(2)} s each`, w.each_s * w.runs / w.of]); };
-  const more = low.overbrake, over = P.weak.overbrake, usual = over && over.usual_point > over.runs / 2, tight = low.tight;
-  weak("overbrake", "overbrake_s", usual ? "you overbrake, even from your usual brake point" : "you overbrake", usual ? "You overbrake, even from your usual brake point" : "You sometimes overbrake",
-    more && `In <b>${more.pct.toFixed(0)}%</b> of your lowest min speed runs, ${more.other_pct.toFixed(0)}% of the others.`);
-  weak("tight", "tight_s", "you square corners more than needed", "You sometimes square corners more than needed",
-    tight && `In <b>${tight.pct.toFixed(0)}%</b> of your lowest min speed runs, ${tight.other_pct.toFixed(0)}% of the others.`);
-  bad.sort((a, b) => b[5] - a[5]);
+  // The same six points and the same grades as the chart, worst first (Albert, Dec 28)
+  ETHOS.filter(([k]) => canGrade(E[k]) && E[k].grade !== "A").sort((a, b) => E[a[0]].gap - E[b[0]].gap).forEach(([k, name]) => { const w = P.behind[k], a = w.action && COACH[w.action], result = k === "entry" || k === "exit";
+    bad.push([k + "_s", name.toLowerCase() + (a ? `, ${result ? "linked to" : "mostly"} ${a.what}` : ""), name, `You miss it <b>${(1 - E[k].gap).toFixed(1)} times</b> as often as normal.${a ? ` ${result ? "Linked to" : "Mostly"} ${a.what}: on ${w.pct.toFixed(0)}% of those runs${result ? ` against ${w.other_pct.toFixed(0)}% of the others` : ""}.` : ""}`,
+      `${w.runs.toLocaleString()} of ${count(w.of, "run")}${w.each_s === null ? "" : `, ${w.each_s.toFixed(2)} s each`}`, w.action]); });
   put("pace_pct", true, ["repeatable", "You repeat yourself", `Within <b>${(100 - y.pace_pct).toFixed(1)}%</b> of your best.`],
     ["your best is hard to repeat", "Your best is hard to repeat", `Usually <b>${(100 - y.pace_pct).toFixed(1)}%</b> off it.`]);
   if (y.brake_m !== null) put("brake_m", false, ["precise on the brakes", "You brake in the same place", `Within <b>${y.brake_m.toFixed(1)} m</b>, usually.`],
@@ -1041,21 +1037,35 @@ function profTraits(P) {
 }
 // What a coach adds to a number: why it costs time (from our Driving Ethos) and what to try. Fixed text, not AI.
 const COACH = {
-  overbrake_s:{why:"More pedal than the corner needed. The speed you lose has to be built up again on the way out.",
-    first:"Keep your brake point, use a little less pedal."},
-  tight_s:{why:P => `Turning in one short, tight part costs min speed.${P.weak.tight.exit_kmh === null || P.weak.tight.exit_kmh > 0 ? "" : ` It should buy a faster exit, but yours is <b>${Math.abs(P.weak.tight.exit_kmh).toFixed(1)} km/h</b> slower.`}`,
-    first:"Turn a little more evenly through the corner. Square it only when the exit gets faster."},
+  early:{what:"braking too early", why:"Braking too early shapes the rest of the corner: you come off the brake sooner, turn in slower and have to steer more.", first:"Brake a little later, so you still have some brake left when you turn in."},
+  late:{what:"braking too late", why:"It pushes everything after it back: the release, the slowest point and the throttle.", first:"Move your brake point a few meters earlier and keep the same pressure."},
+  soft:{what:"too little brake pressure", why:"The car isn't slowed when you turn in, so the braking runs into the corner.", first:"Same brake point, harder first hit."},
+  hard:{what:"too much brake pressure", why:"More pedal than the corner needed. The speed you lose has to be built up again on the way out.", first:"Keep your brake point, use a little less pedal."},
+  tight:{what:"a tighter arc", why:"Turning in one short, tight part costs time unless the exit gets faster.", first:"Turn a little more evenly through the corner. Square it only when the exit gets faster."},
+  wide:{what:"running wide mid-corner", why:"You drive further, and there is less room left for the exit.", first:"Look at the inside earlier, and hold the brake a touch longer to help the nose in."},
+  wide_out:{what:"running wide on exit", why:"The line ran out of room, so the throttle has to wait or come off again.", first:"Wait until you see the exit, then go to throttle once."},
+  less_in:{what:"asking for less while trail braking", why:"The tires had more to give between turn-in and the slowest point.", first:"Keep some brake while you turn in, and turn until the front just starts to push."},
+  less_out:{what:"asking for less on the way out", why:"The tires had more to give before full throttle.", first:"Squeeze to full throttle sooner once you've picked it up."},
+  late_go:{what:"a late throttle pickup", why:"Every meter without throttle is speed you don't have on the way out.", first:"Pick up a little throttle as soon as the car is pointed at the exit, then squeeze."},
+  pedal_in:{what:"too much brake while turning", why:"The front tires can't brake that hard and turn too.", first:"Ease off the brake as you add steering."},
+  rotated:{what:"over-rotating on the way in", why:"A sliding rear scrubs speed, and the corner has to wait for the catch.", first:"Release the brake more slowly as you turn in."},
+  abs:{what:"more ABS", why:"With ABS working, the front tires have little left to turn with.", first:"Use slightly less peak pressure, and ease off before you turn in."},
+  pedal_out:{what:"too much throttle", why:"The tires spend their grip on power instead of turning.", first:"Match the throttle to how much steering you take off."},
+  slid_power:{what:"sliding on the throttle", why:"A slide on power costs drive down the straight.", first:"Squeeze the throttle more slowly while you still have steering in."},
   pace_pct:{why:"A best you can't repeat is time you already know how to find.", first:"Pick one corner in Focus Mode and repeat your best run there."},
   brake_m:{why:"When it moves, the rest of the corner has to adapt.", first:"Pick one brake marker per corner and hit it every lap."},
   one_go_pct:{why:"The throttle came before the car was ready.", first:"Wait a moment longer, then go to throttle once."},
   clean_pct:{why:"One big loss undoes many good corners.", first:"Leave a little margin in the corners where you lose big."}};
-const EXAMPLE = {overbrake_s:"overbrake", tight_s:"tight"};
-function profExample(e) {                // one real run of yours against your best there
-  const by = (v, dp, u, more, less) => `<b>${Math.abs(v).toFixed(dp)}${u}</b> ${v > 0 ? more : less}`, bits = [];
-  if (e.brake_sum_pct >= 3) bits.push(`<b>${e.brake_sum_pct.toFixed(0)}%</b> more brake`);
-  if (e.arc_m <= -2) bits.push(`<b>${e.arc.toFixed(0)} m</b> radius instead of ${e.best_arc.toFixed(0)} m`);
-  bits.push(`min speed ${by(e.min_kmh, 0, " km/h", "higher", "lower")}`);
-  return `<b>${esc(trackName(e.group))} ${esc(e.corner)}, lap ${+e.lap}.</b> Against lap ${+e.best_lap}: ${bits.join(", ")}. Cost <b>${e.lost_s.toFixed(2)} s</b>.${
+// What an example shows for each tip: the number that differs, from driver_profile.py: example()
+const SHOW = {early:e => [-e.brake_on_m, " m", "braked", "earlier"], late:e => [e.brake_on_m, " m", "braked", "later"], soft:e => [-100 * e.peak_brake, "%", "", "less brake pressure"], hard:e => [100 * e.peak_brake, "%", "", "more brake pressure"],
+  wide:e => [-e.slow_in_m, " m", "", "wider mid-corner", 1], wide_out:e => [-e.exit_in_m, " m", "", "wider on exit", 1], less_in:e => [-e.grip_trail_pct, "%", "", "less grip used while trail braking"], less_out:e => [-e.grip_out_pct, "%", "", "less grip used on the way out"],
+  late_go:e => [e.throttle_on_m, " m", "throttle", "later"], rotated:e => [e.slide_in_m, " m", "slid", "more on the way in"], abs:e => [e.abs_m, " m", "", "more ABS"], slid_power:e => [e.slide_power_m, " m", "slid", "more on the throttle"]};
+function profExample(e, a) {             // one real run of yours against your fastest there
+  const bits = [], [v, u, pre, post, dp] = SHOW[a] ? SHOW[a](e) : [];
+  if (v >= 0.1) bits.push(`${pre ? pre + " " : ""}<b>${v.toFixed(dp || 0)}${u}</b> ${post}`);
+  if (a === "tight") bits.push(`<b>${e.arc.toFixed(0)} m</b> radius instead of ${e.best_arc.toFixed(0)} m`);
+  for (const [k, n] of [["min_kmh", "min speed"], ["exit_kmh", "exit speed"]]) if (Math.abs(e[k]) >= 1) bits.push(`${n} <b>${Math.abs(e[k]).toFixed(0)} km/h</b> ${e[k] > 0 ? "higher" : "lower"}`);
+  return `<b>${esc(trackName(e.group))} ${esc(e.corner)}, lap ${+e.lap}.</b> Against lap ${+e.best_lap}: ${bits.join(", ") || "slower"}. Cost <b>${e.lost_s.toFixed(2)} s</b>.${
     typeof REMOTE !== "undefined" ? "" : ` <a onclick="profOpen()" data-e="${esc(JSON.stringify([e.group, e.session, e.corner, e.lap]))}" tabindex="0">See both runs</a>`}`;
 }
 function profOpen() {
@@ -1063,10 +1073,10 @@ function profOpen() {
   Object.assign(LINES, {way:""}, {group, session, corner, run:`${session}_lap${lap}#0`, run_session:session}); goLines();
 }
 function profCoach(P, bad) {
-  const xs = bad.filter(x => COACH[x[0]]).slice(0, 2);
+  const seen = new Set(), xs = bad.map(x => ({k:COACH[x[0]] ? x[0] : x[5], title:x[2]})).filter(x => COACH[x.k] && !seen.has(x.k) && seen.add(x.k)).slice(0, 2);
   if (!xs.length) return "";
-  return `<div class="card"><h3>What a coach would tell you</h3><div class="coach">${xs.map((x, i) => { const c = COACH[x[0]], e = P.examples[EXAMPLE[x[0]]];
-    return `<div><h4>${i + 1}. ${x[2]}</h4><dl><dt>Why</dt><dd>${typeof c.why === "function" ? c.why(P) : c.why}</dd>${e ? `<dt>Example</dt><dd>${profExample(e)}</dd>` : ""}<dt>Try</dt><dd>${c.first}</dd></dl></div>`; }).join("")}</div></div>`;
+  return `<div class="card"><h3>What a coach would tell you</h3><div class="coach">${xs.map((x, i) => { const c = COACH[x.k], e = P.examples[x.k];
+    return `<div><h4>${i + 1}. ${c.what ? `${x.title}: ${c.what}` : x.title}</h4><dl><dt>Why</dt><dd>${c.why}</dd>${e ? `<dt>Example</dt><dd>${profExample(e, x.k)}</dd>` : ""}<dt>Try</dt><dd>${c.first}</dd></dl></div>`; }).join("")}</div></div>`;
 }
 const splitBar = parts => `<div class="split">${parts.filter(p => p[1] >= 0.5).map(([name, pct, col, tip]) => `<div style="flex:${pct} 1 0" title="${esc(tip || "")}"><i style="background:${col}"></i><b>${pct.toFixed(0)}%</b> ${name}</div>`).join("")}</div>`;
 const CAUSE = {overbrake:"Braked more, but not later", late:"Braked later than usual", early:"Braked earlier than usual", tight:"Turned a tighter arc", slow_in:"Arrived slower"};
@@ -1080,7 +1090,7 @@ function profWhere(P) {                   // the other two rows of "Where your t
 const ETHOS = [                          // in the order of a corner: kind, name, what its bar measures, how sure, more about it, where it happens
   ["braking", "Maximize braking", "brake point and pressure", "", "Right brake point, as hard as the car needs. Min speed is not part of it", "slow the car before turn-in"],
   ["path", "Balance the path", "arc and place, mid-corner and exit", "", "Turn-in starts the line, and you shape it to the exit. A miss = a tighter arc than your fastest run, or running wider than it, mid-corner (the slowest point) or on the exit", "the line: more entry or more exit"],
-  ["unused", "Use the grip", "not enough: way in and way out", "", "Missed = less g than your fastest run and you asked for less: the front tires worked less, or less pedal. Less g on the verge of understeer or oversteer is not a miss", "trail braking into throttle"],
+  ["unused", "Use the grip", "not enough: way in and way out", "", "Missed = less g than your fastest run and you asked for less: the front tires worked less, or less pedal. Picking up the throttle late counts too. Less g on the verge of understeer or oversteer is not a miss", "trail braking into throttle"],
   ["overused", "Stay within the grip", "too much: way in and way out", "rough guess", "Estimated from steering, speed and rotation. The laps have no tire slip", "in every phase"],
   ["entry", "Entry speed", "speed at turn-in", "", "Your line trades it against exit speed", "what you turn in with"],
   ["exit", "Exit speed", "speed at the exit", "", "Your line trades it against entry speed", "what you leave with"]];
@@ -1089,10 +1099,10 @@ const NONE = ["no cause found", "#d5dae2", "Nothing measured came with it. Part 
 const ETHOS_WHY = {                      // a miss's colors: name, color, more about it
   braking:{early:["too early", "#be185d", "Brake point clearly before your fastest run's, or a bit before it and you came off the brake sooner and had to steer more"], late:["too late", "#7e22ce", "Brake point clearly after your fastest run's"], pressure:["pressure", "#c2410c", "Clearly more or less peak pressure than your fastest run"], both:["both", "#4b5563", "Brake point and pressure"]},
   path:{wide:["wide mid-corner", "#c2410c", "Clearly further from the inside than your fastest run at its slowest point"], held:["tight on exit", "#0e7490", "Tighter arc, and still closer to the inside than your fastest run 50 m after the slowest point"], out:["wide on exit", "#7e22ce", "Further from the inside than your fastest run 50 m after the slowest point, or you had to lift again to avoid it"], both:["several", "#4b5563", "More than one of these"], none:["tighter arc", "#d5dae2", "Tighter arc than your fastest run, and nothing else measured came with it"]},
-  unused:{trail:["way in", "#7c3aed", "From turn-in to the slowest point: less g, and you turned or braked less"], way_out:["way out", "#1d6fb8", "From the slowest point to full throttle: less g, and you turned less or gave less throttle"], both:["both", "#4b5563"]},
+  unused:{trail:["way in", "#7c3aed", "From turn-in to the slowest point: less g, and you turned or braked less"], way_out:["way out", "#1d6fb8", "From the slowest point to full throttle: less g, and you turned less or gave less throttle. Or you picked up the throttle later, without the car pushing or sliding"], both:["both", "#4b5563"]},
   overused:{trail:["way in", "#7c3aed", "Braking and turning in: more than the tires had"], way_out:["way out", "#1d6fb8", "From the slowest point on: more than the tires had"], both:["both", "#4b5563"]}, entry:{early:["braked early", "#be185d"]},
   exit:{low:["already slow at min speed", "#b45309", "Min speed was lower than on your fastest run too"], none:["lost on the way out", "#0f766e", "Min speed was as good as on your fastest run"]}};
-const SIGNS = {easy_in:"turned less hard", brake_less:"braked less", easy_out:"turned less hard", throttle_less:"gave less throttle",
+const SIGNS = {late_go:"picked up the throttle later", easy_in:"turned less hard", brake_less:"braked less", easy_out:"turned less hard", throttle_less:"gave less throttle",
   pedal_in:"braked too much", rotated:"over-rotated", abs:"used more ABS", pedal_out:"gave too much throttle", slid_power:"slid on the throttle"};
 const signText = e => Object.entries(e.signs || {}).map(([w, a]) => `<b>Way ${w === "trail" ? "in" : "out"}:</b> ${Object.entries(a.did).filter(x => x[1] >= 5).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${SIGNS[k]} ${v.toFixed(0)}%`).join(", ")}`).join(". ");
 const whyOf = (kind, w) => ETHOS_WHY[kind][w] || NONE;
@@ -1298,12 +1308,12 @@ function profDetails(P) {
   if (cs.length) out.push(drop("When your min speed is low", "what came with it", `<table class="case prof"><tr><th>What you did</th><th class="n">Lowest min speed runs</th><th class="n">Your other runs</th><th></th></tr>${cs.map(([k, c]) =>
     `<tr><td>${CAUSE[k]}</td><td class="n"><b>${c.pct.toFixed(0)}%</b></td><td class="n">${c.other_pct.toFixed(0)}%</td><td>${c.clear ? `<b style="color:#9b2c22">Clear link</b>` : `<span class="mute">No clear link</span>`}</td></tr>`).join("")}</table>`));
   if (P.habits.length) out.push(drop("Your inputs", "what each one costs", `<table class="case prof">${Object.values(by).map(([a, b]) => `<tr><td>${a.input}</td>${cell(a)}${cell(b)}</tr>`).join("")}</table>`));
-  out.push(drop("Car by car", "", `<table class="case prof"><tr><th>Car</th><th class="n">Laps</th>${FOLLOW.map(f => `<th class="n" title="${esc(f[5])}">${f[1]}</th>`).join("")}</tr>
-    ${P.cars.map(c => `<tr><td>${esc(carName(c.car))}</td><td class="n">${c.laps}</td>${FOLLOW.map(([k, , u, dp]) => `<td class="n">${c[k] === null ? "" : c[k].toFixed(dp).replace(/^-(0\.?0*)$/, "$1") + u}</td>`).join("")}</tr>`).join("")}</table>`));
+  out.push(drop("Car by car", "", `<table class="case prof"><tr><th>Car</th><th class="n">Laps</th>${FOLLOW.slice(0, 4).map(f => `<th class="n" title="${esc(f[5])}">${f[1]}</th>`).join("")}</tr>
+    ${P.cars.map(c => `<tr><td>${esc(carName(c.car))}</td><td class="n">${c.laps}</td>${FOLLOW.slice(0, 4).map(([k, , u, dp]) => `<td class="n">${c[k] === null ? "" : c[k].toFixed(dp).replace(/^-(0\.?0*)$/, "$1") + u}</td>`).join("")}</tr>`).join("")}</table>`));
   P.outside.forEach(o => { const low = o.rows.filter(r => r.fast_kmh <= -1.6), avg = o.rows.reduce((a, r) => a + r.fast_kmh, 0) / o.rows.length, late = low.filter(r => r.brake_m !== null && r.brake_m >= 3).length;      // 1.6 km/h: twice the error of a lap read from video
     out.push(drop("Against a faster driver", esc(`${o.name}, ${trackName(o.group)}`), `<p>Your fastest runs have a lower min speed in <b>${low.length} of ${o.rows.length}</b> corners (average <b>${signed(avg, 1)} km/h</b>).${late ? ` In ${late} of them you already brake later.` : ""}${typeof REMOTE !== "undefined" ? "" : ` <a onclick="goCase()">Case study</a>`}</p>`)); });
   if (L.n) out.push(drop("How you see yourself", `${L.n} labels`, splitBar(Object.entries(L.roots).map(([k, n], i) => [k.toLowerCase(), 100 * n / L.n, ["#d6453d", "#3b6fd8", "#7c3aed", "#6b7280"][i % 4]])) + `<p class="mute">Rough: only runs picked for your sheets.</p>`));
-  out.push(drop("In your real car", "", `<ul><li><b>Check there:</b> ${(bad => bad.length ? `whether ${bad[0][1]}, and ` : "")(profTraits(P).bad)}how well you repeat your best.</li>
+  out.push(drop("In your real car", "", `<ul><li><b>Check there:</b> ${(bad => bad.length ? `"${bad[0][2]}", and ` : "")(profTraits(P).bad)}how well you repeat your best.</li>
     <li><b>Won't carry over:</b> brake points, pedal pressure, speeds, grip feel.</li><li><b>How:</b> compare min speed on a GPS lap timer. Build up in small steps.</li></ul>`));
   out.push(drop("How this is measured", "", `<ul><li>Plain code on your laps, no AI and no labels in any score. Coaching text is fixed, from our Driving Ethos.</li>
     <li>What counts as a strength is our own mark, not a ranking. Snapshots follow today's rules.</li>${P.skipped.length ? `<li title="${esc(P.skipped.map(s => `${s.session}: ${s.why}`).join("\n"))}">${count(P.skipped.length, "session")} couldn't be read.</li>` : ""}</ul>`));
