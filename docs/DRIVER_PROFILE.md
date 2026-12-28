@@ -17,17 +17,17 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 ## How a grade is made
 
 1. **Your optimum** is your fastest counted run in a corner, that session.
-2. **Match:** how often your other runs (all, or your top 3, 5, 10 or 20) are as good as the optimum on that measure, within your usual lap-to-lap variation.
+2. **Match:** how often your other runs (all, or your top 3, 5, 10 or 20) are as good as the optimum on that measure. A run is off ("too much") when it differs by more than twice your usual spread there. This one rule counts in every row, in the rest of the profile, on the labeling page and in the driving app, and is set in `app/variance_settings.json`.
 3. **Your normal:** how often any two of your runs match each other.
-4. **Gap** = match minus normal, over all corners. A = within 4 points, then 8 points a grade. The step is our choice.
+4. **Times as often** = how often you miss, divided by how often any two of your runs miss each other. A = up to 1.25 times, B = up to 1.75, C = up to 2.25, D = up to 2.75, then E. The step is our choice.
 
 | Part of the Ethos | Measured by | Trust |
 |---|---|---|
 | **What you do** | | |
-| Maximize braking | brake point and peak pressure, both ways, twice the variation. Never min speed | measured |
-| Balance the path | arc radius at the slowest point. The line is set at turn-in and held to the exit | measured |
-| Use the grip | missed = less g than your fastest run **and** you asked for less (front tires worked less, or less pedal), while trail braking or on the way out | measured, slip is an estimate |
-| Stay within the grip | fronts pushed (more steering than the turn needed, for less g), too much pedal, or rear slid (turned faster than sideways g explains) | rough guess |
+| Maximize braking | brake point (too early or too late) and peak pressure, both ways. Never min speed | measured |
+| Balance the path | missed = a clearly tighter arc than your fastest run, or clearly further from the inside (GPS), at the slowest point. Or wide on exit: clearly further from the inside 50 m later, or having to lift again without sliding, which often keeps the car from running wide. Turn-in starts the line, and the driver shapes it to the exit | measured |
+| Use the grip | missed = less g than your fastest run **and** you asked for less (front tires worked less, or less pedal), while trail braking or on the way out. Or the throttle came clearly later, without the car pushing or sliding | measured, slip is an estimate |
+| Stay within the grip | way in: too much brake, over-rotated, or clearly more ABS. Way out: slid on the throttle or too much throttle | rough guess |
 | **What you get** | | |
 | Entry speed | speed at your fastest run's turn-in point | measured |
 | Exit speed | speed at the exit | measured |
@@ -37,13 +37,13 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 **How grip is measured.** Using the grip means being on the verge of understeer or oversteer, also on a slower line, so g alone can't tell.
 1. *Grip made:* braking or accelerating plus cornering g, as a share of the most you've shown in that corner at that speed and in that direction. Read at the same places for every run: turn-in to the slowest point, and from there to full throttle.
 2. *Grip asked:* the pedal, and front slip = steering beyond what the car's path needs. What the path needs comes from the session's own gentle cornering (0.25 to 0.7 g).
-3. The verdict, against your fastest run (a slide always counts as past the grip):
+3. The verdict, against your fastest run. A slide and clearly more ABS always count as past the grip. Having to lift again does not: it mostly means the throttle came too early for the line, so it counts under Balance the path. "Use the grip" and "Stay within the grip" are two ends of one scale, so both split into way in and way out. Laps without ABS data skip that check. iRacing doesn't record when TC steps in:
 
 | Car made | You asked for | Counts as |
 |---|---|---|
 | Less g | Less steering or pedal | Unused grip |
-| Less g | More steering | Past the grip: fronts pushed |
-| Less g | More steering, less brake (trail braking) | Past the grip: pushed with less brake, so less weight on the nose |
+| Less g | More steering | Neither: a small push costs no clear time (0.008 s ±0.010, 128 runs) |
+| Less g | More steering, less brake (trail braking) | Braked too early, when the brake point was earlier too: you come off the brake sooner to keep the speed, then need more steering |
 | Less g | More pedal only | Past the grip: too much pedal |
 | Less g | Same | Neither, the laps don't say why |
 | Same or more g | Anything | Fine |
@@ -51,6 +51,8 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 Before Dec 28, less g alone counted as unused, which blamed runs that were already at the edge (over half of them).
 
 **Min speed has no grade.** It is an outcome of line, braking and grip, and "carry more speed" is no advice to a driver who is already fast. "When your min speed drops" has one bar per thing that was off instead: how often min speed was low on those runs. Compare each with the last bar, runs where nothing was off. Advice on the page always names something you do.
+
+**How the arc is measured.** Radius = speed divided by how fast the car turns (yaw rate), averaged over about 12 m either side of the slowest point. Place = meters from the fastest run's line at its slowest point. Without GPS, only the arc counts.
 
 **Causes** in the colors are what came with a miss, not proof. "Tight on exit" is still closer to the inside than the fastest run 50 m after the slowest point. Tight on entry was as common on good runs, so it isn't shown. "No cause found" is partly normal variation.
 
@@ -84,8 +86,12 @@ The exclusions change the grades only, not the other sections of the page.
 - **Percent sure** = the chance the grade stays the same with many more laps like these. **Likely B to C** = where it lands 8 times in 10.
 - The sample is the corner, not the run: all runs in a corner share one optimum. Counting runs made the error 2 to 3 times too small. With 4 or more sessions, the error is also taken between sessions, and the larger one is used.
 - **"?"** = fewer than 15 corners, or an error over one grade.
-- **Checked** by redrawing corners from real laps 9,000 times per size: with 44 corners, grades claimed 70% sure on average were right 71% of the time. With 20: 63% claimed, 59% right. With 12: 69% claimed, 57% right, so under 15 isn't graded.
+- **Checked** by redrawing corners from real laps 3,500 times per size: with 44 corners, grades claimed 75% sure on average were right 76% of the time. With 25: 75% claimed, 73% right. With 15: 78% claimed, 73% right. Under 15 isn't graded.
 - It doesn't cover what the laps can't show, or whether the measure is the right one for the idea.
+
+## Headline, "What holds you back" and coach tips
+
+They follow the six points: every point below A, worst first. For the four things you do, the page names the most common part of the miss. Entry and exit speed are results, so there it names what showed up clearly more often than on your matching runs. "Seconds each" = slower than your matching runs in the same corner. The example is the real run that lost the most that way, never one from a label sheet. The tips are fixed text.
 
 ## Snapshots: how you change
 
@@ -116,6 +122,7 @@ The exclusions change the grades only, not the other sections of the page.
 | Optimum = average of the best 3 | The question is how often the top runs match the very best | Fastest run, and you pick how many runs to measure |
 | Braking judged with min speed | A missed brake point can still reach a good min speed | Braking scored on point and pressure only |
 | Tight arc = use more track | The track is usually used already | Squaring the corner more than needed, checked against exit speed |
+| Headline and tips against your usual run, grades against your fastest | They could disagree: "you overbrake" next to an A for braking | One source: headline, "What holds you back" and coach tips come from the six points |
 | Any extra pedal = overbraking | Braking late forces it, so the brake point is the mistake | Overbraking only counts when you didn't brake late |
 | Top 20 on any data | Few corners have 20 clean runs, so it showed only the longest sessions | Grayed out below half of your corners |
 | "Better than luck" | Read as a bar for being optimal | "Your normal" |

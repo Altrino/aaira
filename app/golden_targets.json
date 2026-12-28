@@ -30,7 +30,7 @@
       "id": "path_balance",
       "short": "Balance the path",
       "group": "Where time goes",
-      "idea": "Path: the line set at turn-in, more entry or more exit. Too long, too tight, or squared without a faster exit"
+      "idea": "Path: the line from turn-in to the exit, more entry or more exit. Too long, too tight, or squared without a faster exit"
     },
     {
       "id": "exit_compromised",
