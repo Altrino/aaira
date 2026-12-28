@@ -78,6 +78,8 @@ The exclusions change the grades only, not the other sections of the page.
 - An A is not the car's limit. You are only compared with yourself, so a habit on every lap, even your fastest, doesn't show. Only a faster driver's laps can show that.
 - Two drivers' grades can't be ranked against each other.
 - The colors in a bar are what came with a miss, not proof of the cause.
+- **Tight on exit** = 50 m after the slowest point, the car was clearly closer to the inside than on the fastest run (GPS). It replaced "more brake" in the path row, which only repeated the min speed row. "Tight on entry" was tested and left out: being inside before the corner was about as common on runs with a normal arc.
+- **No cause found** includes corners without a usable GPS line and plain lap-to-lap variation.
 - The parts overlap: a low min speed also hurts the exit.
 
 ## How we got here (Dec 26 and 27, 2026)

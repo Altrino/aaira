@@ -57,7 +57,8 @@ INPUTS = {
     "throttle_on_m": ("Throttle pickup", "Too early", "Too late"),
 }
 KEEP = [*INPUTS, "min_kmh", "entry_kmh", "throttle_lift", "full_throttle_m", "grip_entry_pct", "grip_exit_pct"]
-MEASURED = 2           # raise when a run gets new numbers: sessions still on disk are measured again, deleted ones keep what they have
+MEASURED = 3           # raise when a run gets new numbers: sessions still on disk are measured again, deleted ones keep what they have
+OUT_M = 50             # meters after the slowest point where the way out is read
 SLIDE_DPS = 8.0        # turning this much faster (deg/s) than sideways grip explains = sliding (an estimate: laps have no tire slip)
 ARC = ("arc_m", "grip_g")
 SMALLEST = {"brake_on_m": 1, "peak_brake": 0.01, "brake_off_m": 1, "brake_sum": 0.3, "entry_kmh": 0.5, "arc_m": 0.5}     # below this, a normal spread is just rounding
@@ -136,6 +137,18 @@ def path_m(seg) -> float | None:
     return round(float(np.hypot(*np.diff(_xy(seg, float(seg["lat"].iloc[0]), float(seg["lon"].iloc[0])), axis=0).T).sum()), 2)
 
 
+def exit_line_m(seg, ref) -> float | None:
+    """How much closer to the inside than ref this run was on the way out, from GPS: OUT_M after ref's slowest point (or at the
+    corner's end if that comes first). Above 0 = still held in at that point. It says nothing about the track edge further on."""
+    i = int(np.argmin(ref["speed"].values))
+    at = min(i + OUT_M, len(ref) - 6)
+    if at < i + OUT_M / 2 or not ls.line_ok(seg) or not ls.line_ok(ref):
+        return None
+    turn = np.nanmean(ref["yaw_rate"].values[max(0, i - NEAR):i + NEAR + 1].astype(float))    # above 0 = a left turn, as sideways()
+    gap = [x for x in ls.sideways(seg, ref, ref["dist"].values[at - 5:at + 6]) if x is not None]
+    return round(float(np.mean(gap) * np.sign(turn)), 2) if gap and np.isfinite(turn) else None
+
+
 def at_slowest(seg) -> dict:
     """The arc you drove (m) and the cornering grip you used (g) around the slowest point. From speed and yaw rate:
     speed squared = arc x grip, so a lower min speed is always a tighter arc, less grip, or both."""
@@ -160,7 +173,8 @@ def measure(folder: Path, corners: list[dict], length_m: float) -> dict:
         clean = [r for r in found if r["kind"] != "incident"]
         if not clean:
             continue
-        ff = corner_features(min(clean, key=lambda r: r["time_s"])["seg"])     # your fastest run sets where entry, middle and exit are
+        ref = min(clean, key=lambda r: r["time_s"])["seg"]
+        ff = corner_features(ref)     # your fastest run sets where entry, middle and exit are
         mid_m = c["start_m"] + ff["apex_m"]
         exit_m = c["start_m"] + ff["full_throttle_m"] if ff["full_throttle_m"] > ff["apex_m"] else mid_m
         for r in found:
@@ -168,7 +182,7 @@ def measure(folder: Path, corners: list[dict], length_m: float) -> dict:
             runs.append({"lap": r["lap"].rsplit("_lap", 1)[-1], "t": round(r["time_s"], 4), "incident": r["kind"] == "incident",
                          "t_in": round(segment_time(r["seg"], c["start_m"], mid_m), 4), "t_mid": round(segment_time(r["seg"], mid_m, exit_m), 4) if exit_m > mid_m + 2 else 0.0,
                          **{k: None if f.get(k) is None or np.isnan(f[k]) else round(float(f[k]), 3) for k in KEEP}, **at_slowest(r["seg"]),
-                         "slide_m": slide_m(r["seg"]), "path_m": path_m(r["seg"]),
+                         "slide_m": slide_m(r["seg"]), "path_m": path_m(r["seg"]), "exit_in_m": exit_line_m(r["seg"], ref),
                          "exit_kmh": round(float(np.interp(exit_m, d, r["seg"]["speed"].values)), 2),
                          "brake_sum": brake_sum(r["seg"], f["apex_m"])})
         out.append({"name": c["name"], "start_m": c["start_m"], "end_m": c["end_m"], "runs": runs})
@@ -360,7 +374,7 @@ ETHOS = {
     "speed": ({"low": ("min_kmh", -1, 0.5)}, {"pickup": ("throttle_on_m", 1, 3), "more": ("brake_sum", 1, 0.3)}),
     "unused": ({"way_out": ("grip_exit_pct", -1, 1)}, {}),
     "overused": ({"slid": ("slide_m", 1, 3)}, {}),
-    "path": ({"tight": ("arc_m", -1, 0.5)}, {"longer": ("path_m", 1, 0.3)}),
+    "path": ({"tight": ("arc_m", -1, 0.5)}, {"longer": ("path_m", 1, 0.3), "held": ("exit_in_m", 1, 0.2)}),
     "exit": ({"slow": ("exit_kmh", -1, 0.5)}, {"full": ("full_throttle_m", 1, 3)})}
 TOPS = (3, 5, 10, 20, 0)  # how many of your fastest runs in each corner to measure against the very fastest one (0 = all): you pick on the page
 MIN_SHOWN = 20         # runs a track or car needs before it gets a number
@@ -441,9 +455,10 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
         off, any_two = {}, {}
         for shown, extra in ETHOS.values():
             for name, (key, side, least) in {**shown, **extra}.items():
-                v = np.array([np.nan if r[key] is None else r[key] for r in runs], dtype=float)
-                if np.isfinite(v).all():
-                    far = max(spread(list(v)), least) * (FAR_BRAKING if name in BRAKING else 1)
+                v = np.array([np.nan if r.get(key) is None else r[key] for r in runs], dtype=float)
+                ok = np.isfinite(v)
+                if ok.all() or name == "held" and ok[0] and ok.mean() >= 0.8:      # a lap or two may lack GPS
+                    far = max(spread(list(v[ok])), least) * (FAR_BRAKING if name in BRAKING else 1)
                     any_two[name] = side * (v[None, :] - v[:, None]) > far          # every run against every other
                     off[name] = any_two[name][0][mine]
         off["arc"] = np.array([split_drop(r, runs[0]["arc_m"], runs[0]["grip_g"]) in ("tighter arc", "both") for r in runs[mine]])
@@ -458,7 +473,7 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
 # What came with a miss: name -> the measures that show it. For braking, the parts themselves.
 CAME_WITH = {"braking": {"point": ["early", "late"], "pressure": ["soft", "hard"]},
              "speed": {"braked": ["more"], "arc": ["arc"]}, "unused": {"throttle": ["pickup", "full"]}, "overused": {},
-             "path": {"braked": ["more"]}, "exit": {"low": ["low"], "throttle": ["pickup", "full"]}}
+             "path": {"held": ["held"]}, "exit": {"low": ["low"], "throttle": ["pickup", "full"]}}
 
 
 def ethos(corners: list[dict]) -> dict:
