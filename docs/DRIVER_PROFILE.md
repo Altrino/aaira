@@ -16,7 +16,9 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 
 ## The order of the page
 
-One question per card, each answer leading to the next: how much is left out there, where in the corner, what's behind the weakest point (what happens, what came with it, a real run, what to try), all six points, what to lean on, is it getting better, does it depend on the track. Weak points that share a cause join the same story, so nothing is told twice. Definitions and side numbers are folded away.
+One question per card, each answer leading to the next: how much is left out there, where in the corner, what's behind the weakest point (always the same three steps: what happens, what came with it, what Coach says), all six points, what to lean on, does it depend on the track. Weak points that share a cause join the same story, so nothing is told twice. Definitions, side numbers and the example run are folded away.
+
+**The story is chosen by fixed rules, not by AI:** the weakest point is the one with the worst grade gap. What came with it is, for a result (entry or exit speed), the thing you did that was most over-represented on those runs, and only if the link is clear. For the things you do, it's the most common part of the miss. Coach's words are fixed text per cause. The same laps always give the same story.
 
 ## How a grade is made
 
@@ -102,9 +104,9 @@ They follow the six points: every point below A, worst first. For the four thing
 - The page opens on the last 30 days. The picker at the top switches to all laps, a month, or any dates. Its calendar shows the laps counted each day (no warm-up or reset practice).
 - **Compare with** draws another snapshot as a dashed line on the chart and says in each row whether the grade really changed.
 - A snapshot isn't a saved picture. It is made again from the history in `pilot\driver_profile.json`, so old and new pages follow today's rules and compare fairly. If a rule changes, old snapshots change with it.
-- To see growth, compare stretches that don't overlap, such as two months. "How you're changing" always uses everything up to the last day picked.
+- To see growth, compare stretches that don't overlap, such as two months.
 - **Changed** = beyond 2.6 standard errors of the difference, because six rows are checked at once. When two snapshots share laps, only the new laps' share counts. A different letter alone can be chance.
-- Each snapshot is graded against your best at that time. If your best gets faster, the grade can stay the same or drop. Lap times under "How you're changing" show that side.
+- Each snapshot is graded against your best at that time. If your best gets faster, the grade can stay the same or drop.
 - The history survives deleted laps. A history file the app can't read or that comes from older rules is set aside as a backup, never overwritten. It exists only on your PC, so copy it now and then.
 
 ## What a grade does not say

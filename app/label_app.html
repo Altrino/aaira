@@ -48,13 +48,13 @@
   .erow.plain > summary { grid-template-columns:auto 1fr 14px; } .erow .grade { margin:0; } .mini { display:flex; gap:2px; height:12px; } .mini i { border-radius:2px; min-width:3px; } .erow > summary .mute { font-size:13px; }
   #profile .story { list-style:none; margin:0; padding:0; counter-reset:s; } #profile .story li { counter-increment:s; position:relative; margin:0; padding:0 0 18px 42px; } .story li::before { content:counter(s); position:absolute; left:0; top:0; width:26px; height:26px; line-height:26px; border-radius:50%; background:#1d2330; color:#fff; font-size:13px; font-weight:700; text-align:center; } .story li:not(:last-child)::after { content:""; position:absolute; left:12px; top:30px; bottom:4px; width:2px; background:var(--line); }
   #profile .story h4 { margin:0 0 4px; padding-top:3px; font-size:15px; } #profile .story p { font-size:14px; max-width:760px; }
+  .says { border-left:4px solid #2454c6; background:#f2f6ff; border-radius:0 8px 8px 0; padding:12px 16px; max-width:760px; } #profile .story .says p { font-size:15.5px; margin:0; } #profile .story .says .mute { font-size:13px; margin-top:6px; }
   .pair { display:grid; grid-template-columns:170px minmax(60px,420px) 44px; gap:10px; align-items:center; font-size:13px; margin-bottom:6px; } .pair i { height:12px; background:#f1f3f7; border-radius:3px; overflow:hidden; } .pair u { display:block; height:100%; }
   .lean { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px,1fr)); gap:14px 28px; } .lean b { font-size:14.5px; } .lean div > b { display:block; } .lean span { font-size:13.5px; } .lean em { display:block; font-style:normal; font-size:12.5px; color:var(--mute); }
   .efoot { font-size:12.5px; margin:6px 0 0; }
   .heatmap { width:100%; border-spacing:3px; border-collapse:separate; font-size:13px; } .heatmap th { font-size:12.5px; font-weight:600; vertical-align:bottom; text-align:center; } .heatmap td:first-child { white-space:nowrap; padding-right:10px; }
   .heat { width:12.5%; text-align:center; padding:0; } .heat i { display:block; font-style:normal; border-radius:4px; padding:5px 0; } .heat.none { color:var(--mute); }
 
-  #profile h4 + .trends { margin-top:6px; } .trends { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:18px; } .trend svg { display:block; width:100%; } .trend .big { font-size:26px; font-weight:650; } .trend small { font-size:14px; font-weight:500; }
   .say { font-size:12.5px; color:var(--mute); } .say.better { color:#17663a; font-weight:600; } .say.worse { color:#9b2c22; font-weight:600; }
   #profile details > summary { cursor:pointer; } #profile details[open] > summary { margin-bottom:10px; } #profile details p, #profile details ul { font-size:13.5px; margin:6px 0 0; } #profile ul { padding-left:18px; } #profile li { margin-bottom:5px; }
   table.prof { margin-top:6px; } table.prof th.n { text-align:right; }
@@ -72,7 +72,7 @@
     #profile .progHead { flex-wrap:wrap; } #profile .seg button { min-height:42px; padding:6px 12px; }
     #profile .ehead { flex-wrap:wrap; gap:4px 12px; } #profile .ebar { gap:2px; } #profile .ebar i { min-width:3px; height:16px; padding:0; } #profile .ebar i > * { display:none; }
     .elab { display:flex; flex-wrap:wrap; gap:3px 12px; margin-top:6px; font-size:13px; } .elab span { white-space:nowrap; } .elab u { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; }
-    #profile .trends { grid-template-columns:repeat(2, minmax(0,1fr)); gap:18px 14px; } #profile .trend .big { font-size:22px; }
+   
     #profile .heatmap, #profile .heatmap tbody { display:block; } #profile .heatmap tr { display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:3px; margin-bottom:8px; } #profile .heatmap tr > :first-child { grid-column:1 / -1; padding:0; white-space:normal; } #profile .heatmap tr:first-child > :first-child { display:none; }
     #profile .heatmap th { font-size:11px; line-height:1.2; padding:0; align-self:end; overflow-wrap:anywhere; } #profile .heat { width:auto; } #profile .heat i { padding:9px 0; }
     #home { grid-template-columns:minmax(0,1fr); padding:14px 12px 72px; } #home .card div:not(.bigbar), #home .row { flex-wrap:wrap; } #home > *, #home > * > .card { min-width:0; max-width:100%; } #home > div:not(.card) { grid-template-columns:minmax(0,1fr) !important; } #home table { display:block; overflow-x:auto; } #home .ms span { white-space:normal !important; } #home .card span { white-space:normal !important; } #home .ms .mute { order:3; flex:1 0 100% !important; } #home .ms b:last-of-type { margin-left:auto; }
@@ -1039,7 +1039,7 @@ function profTraits(P) {
     ["you go to throttle too soon", "You often lift again", `In <b>${(100 - y.one_go_pct).toFixed(0)}%</b> of corners.`]);
   put("clean_pct", true, ["rarely caught out", "You rarely lose big", `No big loss in <b>${y.clean_pct.toFixed(0)}%</b> of corners.`],
     ["big losses cost you", "Big losses cost you", `In <b>${(100 - y.clean_pct).toFixed(0)}%</b> of corners.`]);
-  if (P.cold && P.cold.clear) bad.push([null, "you start cold", "You start cold", `Your first 3 laps lose <b>${P.cold.s.toFixed(2)} s</b> a corner.`, `${P.cold.slower} of ${count(P.cold.sessions, "session")}`]);
+  if (P.cold && P.cold.clear) bad.push(["cold", "you start cold", "You start cold", `Your first 3 laps lose <b>${P.cold.s.toFixed(2)} s</b> a corner.`, `${P.cold.slower} of ${count(P.cold.sessions, "session")}`]);
   return {good, bad};
 }
 // What a coach adds to a number: why it costs time (from our Driving Ethos) and what to try. Fixed text, not AI.
@@ -1063,6 +1063,7 @@ const COACH = {
   pace_pct:{why:"A best you can't repeat is time you already know how to find.", first:"Pick one corner in Focus Mode and repeat your best run there."},
   brake_m:{why:"When it moves, the rest of the corner has to adapt.", first:"Pick one brake marker per corner and hit it every lap."},
   one_go_pct:{why:"The throttle came before the car was ready.", first:"Wait a moment longer, then go to throttle once."},
+  cold:{why:"Those laps count as much as the later ones.", first:"Use your warm-up laps to reach your usual brake points before you push."},
   clean_pct:{why:"One big loss undoes many good corners.", first:"Leave a little margin in the corners where you lose big."}};
 // What an example shows for each tip: the number that differs, from driver_profile.py: example()
 const SHOW = {early:e => [-e.brake_on_m, " m", "braked", "earlier"], late:e => [e.brake_on_m, " m", "braked", "later"], soft:e => [-100 * e.peak_brake, "%", "", "less brake pressure"], hard:e => [100 * e.peak_brake, "%", "", "more brake pressure"],
@@ -1269,20 +1270,17 @@ function profRows(P) {                    // chapter 4: all six points, a line e
 }
 // Chapter 3: the weakest point as one thread: what happens, what you did, one real run, what to try (Albert, Dec 28: the reader should
 // hold on to one idea and want to keep going). Weak points with the same cause join it; the others wait below.
-function profStory(P, bad) {
+function profStory(P, bad) {              // always the same three steps, from fixed rules and fixed text (Albert, Dec 28)
   const top = bad[0];
   if (!top) return `<h3>What's behind it?</h3><p class="lead">Nothing holds you back clearly yet.</p>`;
-  const g = ETHOS.find(e => e[0] + "_s" === top[0]), key = COACH[top[0]] ? top[0] : top[5], c = COACH[key], w = g && P.behind[g[0]], e = P.examples[key], steps = [];
+  const g = ETHOS.find(e => e[0] + "_s" === top[0]), key = COACH[top[0]] ? top[0] : top[5], c = COACH[key], w = g && P.behind[g[0]], e = P.examples[key], E = g && P.ethos[0].all[g[0]];
   const same = g ? bad.slice(1).filter(b => b[5] && b[5] === top[5]) : [], rest = bad.slice(1).filter(b => !same.includes(b)), result = g && (g[0] === "entry" || g[0] === "exit");
-  if (g) steps.push(["What happens", `<p>In <b>${w.runs.toLocaleString()} of ${count(w.of, "run")}</b> ${result ? `your ${g[1].toLowerCase()} fell short of` : "you did this worse than on"} your fastest run. ${w.each_s > 0 ? `Each time cost about <b>${w.each_s.toFixed(2)} s</b>.` : ""}</p>${ethosBar(g, P.ethos[0]).full}`]);
-  else steps.push(["What happens", `<p>${top[3]} <span class="mute">${top[4]}</span></p>`]);
   const bar = (label, v, col) => `<div class="pair"><span>${label}</span><i><u style="width:${v}%;background:${col}"></u></i><b>${v.toFixed(0)}%</b></div>`;
-  if (g && c && w.action) steps.push(["What came with it", `<p><b>${c.what.replace(/^./, x => x.toUpperCase())}.</b> ${c.why}</p>${result ? bar(`Runs with a slow ${g[0]}`, w.pct, "#be185d") + bar("Your other runs", w.other_pct, "#8a93a3") : bar("Of the runs that missed", w.pct, "#be185d")}
-    ${same.length ? `<p>It's also your most common miss in <b>${listed(same.map(b => b[2]))}</b>. One fix, ${same.length + 1} points.</p>` : ""}`]);
-  else if (c) steps.push(["Why it costs time", `<p>${c.why}</p>`]);
-  if (e) steps.push(["See it", `<p>${profExample(e, key)}</p>`]);
-  if (c) steps.push(["Try this", `<p><b>${c.first}</b></p>`]);
-  return `<h3>${g ? `What's behind ${result ? `your ${g[1].toLowerCase()}` : `your misses in "${g[1]}"`}?` : top[2]}</h3><ol class="story">${steps.map(([t, body]) => `<li><h4>${t}</h4>${body}</li>`).join("")}</ol>
+  const happens = g ? `<p>In <b>${w.runs.toLocaleString()} of ${count(w.of, "run")}</b> ${result ? `your ${g[1].toLowerCase()} fell short of` : "you did this worse than on"} your fastest run. ${w.each_s > 0 ? `Each time cost about <b>${w.each_s.toFixed(2)} s</b>.` : ""}</p>${ethosBar(g, P.ethos[0]).full}` : `<p>${top[3]} <span class="mute">${top[4]}</span></p>`;
+  const came = g && c ? `<p><b>${c.what.replace(/^./, x => x.toUpperCase())}.</b>${same.length ? ` It's also your most common miss in <b>${listed(same.map(b => b[2]))}</b>.` : ""}</p>${result ? bar(`Runs with a slow ${g[0]}`, w.pct, "#be185d") + bar("Your other runs", w.other_pct, "#8a93a3") : bar("Of the runs that missed", w.pct, "#be185d")}`
+    : `<p>${g ? "Nothing we measure showed up clearly more often on those runs." : "This one is about the whole session, not one part of the corner."}</p>`;
+  const coach = `<div class="says"><p>${c ? `${c.why} <b>${c.first}</b>` : `<b>Open one of those runs next to your fastest one in My lines, and look for what you did differently.</b>`}</p>${g ? `<p class="mute">It's working when your match reaches your normal ${E.chance.toFixed(0)}%. Now ${E.match.toFixed(0)}%.</p>` : ""}</div>${e ? `<details class="efoot"><summary class="mute">Show me a run</summary><p>${profExample(e, key)}</p></details>` : ""}`;
+  return `<h3>${g ? `What's behind ${result ? `your ${g[1].toLowerCase()}` : `your misses in "${g[1]}"`}?` : top[2]}</h3><ol class="story">${[["What happens", happens], ["What came with it", came], ["What Coach says", coach]].map(([t, body]) => `<li><h4>${t}</h4>${body}</li>`).join("")}</ol>
     ${rest.length ? `<details class="erow plain"><summary><b>After that</b><span class="mute">${rest.map(b => b[2].toLowerCase()).join(", ")}</span></summary>${rest.map(b => { const t = COACH[COACH[b[0]] ? b[0] : b[5]]; return `<div class="trait"><b>${b[2]}</b><span>${b[3]}${t ? ` ${t.first}` : ""}</span><em>${b[4]}</em></div>`; }).join("")}</details>` : ""}`;
 }
 const HEAT = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#2370cd", "#1b64be", "#1757ac", "#0f4a96"];   // 30% to 90%, light to dark
@@ -1296,35 +1294,10 @@ function profEthosBy(P) {
     <p class="lead">${some.length > 1 ? `Your ${weak[1].toLowerCase()} matches your fastest run least at <b>${esc(name(some[0].key))}</b> (${some[0].match[weak[0]][0].toFixed(0)}%) and most at <b>${esc(name(some[some.length - 1].key))}</b> (${some[some.length - 1].match[weak[0]][0].toFixed(0)}%). ` : ""}<span class="mute">${off ? `Each number can be off by about ${off} points.` : ""}</span></p>
     <table class="heatmap"><tr><th></th>${ETHOS.map(c => `<th>${c[1]}</th>`).join("")}</tr>${B[by].map(r => `<tr><td><b>${esc(name(r.key))}</b> <small class="mute">${r.n} of ${r.total} runs</small></td>${ETHOS.map(c => cell(r.match[c[0]])).join("")}</tr>`).join("")}</table>`;
 }
-// Progress by week, month or session (Albert, Dec 26). Your choice is remembered.
-const PROF = {by:"week", ethos:"track", top:0, data:null, view:"last30", vs:"none", days:[], old:null, ask:0};
-try { PROF.by = localStorage.getItem("profBy") || "week"; PROF.ethos = localStorage.getItem("ethosBy") || "track"; PROF.top = +(localStorage.getItem("ethosTop") ?? 0); } catch (e) {}
+// Your choices on this page are remembered.
+const PROF = {ethos:"track", top:0, data:null, view:"last30", vs:"none", days:[], old:null, ask:0};
+try { PROF.ethos = localStorage.getItem("ethosBy") || "track"; PROF.top = +(localStorage.getItem("ethosTop") ?? 0); } catch (e) {}
 const isoDay = (k, add = 0) => { const d = new Date(k + "T12:00"); d.setDate(d.getDate() + add); return d.toLocaleDateString(undefined, {month:"short", day:"numeric"}); };
-const windowName = (k, by) => by === "session" ? `${trackName(k)}, ${sessWhen(k)}` : by === "month" ? new Date(k + "T12:00").toLocaleDateString(undefined, {month:"short", year:"numeric"}) : `${isoDay(k)} to ${isoDay(k, 6)}`;
-function profTrend([k, name, unit, dp, up, tip], G, by) {
-  const v = G.numbers[k].values, c = G.numbers[k].change, W = 230, H = 64, have = v.filter(a => a !== null);
-  if (!have.length) return "";
-  const lo = Math.min(...have), hi = Math.max(...have), x = i => v.length > 1 ? 8 + i * (W - 16) / (v.length - 1) : W / 2, y = a => hi > lo ? H - 12 - (a - lo) / (hi - lo) * (H - 24) : H / 2;
-  const dots = v.map((a, i) => [a, i]).filter(d => d[0] !== null), last = by === "session" ? have.slice(-3) : have.slice(-1), now = last.reduce((a, b) => a + b, 0) / last.length;
-  const flat = c && Math.abs(c.diff) < 0.5 * 10 ** -dp;
-  const say = !c ? `<span class="say">Nothing to compare yet</span>` : `<span class="say ${c.clear ? c.better ? "better" : "worse" : ""}" title="${c.noise ? `A change of ${c.noise.toFixed(dp)}${unit} or more would be clear` : ""}">${
-    flat ? "Same" : `${c.better ? "▲ Better" : "▼ Worse"} by ${Math.abs(c.diff).toFixed(dp)}${unit}`}${flat ? "" : c.clear ? "" : c.clear === null ? `, too early to tell` : ", normal variation"}</span>`;
-  return `<div class="trend" title="${esc(tip)}"><span class="mute">${name}</span><div class="big">${now.toFixed(dp)}<small>${unit}</small></div>
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(name)} per ${by}, oldest first"><polyline points="${dots.map(([a, i]) => `${x(i)},${y(a)}`).join(" ")}" fill="none" stroke="#8fa6e0" stroke-width="1.5"/>
-    ${dots.map(([a, i]) => `<g><title>${esc(`${windowName(G.windows[i].key, by)}: ${a.toFixed(dp)}${unit}${by === "session" ? "" : `, ${count(G.windows[i].sessions, "session")}`}`)}</title><circle cx="${x(i)}" cy="${y(a)}" r="9" fill="transparent"/><circle cx="${x(i)}" cy="${y(a)}" r="${i === v.length - 1 ? 5 : 3.5}" fill="var(--accent)" stroke="#fff"/></g>`).join("")}</svg>${say}</div>`;
-}
-function setProfBy(by) { PROF.by = by; try { localStorage.setItem("profBy", by); } catch (e) {} document.getElementById("profProg").innerHTML = profProgress(PROF.data); }
-function profProgress(P) {
-  const by = P.progress[PROF.by] ? PROF.by : "week", G = P.progress[by], {good, bad} = profTraits(P), ws = G.windows, end = ws[ws.length - 1], prev = ws[ws.length - 2];
-  const about = by === "session" ? `Last 3 sessions against all earlier ones.` : prev ? `<b>${windowName(end.key, by)}</b> (${count(end.sessions, "session")}) against <b>${windowName(prev.key, by)}</b> (${count(prev.sessions, "session")}).` : `Your first ${by}: <b>${windowName(end.key, by)}</b>.`;
-  const laps = G.laps.slice(0, 6).map(r => { const d = r.now_s - r.before_s;
-    return `<tr><td>${esc(trackName(r.group))}, ${esc(carName(r.group.split("_")[1]))}</td><td class="n">${lapTime(r.before_s)}</td><td class="n" title="${esc(windowName(r.window, by))}">${lapTime(r.now_s)}</td><td class="n"><b style="color:${d <= 0 ? "#17663a" : "#b42318"}">${signed(d, 2)} s</b></td></tr>`; }).join("");
-  return `<div class="progHead"><h3>Is it getting better?</h3><span class="seg">${[["week", "By week"], ["month", "By month"], ["session", "By session"]].map(([k, n]) => `<button class="${k === by ? "on" : ""}" aria-pressed="${k === by}" onclick="setProfBy('${k}')">${n}</button>`).join("")}</span></div>
-    <p class="lead">${about}</p>${(() => { const mine = bad.map(b => FOLLOW.find(f => f[0] === b[0])).filter(Boolean).slice(0, 3), rest = FOLLOW.filter(f => !mine.includes(f)), row = fs => `<div class="trends">${fs.map(f => profTrend(f, G, by)).join("")}</div>`;
-      return (mine.length ? row(mine) : row(rest.slice(0, 4))) + (mine.length ? `<details class="erow plain"><summary><b>Everything else we follow</b><span class="mute">${rest.length} numbers</span></summary>${row(rest)}</details>` : ""); })()}
-    <h4>Lap time on repeat tracks</h4>
-    ${laps ? `<table class="case prof"><tr><th>Track and car</th><th class="n">Best before</th><th class="n">Best in your latest ${by} there</th><th class="n">Change</th></tr>${laps}</table>` : `<p class="mute">Nothing yet. Return to a track and car to compare.</p>`}`;
-}
 function profDetails(P) {
   const top = Math.max(0.05, ...P.habits.map(h => Math.abs(h.cost_s))), by = {}, L = P.labels;
   P.habits.forEach(h => (by[h.key] ||= [])[h.side] = h);
@@ -1361,12 +1334,11 @@ async function goProfile() {
     <div class="hero"><div class="mute">Driver profile · ${snapName(PROF.view)}</div>
       <h1>You're ${adj.length ? listed(adj) : "still finding your rhythm"}.${top ? ` Your main weakness: ${top[1]}.` : ""}</h1>
       <div class="facts">${[[F.laps, "laps"], [Math.round(F.km), "km"], [F.tracks, "tracks"], [P.cars.length, "cars"], [F.sessions, "sessions"]].map(([n, w]) => `<span><b>${n.toLocaleString()}</b> ${n === 1 ? w.replace(/s$/, "") : w}</span>`).join("")}<span class="mute">since ${since}</span></div></div>
-    ${/* a funnel that reads as one thread (Albert, Dec 27 and 28): how much, where in the corner, why, all six points, what to lean on, over time, by track, details */ profWhere(P)}
+    ${/* a funnel that reads as one thread (Albert, Dec 27 and 28): how much, where in the corner, why, all six points, what to lean on, by track, details */ profWhere(P)}
     <div class="card" id="ethosTop">${profEthos(P)}</div>
     <div class="card">${profStory(P, bad)}</div>
     <div class="card" id="ethosRows">${profRows(P)}</div>
     ${good.length ? `<div class="card"><h3>What you can lean on</h3><div class="lean">${good.slice(0, 4).map(x => `<div><b>${x[2]}</b><span>${x[3]}</span><em>${x[4]}</em></div>`).join("")}</div></div>` : ""}
-    <div class="card" id="profProg">${profProgress(P)}</div>
     <div class="card" id="ethosBy">${profEthosBy(P)}</div>
     <h2>For the curious</h2>${profDetails(P)}`;
   topPicker(P);
