@@ -1090,7 +1090,7 @@ const ETHOS_WHY = {                      // a miss's colors: name, color, more a
   braking:{point:["brake point", "#be185d"], pressure:["pressure", "#c2410c"], both:["both", "#4b5563"]},
   path:{held:["tight on exit", "#0e7490", "Still closer to the inside than your fastest run, 50 m after the slowest point"]},
   unused:{trail:["trail braking", "#7c3aed", "From turn-in to the slowest point: less g, and you turned or braked less"], way_out:["way out", "#1d6fb8", "From the slowest point to full throttle: less g, and you turned less or gave less throttle"], both:["both", "#4b5563"]},
-  overused:{push:["fronts pushed", "#b45309", "More steering than the turn needed, and less g for it: understeer"], slid:["rear slid", "#9f1239", "The car turned faster than its sideways g explains: oversteer"], both:["both", "#4b5563"]}, entry:{early:["braked early", "#be185d"]},
+  overused:{push:["fronts pushed", "#b45309", "More steering than the turn needed, and less g for it: understeer"], light:["pushed, less brake", "#0f766e", "Fronts pushed while you braked less on the trail: less weight on the nose"], pedal:["too much pedal", "#1d4ed8", "More brake or throttle, and less g for it"], slid:["rear slid", "#9f1239", "The car turned faster than its sideways g explains: oversteer"], both:["several", "#4b5563"]}, entry:{early:["braked early", "#be185d"]},
   exit:{low:["already slow at min speed", "#b45309", "Min speed was lower than on your fastest run too"], none:["lost on the way out", "#0f766e", "Min speed was as good as on your fastest run"]}};
 const ASKED = {trail:["trail braking", "braked less"], way_out:["on the way out", "gave less throttle"]};
 const whyOf = (kind, w) => ETHOS_WHY[kind][w] || NONE;

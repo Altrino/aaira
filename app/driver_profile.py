@@ -433,18 +433,24 @@ ETHOS = {
     "braking": (BRAKING, {"way_in": ("grip_entry_pct", -1, 1)}),
     "speed": ({"low": ("min_kmh", -1, 0.5)}, {"more": ("brake_sum", 1, 0.3), "held_brake": ("brake_off_m", 1, 2), "less": ("grip_g", -1, 0.02), "pickup": ("throttle_on_m", 1, 3)}),
     "unused": ({"trail": None, "way_out": None}, {}),       # see COMBINED
-    "overused": ({"push": None, "slid": ("slide_m", 1, 3)}, {}),
+    "overused": ({"push": None, "light": None, "pedal": None, "slid": ("slide_m", 1, 3)}, {}),
     "path": ({"tight": ("arc_m", -1, 0.5)}, {"longer": ("path_m", 1, 0.3), "held": ("exit_in_m", 1, 0.2)}),
     "entry": ({"slow_in": ("turn_in_kmh", -1, 0.5)}, {}),
     "exit": ({"slow": ("exit_kmh", -1, 0.5)}, {"full": ("full_throttle_m", 1, 3)})}
 # Grip (Albert, Dec 28): using it = being on the verge of under- or oversteer, also on a slower line. So less g than your fastest
 # run is only unused grip when you also asked for less: the front tires worked less, or less pedal. Less g while the fronts
-# worked harder is pushing past the grip. Less g for the same ask counts for neither: the laps don't say why.
-ASKED = {"short_in": ("grip_trail_pct", -1, 1), "easy_in": ("slip_trail", -1, 0.5), "hard_in": ("slip_trail", 1, 0.5), "brake_less": ("brake_trail", -1, 0.01),
-         "short_out": ("grip_out_pct", -1, 1), "easy_out": ("slip_out", -1, 0.5), "hard_out": ("slip_out", 1, 0.5), "throttle_less": ("throttle_out", -1, 0.01)}
+# worked harder is pushing past the grip (light: with less brake on the trail, so less weight on the nose), and less g for more
+# pedal is too much pedal. Less g for the same ask counts for neither: the laps don't say why.
+ASKED = {"short_in": ("grip_trail_pct", -1, 1), "easy_in": ("slip_trail", -1, 0.5), "hard_in": ("slip_trail", 1, 0.5), "brake_less": ("brake_trail", -1, 0.01), "brake_more": ("brake_trail", 1, 0.01),
+         "short_out": ("grip_out_pct", -1, 1), "easy_out": ("slip_out", -1, 0.5), "hard_out": ("slip_out", 1, 0.5), "throttle_less": ("throttle_out", -1, 0.01), "throttle_more": ("throttle_out", 1, 0.01)}
 COMBINED = {"trail": (("short_in", "easy_in", "hard_in", "brake_less", "slid"), lambda m: m["short_in"] & (m["easy_in"] | m["brake_less"]) & ~m["hard_in"] & ~m["slid"]),
             "way_out": (("short_out", "easy_out", "hard_out", "throttle_less", "slid"), lambda m: m["short_out"] & (m["easy_out"] | m["throttle_less"]) & ~m["hard_out"] & ~m["slid"]),
-            "push_in": (("short_in", "hard_in"), lambda m: m["short_in"] & m["hard_in"]), "push_out": (("short_out", "hard_out"), lambda m: m["short_out"] & m["hard_out"])}
+            "light": (("short_in", "hard_in", "brake_less"), lambda m: m["short_in"] & m["hard_in"] & m["brake_less"]),
+            "push_in": (("short_in", "hard_in", "brake_less"), lambda m: m["short_in"] & m["hard_in"] & ~m["brake_less"]),
+            "push_out": (("short_out", "hard_out"), lambda m: m["short_out"] & m["hard_out"]),
+            "pedal_in": (("short_in", "easy_in", "hard_in", "brake_more"), lambda m: m["short_in"] & m["brake_more"] & ~m["easy_in"] & ~m["hard_in"]),
+            "pedal_out": (("short_out", "easy_out", "hard_out", "throttle_more"), lambda m: m["short_out"] & m["throttle_more"] & ~m["easy_out"] & ~m["hard_out"])}
+EITHER = {"push": ("push_in", "push_out"), "pedal": ("pedal_in", "pedal_out")}      # in either part of the corner
 TOPS = (3, 5, 10, 20, 0)  # how many of your fastest runs in each corner to measure against the very fastest one (0 = all): you pick on the page
 MIN_SHOWN = 20         # runs a track or car needs before it gets a number
 FAR_BRAKING = 2.0      # the braking row checks point and pressure, both ways: at one spread four checks would fail too often by luck
@@ -532,8 +538,9 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
         for name, (needs, rule) in COMBINED.items():
             if all(k in any_two for k in needs):
                 any_two[name] = rule(any_two)
-        if (push := [any_two[k] for k in ("push_in", "push_out") if k in any_two]):
-            any_two["push"] = np.any(push, axis=0)
+        for name, parts in EITHER.items():
+            if (found := [any_two[k] for k in parts if k in any_two]):
+                any_two[name] = np.any(found, axis=0)
         off = {k: m[0][mine] for k, m in any_two.items()}
         others, got = ~np.eye(len(runs), dtype=bool), {}
         for kind, (shown, _) in ETHOS.items():
@@ -547,7 +554,7 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
 
 # What came with a miss: name -> the measures that show it. For braking, the parts themselves.
 CAME_WITH = {"braking": {"point": ["early", "late"], "pressure": ["soft", "hard"]},
-             "speed": {"braked": ["more", "held_brake"], "arc": ["tight"]}, "unused": {"trail": ["trail"], "way_out": ["way_out"]}, "overused": {"push": ["push"], "slid": ["slid"]},
+             "speed": {"braked": ["more", "held_brake"], "arc": ["tight"]}, "unused": {"trail": ["trail"], "way_out": ["way_out"]}, "overused": {"push": ["push"], "light": ["light"], "pedal": ["pedal"], "slid": ["slid"]},
              "path": {"held": ["held"]}, "entry": {"early": ["early"]}, "exit": {"low": ["low"]}}
 # Only named when nothing above came with it.
 OTHERWISE = {"speed": {"grip": ["less"]}}

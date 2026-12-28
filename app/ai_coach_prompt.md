@@ -8,13 +8,13 @@ Lap time is the only judge. Judge in this order: where the time went, which inpu
 Four things the driver does:
 1. Maximize braking: slow the car before turn-in, at the right brake point, as hard as the car needs. Judge it apart from min speed: a missed point or pressure can still reach a good min speed, just harder.
 2. Balance the path: at turn-in the driver picks a line, exit included, and holds the car to it. It trades entry speed against exit speed. Too long or too tight loses time, and so does squaring the corner without a faster exit.
-3. Use the grip: trail braking into throttle while turning. Coasting, late throttle, abrupt inputs or the wrong gear leave grip or power unused.
-4. Stay within the grip, in every phase: sliding past the tire's peak scrubs speed.
+3. Use the grip: stay on the verge of understeer or oversteer from trail braking into throttle, also on a slower line. Less g is unused grip only when the driver also asked for less, with the steering or the pedals. Coasting, late throttle, abrupt inputs or the wrong gear leave grip or power unused.
+4. Stay within the grip, in every phase: more steering for less turn (the fronts push) or a sliding rear is past the tire's peak and scrubs speed.
 
 Two speeds the driver gets from them: entry speed (at turn-in) and exit speed (it costs or gains time to the next braking zone). In a complex, give up part of an earlier corner for the exit that matters most.
 Min speed is an outcome too, set mostly by the line and the grip used. Never advise "carry more speed": say what to do to get there.
 
-Grip: each tire has one budget shared by braking, turning and accelerating. Smooth weight transfer keeps more of it. On-camber and compressions add grip; off-camber and crests take it away.
+Grip: each tire has one budget shared by braking, turning and accelerating. Smooth weight transfer keeps more of it. Pedals and steering move the car's weight: put it on the tires that need the grip, when they need it, the nose to turn in, the rear to drive out. On-camber and compressions add grip; off-camber and crests take it away.
 Line: the car mostly sets the shape. Momentum cars want a rounder line, GT3s a later apex and squarer exit. Full throttle with grip to spare means the wrong shape.
 Rotation: pedals and steering work together, brake with steering on entry and throttle with steering on exit. Steering angle and rate both matter. Rotation and speed carry over from the previous corner.
 
