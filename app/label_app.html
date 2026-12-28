@@ -1087,7 +1087,7 @@ const ETHOS = [                          // in the order of a corner: kind, name
 const ETHOS_GROUPS = [["What you do", ETHOS.slice(0, 4)], ["What you get", ETHOS.slice(4)]];
 const NONE = ["no cause found", "#d5dae2", "Nothing measured came with it. Part of it is normal lap-to-lap variation"];
 const ETHOS_WHY = {                      // a miss's colors: name, color, more about it
-  braking:{point:["brake point", "#be185d"], pressure:["pressure", "#c2410c"], both:["both", "#4b5563"]},
+  braking:{early:["too early", "#be185d", "Brake point clearly before your fastest run's"], late:["too late", "#7e22ce", "Brake point clearly after your fastest run's"], pressure:["pressure", "#c2410c", "Clearly more or less peak pressure than your fastest run"], both:["both", "#4b5563", "Brake point and pressure"]},
   path:{held:["tight on exit", "#0e7490", "Still closer to the inside than your fastest run, 50 m after the slowest point"]},
   unused:{trail:["trail braking", "#7c3aed", "From turn-in to the slowest point: less g, and you turned or braked less"], way_out:["way out", "#1d6fb8", "From the slowest point to full throttle: less g, and you turned less or gave less throttle"], both:["both", "#4b5563"]},
   overused:{push:["fronts pushed", "#b45309", "More steering than the turn needed, and less g for it: understeer"], light:["pushed, less brake", "#0f766e", "Fronts pushed while you braked less on the trail: less weight on the nose"], pedal:["too much pedal", "#1d4ed8", "More brake or throttle, and less g for it"], slid:["rear slid", "#9f1239", "The car turned faster than its sideways g explains: oversteer"], both:["several", "#4b5563"]}, entry:{early:["braked early", "#be185d"]},

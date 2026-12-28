@@ -553,7 +553,7 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
 
 
 # What came with a miss: name -> the measures that show it. For braking, the parts themselves.
-CAME_WITH = {"braking": {"point": ["early", "late"], "pressure": ["soft", "hard"]},
+CAME_WITH = {"braking": {"early": ["early"], "late": ["late"], "pressure": ["soft", "hard"]},
              "speed": {"braked": ["more", "held_brake"], "arc": ["tight"]}, "unused": {"trail": ["trail"], "way_out": ["way_out"]}, "overused": {"push": ["push"], "light": ["light"], "pedal": ["pedal"], "slid": ["slid"]},
              "path": {"held": ["held"]}, "entry": {"early": ["early"]}, "exit": {"low": ["low"]}}
 # Only named when nothing above came with it.

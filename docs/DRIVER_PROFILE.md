@@ -24,7 +24,7 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 | Part of the Ethos | Measured by | Trust |
 |---|---|---|
 | **What you do** | | |
-| Maximize braking | brake point and peak pressure, both ways, twice the variation. Never min speed | measured |
+| Maximize braking | brake point (too early or too late) and peak pressure, both ways, twice the variation. Never min speed | measured |
 | Balance the path | arc radius at the slowest point. The line is set at turn-in and held to the exit | measured |
 | Use the grip | missed = less g than your fastest run **and** you asked for less (front tires worked less, or less pedal), while trail braking or on the way out | measured, slip is an estimate |
 | Stay within the grip | fronts pushed (more steering than the turn needed, for less g), too much pedal, or rear slid (turned faster than sideways g explains) | rough guess |
