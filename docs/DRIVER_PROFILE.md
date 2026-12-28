@@ -25,7 +25,7 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 |---|---|---|
 | **What you do** | | |
 | Maximize braking | brake point (too early or too late) and peak pressure, both ways, twice the variation. Never min speed | measured |
-| Balance the path | arc radius at the slowest point. The line is set at turn-in and held to the exit | measured |
+| Balance the path | missed = a clearly tighter arc than your fastest run, or clearly further from the inside (GPS), at the slowest point. The line is set at turn-in and held to the exit | measured |
 | Use the grip | missed = less g than your fastest run **and** you asked for less (front tires worked less, or less pedal), while trail braking or on the way out | measured, slip is an estimate |
 | Stay within the grip | fronts pushed (more steering than the turn needed, for less g), too much pedal, or rear slid (turned faster than sideways g explains) | rough guess |
 | **What you get** | | |
@@ -51,6 +51,8 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 Before Dec 28, less g alone counted as unused, which blamed runs that were already at the edge (over half of them).
 
 **Min speed has no grade.** It is an outcome of line, braking and grip, and "carry more speed" is no advice to a driver who is already fast. "When your min speed drops" has one bar per thing that was off instead: how often min speed was low on those runs. Compare each with the last bar, runs where nothing was off. Advice on the page always names something you do.
+
+**How the arc is measured.** Radius = speed divided by how fast the car turns (yaw rate), averaged over about 12 m either side of the slowest point. Place = meters from the fastest run's line at its slowest point. Without GPS, only the arc counts.
 
 **Causes** in the colors are what came with a miss, not proof. "Tight on exit" is still closer to the inside than the fastest run 50 m after the slowest point. Tight on entry was as common on good runs, so it isn't shown. "No cause found" is partly normal variation.
 

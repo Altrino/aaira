@@ -58,7 +58,7 @@ INPUTS = {
     "throttle_on_m": ("Throttle pickup", "Too early", "Too late"),
 }
 KEEP = [*INPUTS, "min_kmh", "entry_kmh", "throttle_lift", "full_throttle_m", "grip_entry_pct", "grip_exit_pct"]
-MEASURED = 5           # raise when a run gets new numbers: sessions still on disk are measured again, deleted ones keep what they have
+MEASURED = 6           # raise when a run gets new numbers: sessions still on disk are measured again, deleted ones keep what they have
 TRAIL_M = 15           # meters needed from turn-in to the slowest point, with the brakes on, to judge trail braking
 OUT_MIN_M = 15         # the way out is read over at least this many meters
 GENTLE_G = (0.25, 0.7) # cornering this easy shows how much steering the path alone needs, before the tires slip
@@ -142,12 +142,12 @@ def path_m(seg) -> float | None:
     return round(float(np.hypot(*np.diff(_xy(seg, float(seg["lat"].iloc[0]), float(seg["lon"].iloc[0])), axis=0).T).sum()), 2)
 
 
-def exit_line_m(seg, ref) -> float | None:
-    """How much closer to the inside than ref this run was on the way out, from GPS: OUT_M after ref's slowest point (or at the
-    corner's end if that comes first). Above 0 = still held in at that point. It says nothing about the track edge further on."""
+def inside_m(seg, ref, out_m: int) -> float | None:
+    """How much closer to the inside than ref this run was, from GPS: out_m after ref's slowest point (or at the corner's end
+    if that comes first). Above 0 = closer to the inside, below 0 = wider. It says nothing about the track edge."""
     i = int(np.argmin(ref["speed"].values))
-    at = min(i + OUT_M, len(ref) - 6)
-    if at < i + OUT_M / 2 or not ls.line_ok(seg) or not ls.line_ok(ref):
+    at = min(i + out_m, len(ref) - 6)
+    if at < max(5, i + out_m / 2) or not ls.line_ok(seg) or not ls.line_ok(ref):
         return None
     turn = np.nanmean(ref["yaw_rate"].values[max(0, i - NEAR):i + NEAR + 1].astype(float))    # above 0 = a left turn, as sideways()
     gap = [x for x in ls.sideways(seg, ref, ref["dist"].values[at - 5:at + 6]) if x is not None]
@@ -242,7 +242,7 @@ def measure(folder: Path, corners: list[dict], length_m: float) -> dict:
             runs.append({"lap": r["lap"].rsplit("_lap", 1)[-1], "t": round(r["time_s"], 4), "incident": r["kind"] == "incident",
                          "t_in": round(segment_time(r["seg"], c["start_m"], mid_m), 4), "t_mid": round(segment_time(r["seg"], mid_m, exit_m), 4) if exit_m > mid_m + 2 else 0.0,
                          **{k: None if f.get(k) is None or np.isnan(f[k]) else round(float(f[k]), 3) for k in KEEP}, **at_slowest(r["seg"]), **grip_parts(r["seg"], ref, limit, needed),
-                         "slide_m": slide_m(r["seg"]), "path_m": path_m(r["seg"]), "exit_in_m": exit_line_m(r["seg"], ref),
+                         "slide_m": slide_m(r["seg"]), "path_m": path_m(r["seg"]), "exit_in_m": inside_m(r["seg"], ref, OUT_M), "slow_in_m": inside_m(r["seg"], ref, 0),
                          "exit_kmh": round(float(np.interp(exit_m, d, r["seg"]["speed"].values)), 2),
                          "brake_sum": brake_sum(r["seg"], f["apex_m"])})
         out.append({"name": c["name"], "start_m": c["start_m"], "end_m": c["end_m"], "runs": runs})
@@ -434,7 +434,7 @@ ETHOS = {
     "speed": ({"low": ("min_kmh", -1, 0.5)}, {"more": ("brake_sum", 1, 0.3), "held_brake": ("brake_off_m", 1, 2), "less": ("grip_g", -1, 0.02), "pickup": ("throttle_on_m", 1, 3)}),
     "unused": ({"trail": None, "way_out": None}, {}),       # see COMBINED
     "overused": ({"push": None, "light": None, "pedal": None, "slid": ("slide_m", 1, 3)}, {}),
-    "path": ({"tight": ("arc_m", -1, 0.5)}, {"longer": ("path_m", 1, 0.3), "held": ("exit_in_m", 1, 0.2)}),
+    "path": ({"tight": ("arc_m", -1, 0.5), "wide": ("slow_in_m", -1, 0.2)}, {"longer": ("path_m", 1, 0.3), "held": ("exit_in_m", 1, 0.2)}),
     "entry": ({"slow_in": ("turn_in_kmh", -1, 0.5)}, {}),
     "exit": ({"slow": ("exit_kmh", -1, 0.5)}, {"full": ("full_throttle_m", 1, 3)})}
 # Grip (Albert, Dec 28): using it = being on the verge of under- or oversteer, also on a slower line. So less g than your fastest
@@ -532,7 +532,7 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
         for name, (key, side, least) in measures.items():
             v = np.array([np.nan if r.get(key) is None else r[key] for r in runs], dtype=float)
             ok = np.isfinite(v)
-            if ok.all() or name == "held" and ok[0] and ok.mean() >= 0.8:      # a lap or two may lack GPS
+            if ok.all() or name in ("held", "wide") and ok[0] and ok.mean() >= 0.8:      # a lap or two may lack GPS
                 far = max(spread(list(v[ok])), least) * (FAR_BRAKING if name in BRAKING else 1)
                 any_two[name] = side * (v[None, :] - v[:, None]) > far          # every run against every other
         for name, (needs, rule) in COMBINED.items():
@@ -544,7 +544,7 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
         off = {k: m[0][mine] for k, m in any_two.items()}
         others, got = ~np.eye(len(runs), dtype=bool), {}
         for kind, (shown, _) in ETHOS.items():
-            if kind in ("unused", "overused"):               # a corner without trail braking still has a way out
+            if kind in ("path", "unused", "overused"):       # no GPS: the arc still counts; no trail braking: there is still a way out
                 shown = [k for k in shown if k in off]
             if shown and all(k in off for k in shown):
                 got[kind] = np.any([off[k] for k in shown], axis=0), 1 - float(np.any([any_two[k] for k in shown], axis=0)[others].mean())
@@ -555,7 +555,7 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
 # What came with a miss: name -> the measures that show it. For braking, the parts themselves.
 CAME_WITH = {"braking": {"early": ["early"], "late": ["late"], "pressure": ["soft", "hard"]},
              "speed": {"braked": ["more", "held_brake"], "arc": ["tight"]}, "unused": {"trail": ["trail"], "way_out": ["way_out"]}, "overused": {"push": ["push"], "light": ["light"], "pedal": ["pedal"], "slid": ["slid"]},
-             "path": {"held": ["held"]}, "entry": {"early": ["early"]}, "exit": {"low": ["low"]}}
+             "path": {"wide": ["wide"], "held": ["held"]}, "entry": {"early": ["early"]}, "exit": {"low": ["low"]}}
 # Only named when nothing above came with it.
 OTHERWISE = {"speed": {"grip": ["less"]}}
 
