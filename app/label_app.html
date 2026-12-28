@@ -26,14 +26,17 @@
   #tabs a.on { background:#e6ecfb; color:var(--accent); font-weight:600; box-shadow:inset 0 -2px 0 var(--accent); }
   /* profile */
   #profile { flex:1; min-height:0; overflow-y:auto; display:grid; gap:14px; align-content:start; padding:28px max(16px, calc((100% - 980px) / 2)) 72px; }
-  #profile .hero { position:relative; overflow:hidden; background:#14171f; color:#fff; border-radius:12px; padding:26px 30px 34px; } #profile .hero::after { content:""; position:absolute; left:0; right:0; bottom:0; height:8px; background:repeating-linear-gradient(90deg, #d3121a 0 28px, #fff 28px 56px); } #profile .hero .mute { color:#b9c0cc; }
-  #profile h1 { font-size:44px; line-height:1.12; font-weight:800; letter-spacing:-.02em; margin:8px 0 22px; max-width:900px; text-wrap:balance; } #profile h1 em { font-style:normal; color:#8fe0ae; }
-  .weak { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; border-left:5px solid #ff5a52; padding-left:16px; margin-bottom:26px; } .weak small { flex-basis:100%; font-size:13px; color:#b9c0cc; } .weak b { font-size:28px; line-height:1.2; color:#ff8a83; } .weak span { font-size:18px; }
+  /* the headline is a trackside billboard (Albert, Dec 28): a framed board on posts, the numbers under it */
+  .board { position:relative; display:flex; background:#14171f; color:#fff; border:5px solid #fff; outline:3px solid #14171f; border-radius:3px; box-shadow:0 10px 24px rgba(20,23,31,.28); margin:6px 3px 0; min-height:210px; overflow:hidden; text-transform:uppercase; font-style:italic; }
+  .board > div { padding:24px 30px; display:flex; flex-direction:column; justify-content:center; } .board .claim { flex:1; } .board small { font-size:13px; font-weight:700; letter-spacing:.06em; color:#d5dae2; }
+  #profile h1 { font-size:42px; line-height:1.04; font-weight:900; letter-spacing:-.015em; margin:10px 0 0; text-wrap:balance; }
+  .board .weak { flex:0 0 37%; box-sizing:border-box; background:#c30f17; padding-left:74px; clip-path:polygon(48px 0, 100% 0, 100% 100%, 0 100%); } .board .weak small { color:#fff; } .weak b { font-size:34px; line-height:1.05; font-weight:900; margin:10px 0 8px; } .weak span { font-size:15px; font-weight:700; line-height:1.3; }
+  .posts { display:flex; justify-content:space-between; align-items:stretch; margin:3px 7% 4px; border-bottom:3px solid #6b7280; } .posts::before, .posts::after { content:""; flex:none; width:16px; min-height:74px; background:repeating-linear-gradient(45deg, transparent 0 7px, #6b7280 7px 9px), repeating-linear-gradient(-45deg, transparent 0 7px, #6b7280 7px 9px); border:solid #6b7280; border-width:0 3px; } #profile .posts .facts { justify-content:center; align-content:center; padding:8px 20px; }
   #snapCal { flex-basis:100%; background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; } #snapCal[hidden] { display:none; } .calHead { display:flex; gap:10px; align-items:center; margin-bottom:10px; } .calHead > span { flex:1; } .calTwo { display:grid; grid-template-columns:1fr 1fr; gap:28px; }
   .cal { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:3px; margin-top:6px; text-align:center; } .cal > span { font-size:12px; color:var(--mute, #5b6474); } .cal button { height:42px; padding:3px 0; line-height:1.15; border-color:transparent; background:none; } .cal button small { display:block; font-size:11.5px; min-height:14px; } .cal .drove { background:#dce9fd; font-weight:700; } .cal .in { border-color:var(--accent); } .cal button:hover { border-color:var(--ink); }
   .snap { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; margin:0 4px 12px; font-size:13.5px; } .snap label { font-weight:600; } .snap select { height:34px; max-width:200px; margin-right:10px; } .eth .up { color:#17663a; } .eth .down { color:#b42318; }
   #profile .hero p { font-size:16px; margin:0 0 16px; max-width:760px; } #profile .facts { display:flex; flex-wrap:wrap; gap:6px 26px; align-items:baseline; } #profile .facts b { font-size:22px; }
-  #profile h2 { font-size:15px; margin:10px 4px 0; } #profile h3, #profile h2.sect { font-size:20px; line-height:1.25; font-weight:800; letter-spacing:-.01em; margin:0 0 16px; padding-left:12px; border-left:5px solid #d3121a; } #profile h2.sect { margin:34px 0 4px; } #profile hr { border:0; border-top:1px solid #b9c0cc; margin:34px 0 0; } #profile h4 { font-size:14px; margin:18px 0 0; } #profile p { margin:0 0 10px; font-size:13.5px; }
+  #profile h2 { font-size:15px; margin:10px 4px 0; } #profile h3, #profile h2.sect { font-size:22px; line-height:1.25; font-weight:800; letter-spacing:-.01em; margin:0 0 16px; } #profile h2.sect { margin:34px 0 4px; } #profile hr { border:0; border-top:1px solid #b9c0cc; margin:34px 0 0; } #profile h4 { font-size:14px; margin:18px 0 0; } #profile p { margin:0 0 10px; font-size:13.5px; }
   
   .trait { padding:8px 0; border-top:1px solid var(--line); } .trait > b { display:block; font-size:14.5px; } .trait span { font-size:13.5px; } .trait em { display:block; font-style:normal; font-size:12.5px; color:var(--mute); }
   .progHead { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:6px; } #profile .progHead { margin-bottom:16px; } .progHead h3 { margin:0 !important; }
@@ -73,7 +76,7 @@
   @media (max-width:700px) {
     html { -webkit-text-size-adjust:100%; }
     header { flex-wrap:wrap; gap:6px 10px; padding:8px 12px; } #hbar[style*="hidden"], #where:empty, #count:empty { display:none; } #tabs a { padding:9px 12px; }
-    #profile { padding:14px 12px 72px; gap:12px; grid-template-columns:minmax(0,1fr); } #profile .hero { padding:18px 18px 26px; } #profile h1 { font-size:30px; margin-bottom:18px; } .weak b { font-size:23px; } .weak span { font-size:16px; } #profile .facts { gap:4px 18px; } #profile .facts b { font-size:19px; }
+    #profile { padding:14px 12px 72px; gap:12px; grid-template-columns:minmax(0,1fr); } .board { flex-direction:column; } .board > div { padding:20px 18px; } #profile h1 { font-size:29px; } .board .weak { flex:none; padding:34px 18px 18px; clip-path:polygon(0 18px, 100% 0, 100% 100%, 0 100%); } .weak b { font-size:27px; } .posts { margin:3px 3% 4px; } .elab .vs { flex-basis:100%; } #profile .facts { gap:4px 18px; } #profile .facts b { font-size:19px; }
     #profile .esum, .calTwo { grid-template-columns:minmax(0,1fr); } #profile .esum { gap:12px; }
     #profile .snap { display:grid; grid-template-columns:auto minmax(0,1fr); margin:0 0 4px; } #profile .snap select { max-width:none; margin:0; height:44px; font-size:16px; }
     #profile .progHead { flex-wrap:wrap; } #profile .seg button { min-height:42px; padding:6px 12px; }
@@ -1061,7 +1064,7 @@ const HOLDS = {braking:"Your braking holds up", path:"Your line holds up", unuse
 function insights(P) {
   const E = P.ethos[0].all, both = profTraits(P).good.map(g => ["Time and consistency", g[2], g[3], g[4]]);
   const time = ETHOS.filter(([k]) => canGrade(E[k]) && E[k].grade === "A" && E[k].sure >= 80 && P.behind[k].each_s >= 0.02).sort((a, b) => P.behind[b[0]].each_s - P.behind[a[0]].each_s)
-    .map(([k, name]) => ["Time", HOLDS[k], `Grade <b>A</b> for "${name}": you match your fastest run as often as you normally match yourself. A miss costs <b>${P.behind[k].each_s.toFixed(2)} s</b>.`, `${E[k].match.toFixed(0)}% match, normal ${E[k].chance.toFixed(0)}%`]);
+    .map(([k, name]) => ["Time", HOLDS[k], `Grade <b>A</b> for "${name}": your runs match your fastest one as often as they match each other. A miss costs <b>${P.behind[k].each_s.toFixed(2)} s</b>.`, `${E[k].match.toFixed(0)}% match your fastest, any two runs ${E[k].chance.toFixed(0)}%`]);
   const steady = (P.strong || []).filter(s => !s.costly).map(s => ["Consistency", RIGHT[s.action][1], `${RIGHT[s.action][2]} on <b>${s.right_pct.toFixed(s.right_pct > 99 && s.runs ? 1 : 0)}%</b> of your runs.`, missedOf(s)]);
   const cars = P.cars.filter(c => c.laps >= 30 && c.pace_pct !== null).sort((a, b) => b.pace_pct - a.pace_pct), c = cars[0];
   if (cars.length > 1) steady.push(["Consistency", `You're most repeatable in the ${esc(carName(c.car))}`, `Your usual corner there is within <b>${(100 - c.pace_pct).toFixed(1)}%</b> of your best. In your other cars it's ${(100 - cars[1].pace_pct).toFixed(1)}% or more.`, count(c.laps, "lap")]);
@@ -1115,7 +1118,7 @@ function profOpen() {
 const splitBar = parts => `<div class="split">${parts.filter(p => p[1] >= 0.5).map(([name, pct, col, tip]) => `<div style="flex:${pct} 1 0" title="${esc(tip || "")}"><i style="background:${col}"></i><b>${pct.toFixed(0)}%</b> ${name}</div>`).join("")}</div>`;
 function profWhere(P) {                   // the other two rows of "Where your time goes" repeated the Ethos bars (Albert, Dec 27)
   const y = P.you;
-  return `<div class="card"><h3>${y.mistakes_pct < 50 ? `${(100 - y.mistakes_pct).toFixed(0)}% of your lost time is everyday driving, not big mistakes` : `Big mistakes cost you ${y.mistakes_pct.toFixed(0)}% of your lost time`}</h3>${splitBar([[`everyday, ${y.small_s.toFixed(2)} s a corner`, 100 - y.mistakes_pct, "#3b6fd8"], [`big${y.big_s ? `, ${y.big_s.toFixed(2)} s each` : ""}`, y.mistakes_pct, "#d6453d", `More than 0.3 s over your usual, or an incident${y.big_every ? `. About 1 corner in ${Math.round(y.big_every)}` : ""}`]])}</div>`;
+  return `<div class="card"><h3>Your Lost Time</h3><p class="lead">${y.mistakes_pct < 50 ? "Most of it is everyday driving, not big mistakes." : "Most of it is big mistakes, not everyday driving."}</p>${splitBar([[`everyday, ${y.small_s.toFixed(2)} s a corner`, 100 - y.mistakes_pct, "#3b6fd8"], [`big${y.big_s ? `, ${y.big_s.toFixed(2)} s each` : ""}`, y.mistakes_pct, "#d6453d", `More than 0.3 s over your usual, or an incident${y.big_every ? `. About 1 corner in ${Math.round(y.big_every)}` : ""}`]])}</div>`;
 }
 // You against our Driving Ethos (Albert, Dec 27 and 28): four things you do and the two speeds you get, and what the laps can't
 // show. Only ever against your own runs. Min speed is an outcome, not advice, so it has no grade: profMinSpeed() says what's behind it.
@@ -1291,8 +1294,8 @@ function ethosBar([k, name, what, sure, note], V) {     // one part of the Ethos
   const was = O && canGrade(O[k]) ? `<p>Was ${gradeOf(O[k])} in ${snapName(PROF.vs)}: ${movedText(moved(e, O[k]))}.</p>` : "";
   return {e, cut, bar:`<span class="mini" aria-hidden="true"><i class="${ok}" style="flex:${e.match} 1 0"><b>${e.match.toFixed(0)}% match</b></i>${cut.map(c => `<i class="${c.pale ? "pale" : ""}" style="flex:${c.pct} 1 0;background:${c.col}" title="${esc(`${c.name} ${c.pct.toFixed(0)}%${c.tip ? `. ${c.tip}` : ""}`)}"><b>${c.pct.toFixed(0)}%</b></i>`).join("")}</span>`,
     body:`<p class="edesc"><b>Definition:</b> ${note}.</p>
-      <div class="einfo"><div class="ebar"><i class="${ok} pale" style="flex:${e.match} 1 0"><b>${e.match.toFixed(0)}% match</b><span>normal ${e.chance.toFixed(0)}%, ${say}</span></i>${cut.map(c => `<i class="${c.pale ? "pale" : ""}" style="flex:${c.pct} 1 0;background:${c.col}" title="${esc(c.tip || "")}"><b>${c.pct.toFixed(0)}%</b><span>${c.name}</span></i>`).join("")}</div>
-      <div class="elab"><span><u class="${ok}"></u>${e.match.toFixed(0)}% match, normal ${e.chance.toFixed(0)}%: ${say}</span>${cut.map(c => `<span><u style="background:${c.col}"></u>${c.pct.toFixed(0)}% ${c.name}</span>`).join("")}</div>
+      <div class="einfo"><div class="ebar"><i class="${ok} pale" style="flex:${e.match} 1 0"><b>${e.match.toFixed(0)}% match your fastest</b><span>any two runs match ${e.chance.toFixed(0)}%: ${say}</span></i>${cut.map(c => `<i class="${c.pale ? "pale" : ""}" style="flex:${c.pct} 1 0;background:${c.col}" title="${esc(c.tip || "")}"><b>${c.pct.toFixed(0)}%</b><span>${c.name}</span></i>`).join("")}</div>
+      <div class="elab"><span class="vs">Any two runs match ${e.chance.toFixed(0)}%: ${say}</span><span><u class="${ok}"></u>${e.match.toFixed(0)}% match your fastest</span>${cut.map(c => `<span><u style="background:${c.col}"></u>${c.pct.toFixed(0)}% ${c.name}</span>`).join("")}</div>
       ${signText(e) ? `<p>${k === "unused" ? "When you left some" : "When you went past it"}. ${signText(e)}.</p>` : ""}${was}</div>
       <div class="estat">${used(e.n, V.total)}<small>${!canGrade(e) ? "Too little data for a grade" : `Grade ${howSure(e)}`}${sure ? `, ${sure}` : ""}</small></div>`};
 }
@@ -1313,16 +1316,15 @@ function profRows(P) {                    // chapter 4: all six points, a line e
 const share = (n, of, dp = 0) => `<b>${(100 * n / of).toFixed(dp)}%</b>`, outOf = (n, of) => `(${n.toLocaleString()} of ${of.toLocaleString()})`;
 function profStory(P, bad) {              // always the same three steps, from fixed rules and fixed text (Albert, Dec 28)
   const top = bad[0];
-  if (!top) return `<h3>Nothing holds you back clearly yet</h3>`;
+  if (!top) return `<h3>Your Main Weakness</h3><p class="lead">Nothing holds you back clearly yet.</p>`;
   const g = ETHOS.find(e => e[0] + "_s" === top[0]), key = COACH[top[0]] ? top[0] : top[5], c = COACH[key], w = g && P.behind[g[0]], e = P.examples[key];
   const same = g ? bad.slice(1).filter(b => b[5] && b[5] === top[5]) : [], rest = bad.slice(1).filter(b => !same.includes(b)), result = g && (g[0] === "entry" || g[0] === "exit");
-  const happens = g ? `<p>In ${share(w.runs, w.of)} of your runs ${outOf(w.runs, w.of)}, ${result ? `your ${g[1].toLowerCase()} fell short of` : "you did this worse than on"} your fastest run. ${w.each_s > 0 ? `Each time cost about <b>${w.each_s.toFixed(2)} s</b>.` : ""} <a role="button" tabindex="0" onclick="profRow('${g[0]}')" onkeydown="if (event.key === 'Enter') profRow('${g[0]}')">See it below</a></p>` : `<p>${top[3]} <span class="mute">${top[4]}</span></p>`;
+  const link = !g || !c ? "" : result ? `<b>${c.what.replace(/^./, x => x.toUpperCase())}</b> is ${w.other_pct >= 1 ? `<b>${(w.pct / w.other_pct).toFixed(0)} times</b> as` : "far more"} common on those runs.` : `Most often it was <b>${c.what}</b>.`;
+  const happens = g ? `<p>In ${share(w.runs, w.of)} of your runs ${outOf(w.runs, w.of)}, ${result ? `your ${g[1].toLowerCase()} fell short of` : "you did this worse than on"} your fastest run. ${w.each_s > 0 ? `Each time cost about <b>${w.each_s.toFixed(2)} s</b>.` : ""} ${link} <a role="button" tabindex="0" onclick="profRow('${g[0]}')" onkeydown="if (event.key === 'Enter') profRow('${g[0]}')">See it below</a></p>` : `<p><b>${top[2]}.</b> ${top[3]} <span class="mute">${top[4]}</span></p>`;
   const came = g && c ? `<p><b>${c.what.replace(/^./, x => x.toUpperCase())}.</b> ${result ? `You did this on ${share(w.seen[0], w.seen[1])} of your slow ${g[0] === "entry" ? "entries" : "exits"} ${outOf(w.seen[0], w.seen[1])}, but on only ${share(w.seen[2], w.seen[3])} of your good ones ${outOf(w.seen[2], w.seen[3])}.` : `You did this on ${share(w.seen[0], w.seen[1])} of those runs ${outOf(w.seen[0], w.seen[1])}.`}${same.length ? ` It's also your most common miss in <b>${listed(same.map(b => b[2]))}</b>, so one fix could help ${same.length === 1 ? "both" : `all ${same.length + 1}`}.` : ""}</p>`
     : `<p>${g ? "Nothing we measure showed up clearly more often on those runs." : "This one is about the whole session, not one part of the corner."}</p>`;
-  const slow = g && result && `slow ${g[0] === "entry" ? "entries" : "exits"}`, cap = x => x.replace(/^./, c => c.toUpperCase());
-  const title = !g ? top[2] : !c ? `Your ${slow || `misses in "${g[1]}"`} have no clear cause yet` : result ? `${cap(c.what)} is ${w.other_pct >= 1 ? `${(w.pct / w.other_pct).toFixed(0)} times as` : "far more"} common on your ${slow}` : `${cap(c.what)} is your main miss in "${g[1]}"`;
   const coach = `<div class="says"><p>${c ? `${c.why}</p><p><b>Try this:</b> ${c.first}` : `<b>Try this:</b> Open one of those runs next to your fastest one in My lines, and look for what you did differently.`}</p>${c ? `<p><b>It worked if:</b> ${c.feel}</p>` : ""}</div>${e ? `<details class="efoot"><summary class="mute">Show me a run</summary><p>${profExample(e, key)}</p></details>` : ""}`;
-  return `<h3>${title}</h3><ol class="story">${[["What happens", happens], ["What came with it", came], ["What Coach says", coach]].map(([t, body]) => `<li><h4>${t}</h4>${body}</li>`).join("")}</ol>
+  return `<h3>Your Main Weakness</h3><ol class="story">${[["What happens", happens], ["What came with it", came], ["What Coach says", coach]].map(([t, body]) => `<li><h4>${t}</h4>${body}</li>`).join("")}</ol>
     ${rest.length ? `<details class="erow plain"><summary><b>After that</b><span class="mute">${rest.map(b => b[2].toLowerCase()).join(", ")}</span></summary>${rest.map(b => { const t = COACH[COACH[b[0]] ? b[0] : b[5]]; return `<div class="trait"><b>${b[2]}</b><span>${b[3]}${t ? ` ${t.first}` : ""}</span><em>${b[4]}</em></div>`; }).join("")}</details>` : ""}`;
 }
 const HEAT = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#2370cd", "#1b64be", "#1757ac", "#0f4a96"];   // 30% to 90%, light to dark
@@ -1333,10 +1335,10 @@ function profEthosBy(P) {
     const i = Math.max(0, Math.min(HEAT.length - 1, Math.floor((v[0] - 30) / 60 * HEAT.length))); return `<td class="heat" title="Your normal = about ${v[1].toFixed(0)}%${v[2] ? `. Could be off by ${(2 * v[2]).toFixed(0)} points` : ""}"><i style="background:${HEAT[i]};color:${i > 4 ? "#fff" : "#13233f"}">${v[0].toFixed(0)}%</i></td>`; };
   const weak = profTraits(P).bad.map(b => b[0].replace ? ETHOS.find(e => e[0] + "_s" === b[0]) : null).find(Boolean), some = weak ? B[by].filter(r => r.match[weak[0]]).sort((a, b) => a.match[weak[0]][0] - b.match[weak[0]][0]) : [];
   const lo = some[0], hi = some[some.length - 1], v = r => r.match[weak[0]], real = some.length > 1 && v(lo)[2] !== null && v(hi)[2] !== null && v(hi)[0] - v(lo)[0] > 2.6 * Math.hypot(v(lo)[2], v(hi)[2]);      // the two ends of a list differ by luck alone
-  const it = weak && (weak[0] === "entry" || weak[0] === "exit" ? `your ${weak[1].toLowerCase()}` : `"${weak[1]}"`);
-  const title = some.length < 2 ? `Your six points, ${by} by ${by}` : real ? `${it.replace(/^y/, "Y")} depends on the ${by}` : `No ${by} clearly stands out for ${it}`;
-  return `<div class="progHead"><h3>${title}</h3>${segBar(by, [["track", "By track"], ["car", "By car"]], "setEthosBy")}</div>
-    ${some.length > 1 ? `<p class="lead">It matches your fastest run least ${by === "car" ? "in" : "at"} <b>${esc(name(lo.key))}</b> (${v(lo)[0].toFixed(0)}%) and most ${by === "car" ? "in" : "at"} <b>${esc(name(hi.key))}</b> (${v(hi)[0].toFixed(0)}%)${real ? "" : ", but that gap could be luck"}.</p>` : ""}${off ? `<p class="mute">Each number can be off by about ${off} points.</p>` : ""}
+  const it = weak && (weak[0] === "entry" || weak[0] === "exit" ? `your ${weak[1].toLowerCase()}` : `"${weak[1]}"`), At = by === "car" ? "in" : "at";
+  const fact = some.length < 2 ? "" : `${real ? `${it.replace(/^y/, "Y")} depends on the ${by}` : `No ${by} clearly stands out for ${it}`}: it matches your fastest run least ${At} <b>${esc(name(lo.key))}</b> (${v(lo)[0].toFixed(0)}%) and most ${At} <b>${esc(name(hi.key))}</b> (${v(hi)[0].toFixed(0)}%)${real ? "" : ", but that gap could be luck"}.`;
+  return `<div class="progHead"><h3>${by === "car" ? "Your Cars" : "Your Tracks"}</h3>${segBar(by, [["track", "By track"], ["car", "By car"]], "setEthosBy")}</div>
+    ${fact ? `<p class="lead">${fact}</p>` : ""}${off ? `<p class="mute">Each number can be off by about ${off} points.</p>` : ""}
     <table class="heatmap"><tr><th></th>${ETHOS.map(c => `<th>${c[1]}</th>`).join("")}</tr>${B[by].map(r => `<tr><td><b>${esc(name(r.key))}</b> <small class="mute">${r.n} of ${r.total} runs</small></td>${ETHOS.map(c => cell(r.match[c[0]])).join("")}</tr>`).join("")}</table>`;
 }
 // Your choices on this page are remembered.
@@ -1376,10 +1378,9 @@ async function goProfile() {
   const {good, bad} = profTraits(P), y = P.you, F = P.facts, adj = good.slice(0, 2).map(g => g[1]), top = bad[0];
   const since = new Date(F.since.slice(0, 10) + "T12:00").toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"});
   box.innerHTML = `${snapBar(P.days)}
-    <div class="hero"><div class="mute">Driver profile · ${snapName(PROF.view)}</div>
-      <h1>You're ${adj.length ? listed(adj.map(a => `<em>${a}</em>`)) : "still finding your rhythm"}.</h1>
-      ${top ? `<div class="weak"><small>Your main weakness</small><b>${top[1].split(", ")[0].replace(/^./, x => x.toUpperCase())}</b>${top[1].includes(", ") ? `<span>${top[1].split(", ").slice(1).join(", ")}</span>` : ""}</div>` : ""}
-      <div class="facts">${[[F.laps, "laps"], [Math.round(F.km), "km"], [F.tracks, "tracks"], [P.cars.length, "cars"], [F.sessions, "sessions"]].map(([n, w]) => `<span><b>${n.toLocaleString()}</b> ${n === 1 ? w.replace(/s$/, "") : w}</span>`).join("")}<span class="mute">since ${since}</span></div></div>
+    <div class="hero"><div class="board"><div class="claim"><small>Driver profile · ${snapName(PROF.view)}</small><h1>You're ${adj.length ? listed(adj) : "still finding your rhythm"}</h1></div>${
+      top ? `<div class="weak"><small>Main weakness</small><b>${top[1].split(", ")[0]}</b>${top[1].includes(", ") ? `<span>${top[1].split(", ").slice(1).join(", ")}</span>` : ""}</div>` : ""}</div>
+      <div class="posts"><div class="facts">${[[F.laps, "laps"], [Math.round(F.km), "km"], [F.tracks, "tracks"], [P.cars.length, "cars"], [F.sessions, "sessions"]].map(([n, w]) => `<span><b>${n.toLocaleString()}</b> ${n === 1 ? w.replace(/s$/, "") : w}</span>`).join("")}<span class="mute">since ${since}</span></div></div></div>
     ${/* a funnel that reads as one thread (Albert, Dec 27 and 28): where in the corner, why, how much, all six points, strengths, by track, details */ ""}
     <div class="card" id="ethosTop">${profEthos(P)}</div>
     <div class="card">${profStory(P, bad)}</div>
@@ -1388,7 +1389,7 @@ async function goProfile() {
     <div class="card" id="ethosMin"></div>
     ${insights(P).length ? `<div class="card" id="strong">${profStrong(P)}</div>` : ""}
     <div class="card" id="ethosBy">${profEthosBy(P)}</div>
-    <hr><h2 class="sect">More of your data</h2>${profDetails(P)}`;
+    <hr><h2 class="sect">More of Your Data</h2>${profDetails(P)}`;
   topPicker(P); drawMin(P);
 }
 
