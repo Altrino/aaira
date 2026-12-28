@@ -17,9 +17,9 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 ## How a grade is made
 
 1. **Your optimum** is your fastest counted run in a corner, that session.
-2. **Match:** how often your other runs (all, or your top 3, 5, 10 or 20) are as good as the optimum on that measure. A run is off when it differs by more than twice your usual spread there. The same line counts in every row.
+2. **Match:** how often your other runs (all, or your top 3, 5, 10 or 20) are as good as the optimum on that measure. A run is off ("too much") when it differs by more than twice your usual spread there. This one rule counts in every row, in the rest of the profile, on the labeling page and in the driving app, and is set in `app/variance_settings.json`.
 3. **Your normal:** how often any two of your runs match each other.
-4. **Gap** = match minus normal, over all corners. A = within 4 points, then 8 points a grade. The step is our choice.
+4. **Times as often** = how often you miss, divided by how often any two of your runs miss each other. A = up to 1.25 times, B = up to 1.75, C = up to 2.25, D = up to 2.75, then E. The step is our choice.
 
 | Part of the Ethos | Measured by | Trust |
 |---|---|---|
@@ -86,7 +86,7 @@ The exclusions change the grades only, not the other sections of the page.
 - **Percent sure** = the chance the grade stays the same with many more laps like these. **Likely B to C** = where it lands 8 times in 10.
 - The sample is the corner, not the run: all runs in a corner share one optimum. Counting runs made the error 2 to 3 times too small. With 4 or more sessions, the error is also taken between sessions, and the larger one is used.
 - **"?"** = fewer than 15 corners, or an error over one grade.
-- **Checked** by redrawing corners from real laps 9,000 times per size: with 44 corners, grades claimed 70% sure on average were right 71% of the time. With 20: 63% claimed, 59% right. With 12: 69% claimed, 57% right, so under 15 isn't graded.
+- **Checked** by redrawing corners from real laps 3,500 times per size: with 44 corners, grades claimed 75% sure on average were right 76% of the time. With 25: 75% claimed, 73% right. With 15: 78% claimed, 73% right. Under 15 isn't graded.
 - It doesn't cover what the laps can't show, or whether the measure is the right one for the idea.
 
 ## Snapshots: how you change

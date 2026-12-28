@@ -32,7 +32,7 @@ import pandas as pd
 
 import line_study as ls
 from case_study import driven_at, full_lap_time, group_of, reference_laps
-from lap_tools import GRIP_FULL_THROTTLE, PEDAL_ON, _smooth_g, _xy, corner_features, grip_limit, grip_use, segment_time, turn_in, without_g
+from lap_tools import GRIP_FULL_THROTTLE, PEDAL_ON, _smooth_g, _xy, corner_features, grip_limit, grip_use, segment_time, turn_in, variance_settings, without_g
 
 VERSION = 4            # raise it when a measurement changes: every session is then measured again
 STORE = "driver_profile.json"
@@ -67,6 +67,9 @@ OUT_M = 50             # meters after the slowest point where the way out is rea
 SLIDE_DPS = 8.0        # turning this much faster (deg/s) than sideways grip explains = sliding (an estimate: laps have no tire slip)
 SLIDE_THROTTLE = 0.2   # throttle above this = the slide happened on the power
 ARC = ("arc_m", "grip_g")
+_SAME = variance_settings()
+FAR = _SAME["normal_spread_sigmas"] * _SAME["outside_usual_x"]      # "too much" = more than this many usual spreads. One rule for every measure here, the
+                                                                    # labeling page and the driving app: variance_settings.json (Albert, Dec 28)
 SMALLEST = {"brake_on_m": 1, "peak_brake": 0.01, "brake_off_m": 1, "brake_sum": 0.3, "entry_kmh": 0.5, "arc_m": 0.5}     # below this, a normal spread is just rounding
 
 # the label study's root mistakes (Dec 22): what your own cause labels say, grouped
@@ -389,7 +392,7 @@ def split_drop(run: dict, arc: float, grip: float) -> str:
 
 
 def flagged(c: dict) -> list[tuple[dict, dict]]:
-    """Every clean run of one corner with what was unusual about it: beyond your normal spread there. more_brake is the
+    """Every clean run of one corner with what was unusual about it: more than FAR normal spreads from your usual. more_brake is the
     pedal used, not where it ended: braking later moves the release too, without being more braking. overbrake leaves out
     late runs: braking late forces the extra pedal, so the brake point is the mistake there (Albert, Dec 22 and 27)."""
     runs = [r for r in c["runs"] if not r["incident"] and r["arc_m"]]
@@ -406,10 +409,10 @@ def flagged(c: dict) -> list[tuple[dict, dict]]:
     for r in runs:
         off = {k: (r[k] - mid[k]) / wide[k] for k in mid if r[k] is not None}
         now = {"low": r["min_kmh"] <= cut, "lost_s": min(r["t"] - usual, CAP_S), "why": split_drop(r, mid["arc_m"], grip),
-               "tight": off["arc_m"] < -1, "slow_in": off["entry_kmh"] < -1,
+               "tight": off["arc_m"] < -FAR, "slow_in": off["entry_kmh"] < -FAR,
                "exit_kmh": r["exit_kmh"] - float(np.median(exits)) if r.get("exit_kmh") is not None else None}
         if "brake_on_m" in off:
-            now |= {"late": off["brake_on_m"] > 1, "early": off["brake_on_m"] < -1, "more_brake": max(off["peak_brake"], off["brake_sum"]) > 1}
+            now |= {"late": off["brake_on_m"] > FAR, "early": off["brake_on_m"] < -FAR, "more_brake": max(off["peak_brake"], off["brake_sum"]) > FAR}
             now["overbrake"] = now["more_brake"] and not now["late"]
         out.append((r, now))
     return out
@@ -470,12 +473,8 @@ COMBINED = {"trail": (("short_in", "easy_in", "hard_in", "brake_less", "slid"), 
             "pedal_out": (("short_out", "easy_out", "hard_out", "throttle_more"), lambda m: m["short_out"] & m["throttle_more"] & ~m["easy_out"] & ~m["hard_out"])}
 TOPS = (3, 5, 10, 20, 0)  # how many of your fastest runs in each corner to measure against the very fastest one (0 = all): you pick on the page
 MIN_SHOWN = 20         # runs a track or car needs before it gets a number
-FAR = 2.0              # a run is off when it differs from your fastest by this many of your normal spreads, on every measure (Albert, Dec 28):
-                       # at one spread about 1 in 4 runs is off by luck on each check, and most rows make several
-
-
-GRADE_STEP = 8.0       # points below your normal per grade: a scale we chose, not a ranking against other drivers
-CARRIED = 2.0          # arriving this many spreads off your usual speed belongs to the corner before (Albert's label rule, Dec 26)
+GRADE_STEP = 0.5       # A = you miss about as often as normal, then one grade per this many times more often: a scale we chose, not a ranking
+CARRIED = FAR          # arriving this many spreads off your usual speed belongs to the corner before (Albert's label rule, Dec 26)
 CARRIED_KMH = 3.0      # and at least this much
 GRADE_CORNERS = 15     # corners a grade needs: with 12, grades claimed 69% sure were right 57% of the time
 MIN_TRACKS = 3         # fewer than this and the page may describe the track, not the driver
@@ -499,12 +498,12 @@ def gap_and_error(parts: list[tuple[float, int, str]]) -> tuple[float, float]:
 
 
 def grade(gap: float, error: float, corners: int) -> dict:
-    """A to E from how far you are below your normal: A within half a step of it, then one step each. sure: the chance the
+    """A to E from how many times as often as normal you miss (gap = 1 minus that): A within half a step of it, then one step each. sure: the chance the
     true value has this grade. range: the grades it has 8 times in 10. No grade when the error is over one step."""
     below = -gap
     if corners < GRADE_CORNERS or not error <= GRADE_STEP:
         return {"grade": None}
-    error = max(error, 0.5)
+    error = max(error, 0.03)
     at = lambda x: "ABCDE"[int(min(4, max(0, np.ceil((x - GRADE_STEP / 2) / GRADE_STEP))))]
     under = lambda x: 0.5 * (1 + erf((x - below) / error / sqrt(2)))
     i = "ABCDE".index(at(below))
@@ -603,9 +602,13 @@ def ethos(corners: list[dict]) -> dict:
             hit = [np.any([c["off"][k] for k in CAME_WITH[kind][part] if k in c["off"]] or [np.zeros(c["n"], bool)], axis=0) for c in here]
             if (runs := int(sum(h.sum() for h in hit))) >= 30:
                 signs[part] = {"n": runs, "did": {k: 100 * sum(int((c["off"][k] & h).sum()) for c, h in zip(here, hit) if k in c["off"]) / runs for k in names}}
-        gap, error = gap_and_error([(100 * (1 - float(c["got"][kind][0].mean()) - c["got"][kind][1]), c["n"], c["session"]) for c in here])
+        parts = [(float(c["got"][kind][0].mean()), 1 - c["got"][kind][1], c["n"], c["session"]) for c in here]        # missed, normally missed
+        normal = sum(m * k for _, m, k, _ in parts) / n
+        times = sum(m * k for m, _, k, _ in parts) / n / normal if normal > 0 else 1.0          # you miss this many times as often as normal
+        error = gap_and_error([((m - times * u) / normal, k, s) for m, u, k, s in parts])[1] if normal > 0 else float("inf")
+        _, points = gap_and_error([(100 * (u - m), k, s) for m, u, k, s in parts])
         out[kind] = {"match": 100 - sum(why.values()), "chance": 100 * sum(c["got"][kind][1] * c["n"] for c in here) / n, "n": n, "why": why, "rest": rest, "also": also, "signs": signs,
-                     "gap": gap, "error": error if np.isfinite(error) else None, "corners": len(here), **grade(gap, error, len(here))}
+                     "gap": 1 - times, "error": error if np.isfinite(error) else None, "points": points if np.isfinite(points) else None, "corners": len(here), **grade(1 - times, error, len(here))}
     return out
 
 
@@ -626,7 +629,7 @@ def ethos_views(sessions: dict) -> dict:
             for k, name in of.items():
                 by[k].setdefault(name(s), []).extend(corners)
         out[top] = {"corners": sum(map(len, got.values())), "total": sum(size.values()), "left": left, "all": ethos([c for x in got.values() for c in x]),
-                    "by": {k: [{"key": name, "n": sum(c["n"] for c in x), "total": sum(size[s] for s in size if of[k](s) == name), "match": {kind: [e["match"], e["chance"], e["error"]] for kind, e in ethos(x).items()}}
+                    "by": {k: [{"key": name, "n": sum(c["n"] for c in x), "total": sum(size[s] for s in size if of[k](s) == name), "match": {kind: [e["match"], e["chance"], e["points"]] for kind, e in ethos(x).items()}}
                                for name, x in parts.items() if x] for k, parts in by.items()}}
     return out
 

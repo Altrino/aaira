@@ -1108,7 +1108,7 @@ const segBar = (now, xs, fn) => `<span class="seg">${xs.map(([k, n, off]) => `<b
 const LEFT = {incident:"with an incident", before:"decided by the corner before (arrived much slower or faster)", big:"over 0.3 s off your usual: spin, save or traffic"};
 const used = (n, all) => `<small class="used" title="${esc(`${n.toLocaleString()} runs counted here. Left out: ${PROF.top ? `runs outside your top ${PROF.top}, ` : ""}the fastest run itself, spoiled runs (listed below), corners with too few clean runs, and runs that don't record this`)}"><i><u style="width:${100 * n / all}%"></u></i>${n.toLocaleString()} of ${all.toLocaleString()} runs</small>`;
 // The grade, its error and how sure it is come from driver_profile.py: grade(). Clear = beyond 2 standard errors.
-const GRADE_STEP = 8;
+const GRADE_STEP = 0.5;   // A = you miss about as often as normal, then one grade per this many times more often
 const canGrade = e => !!(e && e.grade), gradeOf = e => canGrade(e) ? e.grade : "?";
 const clearGap = e => e.error !== null && Math.abs(e.gap) > 2 * e.error ? Math.sign(e.gap) : 0;
 const fallen = e => Math.min(4.5, Math.max(0, -e.gap / GRADE_STEP));                           // 0 = the A mark, one mark per grade
@@ -1185,8 +1185,8 @@ function statWheel(E) {                  // six axes like a Stand's stat chart (
 function profSummary(P, E, rows, top) {
   const gaps = rows.filter(([k]) => canGrade(E[k]) && E[k].grade !== "A").map(([k, name]) => [name, E[k]]).sort((a, b) => a[1].gap - b[1].gap), open = ETHOS.some(e => !canGrade(E[e[0]]));
   return `<div class="esum">${statWheel(E)}${cornerMap()}<div>
-    ${gaps.length ? `<h4>Your biggest gap: ${gaps[0][0].toLowerCase()}</h4><p>${gaps.slice(0, 3).map(([name, e]) => `${name}: ${(-e.gap).toFixed(0)} below your normal, ±${(2 * e.error).toFixed(0)}`).join("<br>")}</p>` : open ? `<h4>Too little data to say</h4><p>Try "All".</p>` : `<h4>No gap stands out</h4>`}
-    <p class="mute"><b>A</b> = within ${GRADE_STEP / 2} points of your normal, then ${GRADE_STEP} points a grade.${open ? " <b>?</b> = too little data." : ""}<br>Against your own driving, not the car's limit.</p>${profMoved(E)}${profSure(P, E)}</div></div>`;
+    ${gaps.length ? `<h4>Your biggest gap: ${gaps[0][0].toLowerCase()}</h4><p>${gaps.slice(0, 3).map(([name, e]) => `${name}: you miss ${(1 - e.gap).toFixed(1)} times as often as normal, ±${(2 * e.error).toFixed(1)}`).join("<br>")}</p>` : open ? `<h4>Too little data to say</h4><p>Try "All".</p>` : `<h4>No gap stands out</h4>`}
+    <p class="mute"><b>A</b> = you miss about as often as normal (up to ${1 + GRADE_STEP / 2} times). Then a grade per ${GRADE_STEP} times more. <b>Miss</b> = off by more than twice your usual spread.${open ? " <b>?</b> = too little data." : ""}<br>Against your own driving, not the car's limit.</p>${profMoved(E)}${profSure(P, E)}</div></div>`;
 }
 function profMoved(E) {
   const O = ethosOld();
