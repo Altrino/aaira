@@ -10,33 +10,33 @@
     },
     {
       "id": "speed_thrown_away",
-      "short": "Speed thrown away",
+      "short": "Low min speed",
       "group": "Where time goes",
-      "idea": "Speed thrown away: over-slowing, coasting, late throttle"
+      "idea": "Low min speed, and what led to it: over-slowing, coasting, late throttle"
     },
     {
       "id": "grip_unused",
-      "short": "Grip unused",
+      "short": "Use the grip",
       "group": "Where time goes",
-      "idea": "Grip or power left unused: abrupt input, wrong gear"
+      "idea": "Grip or power left unused: trail braking, throttle, abrupt input, wrong gear"
     },
     {
       "id": "grip_overused",
-      "short": "Grip overused",
+      "short": "Within the grip",
       "group": "Where time goes",
       "idea": "Grip overused: a slide or scrub, labeled as the input that caused it"
     },
     {
       "id": "path_balance",
-      "short": "Path balance",
+      "short": "Balance the path",
       "group": "Where time goes",
-      "idea": "Path out of balance: too long, or too tight to carry speed"
+      "idea": "Path: the line set at turn-in, more entry or more exit. Too long, too tight, or squared without a faster exit"
     },
     {
       "id": "exit_compromised",
-      "short": "Exit compromised",
+      "short": "Exit speed",
       "group": "Where time goes",
-      "idea": "Exit compromised: the loss shows down the straight"
+      "idea": "Exit speed lost: it shows down the straight"
     },
     {
       "id": "complex_tradeoff",

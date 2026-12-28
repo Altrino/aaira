@@ -45,7 +45,7 @@
   .wheel { width:100%; display:block; } .wheel text { font-family:inherit; fill:#1d2330; } .wheel .lv { font-size:12px; } .wheel .gr { font-size:28px; font-weight:900; text-anchor:middle; } .wheel text.gr { fill:#d3121a; } .grade { color:#d3121a; } .wheel .nm { font-size:14px; font-weight:600; text-anchor:middle; } .grade { font-weight:900; margin-right:8px; }
   .ebar b { display:block; font-size:13px; }
   .esum > div { grid-column:1 / -1; } .corner { width:100%; max-width:370px; justify-self:center; display:block; } .corner text { font-family:inherit; fill:#1d2330; } .corner .cn { font-size:15px; font-weight:700; } .corner .cs { font-size:13px; fill:#5b6475; } .corner .ci { font-size:13px; font-weight:700; fill:#fff; text-anchor:middle; }
-  .trailNote { display:block; margin-top:5px; } .lowbar { display:grid; grid-template-columns:110px minmax(0,1fr); align-items:center; gap:12px; margin:6px 0; } .lowbar .ebar i { height:26px; line-height:20px; } .lowkey { display:flex; flex-wrap:wrap; gap:3px 16px; margin:8px 0 10px; font-size:13px; } .lowkey u { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; }
+  .trailNote { display:block; margin-top:5px; }
   .efoot { font-size:12.5px; margin:6px 0 0; }
   .heatmap { width:100%; border-spacing:3px; border-collapse:separate; font-size:13px; } .heatmap th { font-size:12.5px; font-weight:600; vertical-align:bottom; text-align:center; } .heatmap td:first-child { white-space:nowrap; padding-right:10px; }
   .heat { width:12.5%; text-align:center; padding:0; } .heat i { display:block; font-style:normal; border-radius:4px; padding:5px 0; } .heat.none { color:var(--mute); }
@@ -66,7 +66,7 @@
     #profile .two, #profile .esum, #profile .coach, #profile .ask, .calTwo { grid-template-columns:minmax(0,1fr); } #profile .coach { gap:20px; } #profile .esum { gap:12px; }
     #profile .snap { display:grid; grid-template-columns:auto minmax(0,1fr); margin:0 0 4px; } #profile .snap select { max-width:none; margin:0; height:44px; font-size:16px; }
     #profile .progHead { flex-wrap:wrap; } #profile .seg button { min-height:42px; padding:6px 12px; }
-    #profile .ehead { flex-wrap:wrap; gap:4px 12px; } #profile .ebar { gap:2px; } #profile .ebar i { min-width:3px; height:16px; padding:0; } #profile .ebar i > * { display:none; } #profile .lowbar { grid-template-columns:minmax(0,1fr); gap:3px; } #profile .lowbar .ebar i { height:24px; padding:3px 2px; min-width:24px; text-align:center; } #profile .lowbar .ebar i > b { display:block; }
+    #profile .ehead { flex-wrap:wrap; gap:4px 12px; } #profile .ebar { gap:2px; } #profile .ebar i { min-width:3px; height:16px; padding:0; } #profile .ebar i > * { display:none; }
     .elab { display:flex; flex-wrap:wrap; gap:3px 12px; margin-top:6px; font-size:13px; } .elab span { white-space:nowrap; } .elab u { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; }
     #profile .trends { grid-template-columns:repeat(2, minmax(0,1fr)); gap:18px 14px; } #profile .trend .big { font-size:22px; }
     #profile .heatmap, #profile .heatmap tbody { display:block; } #profile .heatmap tr { display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:3px; margin-bottom:8px; } #profile .heatmap tr > :first-child { grid-column:1 / -1; padding:0; white-space:normal; } #profile .heatmap tr:first-child > :first-child { display:none; }
@@ -1202,20 +1202,20 @@ function profSure(P, E) {
   why.push("no tire slip data");
   return `<p class="mute"><b>${sure} of 6 grades</b> ${sure === 1 ? "is" : "are"} over 80% sure. Limited by: ${why.join(", ")}.</p>`;
 }
-// Min speed is what the four things you do leave you with (Albert, Dec 28): so not a grade, but which of them missed when it was
-// low, next to the same split for your other runs. Only the difference between the two bars says something.
-const LOW_WHY = {both:["line and braking together", "#4b5563", "A tighter arc, and more brake or a later release"], braked:["braking only", "#be185d", "More brake, or released later"], arc:["line only", "#0e7490", "A tighter arc at the slowest point"],
-  grip:["less grip used", "#7c3aed", "Nothing odd in the braking or the line"], none:NONE};
+// Min speed is what the four things you do leave you with (Albert, Dec 28): so not a grade, but one bar per thing that missed:
+// how often was min speed low on those runs. The last row, runs where nothing missed, is the one to compare with.
+const LOW_WHY = {both:["Line and braking both off", "#4b5563", "tighter arc, and more brake or a later release"], braked:["Only braking off", "#be185d", "more brake, or a later release"],
+  arc:["Only the line off", "#0e7490", "tighter arc at the slowest point"], grip:["Less grip used", "#7c3aed", "line and braking fine"], none:["Nothing off", "#d5dae2", "nothing we measure"]};
 function profMinSpeed(e) {
-  const low = e ? 100 - e.match : 0;
-  if (!e || low * e.n < 3000) return "";                                                         // under 30 slow runs says little
-  const bar = (name, part, all) => { const xs = Object.keys(LOW_WHY).map(w => [LOW_WHY[w], 100 * (part[w] || 0) / all]).filter(x => x[1] >= 0.5);
-    return `<div class="lowbar"><small>${name}</small><div class="ebar">${xs.map(([[w, col, tip], v], i) => `<i class="${w === NONE[0] ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%. ${tip}`)}"><b>${v.toFixed(0)}%</b></i>`).join("")}</div></div>`; };
-  const both = 100 * (e.why.both || 0) / low, other = 100 * (e.rest.both || 0) / e.match, telling = both > 10 && both > 2 * other;
-  return `<h4 class="egroup">Behind your low min speed</h4><p class="mute">Min speed is a result, so it has no grade. This is what missed when it was below your fastest run's (${low.toFixed(0)}% of runs).</p>
-    ${bar("Low min speed", e.why, low)}${bar("Your other runs", e.rest, e.match)}
-    <div class="lowkey">${Object.values(LOW_WHY).map(([w, col, tip]) => `<span title="${esc(tip)}"><u style="background:${col}"></u>${w}</span>`).join("")}</div>
-    ${telling ? `<p><b>What sets them apart:</b> a tighter arc while you brake more or longer. <b>Try:</b> pick a rounder arc at turn-in and release the brake to match it.</p>` : ""}`;
+  if (!e || (100 - e.match) * e.n < 3000) return "";                                             // under 30 slow runs says little
+  const rows = Object.entries(LOW_WHY).map(([k, [name, col, what]]) => { const all = (e.why[k] || 0) + (e.rest[k] || 0); return {k, name, col, what, n:Math.round(all * e.n / 100), low:all ? 100 * (e.why[k] || 0) / all : 0}; })
+    .filter(r => r.n >= 10).sort((a, b) => (a.k === "none") - (b.k === "none") || b.low - a.low), none = rows.find(r => r.k === "none"), top = rows[0];
+  const part = (v, col, text, pale) => v < 0.5 ? "" : `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}"><b>${v.toFixed(0)}%</b><span>${text}</span></i>`;
+  const key = (v, col, text) => v < 0.5 ? "" : `<span><u style="background:${col}"></u>${v.toFixed(0)}% ${text}</span>`;
+  return `<h4 class="egroup">When your min speed drops</h4><p class="mute">Min speed is a result, so it has no grade. Each bar: when this was off, how often was your min speed lower than on your fastest run?</p>
+    ${rows.map(r => `<div class="eth"><div class="ehead"><span><b>${r.name}</b> <small class="mute">${r.what}</small></span><small class="used">${r.n.toLocaleString()} runs</small></div>
+      <div class="ebar">${part(r.low, r.col, "low min speed", r.k === "none")}${part(100 - r.low, "#b7dfc6", "min speed fine", true)}</div><div class="elab">${key(r.low, r.col, "low min speed")}${key(100 - r.low, "#b7dfc6", "min speed fine")}</div></div>`).join("")}
+    ${none && top.k === "both" && top.low > 2 * none.low ? `<p style="margin-top:12px"><b>${top.low.toFixed(0)}% against ${none.low.toFixed(0)}% when nothing is off.</b> Try: pick a rounder arc at turn-in and release the brake to match it.</p>` : ""}`;
 }
 // Where in a corner each part of the Ethos happens (Albert, Dec 28): the legend to the chart next to it. A drawing, not one of your
 // corners. Each number wears the color of its part of the track.

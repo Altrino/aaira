@@ -34,7 +34,7 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 
 **Entry speed and exit speed** trade against each other: the line decides which you get more of. In our laps (1,410 runs) the trade is real but small.
 
-**Min speed has no grade.** It is an outcome of line, braking and grip, and "carry more speed" is no advice to a driver who is already fast. "Behind your low min speed" shows what missed on those runs instead, next to the same split for the other runs: only the difference says something. Advice on the page always names something you do.
+**Min speed has no grade.** It is an outcome of line, braking and grip, and "carry more speed" is no advice to a driver who is already fast. "When your min speed drops" has one bar per thing that was off instead: how often min speed was low on those runs. Compare each with the last bar, runs where nothing was off. Advice on the page always names something you do.
 
 **Causes** in the colors are what came with a miss, not proof. "Tight on exit" is still closer to the inside than the fastest run 50 m after the slowest point. Tight on entry was as common on good runs, so it isn't shown. "No cause found" is partly normal variation.
 
