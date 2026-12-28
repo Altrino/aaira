@@ -445,7 +445,7 @@ ETHOS = {
     "speed": ({"low": ("min_kmh", -1, 0.5)}, {"more": ("brake_sum", 1, 0.3), "held_brake": ("brake_off_m", 1, 2), "less": ("grip_g", -1, 0.02), "pickup": ("throttle_on_m", 1, 3)}),
     "unused": ({"trail": None, "way_out": None}, {}),       # see COMBINED
     "overused": ({"light": None, "pedal_in": None, "rotated": ("slide_in_m", 1, 3), "abs": ("abs_m", 1, 5), "pedal_out": None, "slid_power": ("slide_power_m", 1, 3)}, {}),
-    "path": ({"tight": ("arc_m", -1, 0.5), "wide": ("slow_in_m", -1, 0.2), "no_room": None}, {"longer": ("path_m", 1, 0.3), "held": ("exit_in_m", 1, 0.2)}),
+    "path": ({"tight": ("arc_m", -1, 0.5), "wide": ("slow_in_m", -1, 0.2), "wide_out": None, "no_room": None}, {"longer": ("path_m", 1, 0.3), "held": ("exit_in_m", 1, 0.2)}),
     "entry": ({"slow_in": ("turn_in_kmh", -1, 0.5)}, {}),
     "exit": ({"slow": ("exit_kmh", -1, 0.5)}, {"full": ("full_throttle_m", 1, 3)})}
 # Grip (Albert, Dec 28): using it = being on the verge of under- or oversteer, also on a slower line. So less g than your fastest
@@ -455,11 +455,13 @@ ETHOS = {
 # where the grip is (Dec 28). Less g for the same ask counts for neither: the laps don't say why.
 ASKED = {"short_in": ("grip_trail_pct", -1, 1), "easy_in": ("slip_trail", -1, 0.5), "hard_in": ("slip_trail", 1, 0.5), "brake_less": ("brake_trail", -1, 0.01), "brake_more": ("brake_trail", 1, 0.01),
          "short_out": ("grip_out_pct", -1, 1), "easy_out": ("slip_out", -1, 0.5), "hard_out": ("slip_out", 1, 0.5), "throttle_less": ("throttle_out", -1, 0.01), "throttle_more": ("throttle_out", 1, 0.01),
-         "slid": ("slide_m", 1, 3), "lifted": ("throttle_lift", 1, LIFTED)}
+         "slid": ("slide_m", 1, 3), "lifted": ("throttle_lift", 1, LIFTED), "wide_exit": ("exit_in_m", -1, 0.2)}
 COMBINED = {"trail": (("short_in", "easy_in", "hard_in", "brake_less", "slid"), lambda m: m["short_in"] & (m["easy_in"] | m["brake_less"]) & ~m["hard_in"] & ~m["slid"]),
             "way_out": (("short_out", "easy_out", "hard_out", "throttle_less", "slid"), lambda m: m["short_out"] & (m["easy_out"] | m["throttle_less"]) & ~m["hard_out"] & ~m["slid"]),
             "light": (("short_in", "hard_in", "brake_less"), lambda m: m["short_in"] & m["hard_in"] & m["brake_less"]),
-            # had to lift again without sliding: on the throttle before the line had room for it, so the path, not grip (Albert, Dec 28)
+            # wide on exit (Albert, Dec 28): you ended up wide there without being wide at the slowest point, or had to lift again to
+            # avoid it. A lift with a slide is about grip instead.
+            "wide_out": (("wide_exit", "wide"), lambda m: m["wide_exit"] & ~m["wide"]),
             "no_room": (("lifted", "slid_power"), lambda m: m["lifted"] & ~m["slid_power"]),
             "pedal_in": (("short_in", "easy_in", "hard_in", "brake_more"), lambda m: m["short_in"] & m["brake_more"] & ~m["easy_in"] & ~m["hard_in"]),
             "pedal_out": (("short_out", "easy_out", "hard_out", "throttle_more"), lambda m: m["short_out"] & m["throttle_more"] & ~m["easy_out"] & ~m["hard_out"])}
@@ -544,7 +546,7 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
         for name, (key, side, least) in measures.items():
             v = np.array([np.nan if r.get(key) is None else r[key] for r in runs], dtype=float)
             ok = np.isfinite(v)
-            if ok.all() or name in ("held", "wide") and ok[0] and ok.mean() >= 0.8:      # a lap or two may lack GPS
+            if ok.all() or name in ("held", "wide", "wide_exit") and ok[0] and ok.mean() >= 0.8:      # a lap or two may lack GPS
                 far = max(spread(list(v[ok])), least) * (FAR_BRAKING if name in BRAKING else 1)
                 any_two[name] = side * (v[None, :] - v[:, None]) > far          # every run against every other
         for name, (needs, rule) in COMBINED.items():
@@ -564,7 +566,7 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
 # What came with a miss: name -> the measures that show it. For braking, the parts themselves.
 CAME_WITH = {"braking": {"early": ["early"], "late": ["late"], "pressure": ["soft", "hard"]},
              "speed": {"braked": ["more", "held_brake"], "arc": ["tight"]}, "unused": {"trail": ["trail"], "way_out": ["way_out"]}, "overused": {"trail": ["light", "pedal_in", "rotated", "abs"], "way_out": ["pedal_out", "slid_power"]},
-             "path": {"wide": ["wide"], "held": ["held"], "no_room": ["no_room"]}, "entry": {"early": ["early"]}, "exit": {"low": ["low"]}}
+             "path": {"wide": ["wide"], "held": ["held"], "out": ["wide_out", "no_room"]}, "entry": {"early": ["early"]}, "exit": {"low": ["low"]}}
 # Use the grip and Stay within the grip are two ends of one scale (Albert, Dec 28), so both split into the way in and the way
 # out. What the runs that missed did there:
 SIGNS = {"unused": {"trail": ["easy_in", "brake_less"], "way_out": ["easy_out", "throttle_less"]}, "overused": CAME_WITH["overused"]}

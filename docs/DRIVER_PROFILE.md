@@ -25,7 +25,7 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 |---|---|---|
 | **What you do** | | |
 | Maximize braking | brake point (too early or too late) and peak pressure, both ways, twice the variation. Never min speed | measured |
-| Balance the path | missed = a clearly tighter arc than your fastest run, or clearly further from the inside (GPS), at the slowest point. Also having to lift again on the way out without sliding: the throttle came before the line had room. Turn-in starts the line, and the driver shapes it to the exit | measured |
+| Balance the path | missed = a clearly tighter arc than your fastest run, or clearly further from the inside (GPS), at the slowest point. Or wide on exit: clearly further from the inside 50 m later, or having to lift again without sliding, which often keeps the car from running wide. Turn-in starts the line, and the driver shapes it to the exit | measured |
 | Use the grip | missed = less g than your fastest run **and** you asked for less (front tires worked less, or less pedal), while trail braking or on the way out | measured, slip is an estimate |
 | Stay within the grip | way in: pushed the fronts with less brake, too much brake, over-rotated, or 5 m+ more ABS. Way out: slid on the throttle or too much throttle | rough guess |
 | **What you get** | | |
