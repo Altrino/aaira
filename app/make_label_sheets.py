@@ -359,7 +359,8 @@ def auto_track(laps: dict, folder: Path, as_before: bool = False) -> dict:
     d = best["dist"].values
     length = float(d[-1])
     p = Path(folder) / "sectors.json"
-    pcts = json.loads(p.read_text())["start_pct"] if p.exists() else [i / 10 for i in range(10)]
+    known = json.loads(p.read_text()).get("start_pct") if p.exists() else None      # an imported session may only have the length
+    pcts = known or [i / 10 for i in range(10)]
     edges = [pc * length for pc in pcts] + [length]
     complexes = [{"name": f"S{i + 1}", "start_m": int(edges[i]), "end_m": int(edges[i + 1]), "corners": []}
                  for i in range(len(pcts))]
@@ -379,7 +380,7 @@ def auto_track(laps: dict, folder: Path, as_before: bool = False) -> dict:
     for cx in complexes:                  # a section = its corners, end to end
         cx["start_m"], cx["end_m"] = cx["corners"][0]["start_m"], cx["corners"][-1]["end_m"]
     print(f"No track file: using {len(complexes)} sectors with corners "
-          f"({'iRacing sectors' if p.exists() else '10 equal sectors'}), "
+          f"({'iRacing sectors' if known else '10 equal sectors'}), "
           + ("official turn numbers." if confirmed else "turn numbers NOT CONFIRMED: corners are counted in track order (T1, T2...)."))
     return {"name": "auto", "complexes": complexes, "turns_confirmed": confirmed, "as_before": as_before}
 

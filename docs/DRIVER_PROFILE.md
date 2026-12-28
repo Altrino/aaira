@@ -40,7 +40,7 @@ Only laps with the **same track, the same car and the same iRacing season**. A s
 - An outside lap (a pro, Garage 61) has no driving date, so it counts for the season you added it in.
 - Patches inside a season are not told apart.
 
-**Old laps from Garage 61** (`import_garage61.bat`): from each driving day with 8 or more usable clean laps, the 3 fastest and random others, 15 at most. The fastest are a little over-represented, so on long days "all runs" can look slightly better than your real average. Race laps, the first 3 laps of a session and laps Garage 61 doesn't call clean are not taken.
+**Old laps from Garage 61** (`import_garage61.bat`): from each driving day with 8 or more usable clean laps, the 3 fastest and random others, 15 at most. The fastest are a little over-represented, so on long days "all runs" can look slightly better than your real average. Race laps, the first 3 laps of a session and laps Garage 61 doesn't call clean are not taken. Away from Spa it takes the two newest such days of each track and car since October 2026, so the profile covers how you drive now on many tracks. On a track our logger hasn't recorded, the lap length comes from the turn data or the lap itself (within about 0.2%) and turns may be our own count.
 
 ## What is left out, and why
 

@@ -2,9 +2,12 @@
 
     import_garage61.bat       (or: .venv\\Scripts\\python app\\import_garage61_history.py)
 
-Which laps (Albert, Dec 27): your own, from before your first aaira session, on driving days with 8+ usable clean
-laps. Usable = Garage 61 calls it clean, it has telemetry, it isn't a race lap (traffic changes how you drive) and
-it isn't one of the first 3 laps (warm-up, as in our logger). Only tracks in TRACKS are imported: Spa first.
+Which laps (Albert, Dec 27): your own, on driving days with 8+ usable clean laps that our logger didn't record.
+  Spa            every such day
+  other TRACKS   breadth and recency: since SINCE, the newest DAYS_EACH days of every track and car. First the newest day
+                 of each, then the one before, so stopping early still leaves a bit of everything.
+Usable = Garage 61 calls it clean, it has telemetry, it isn't a race lap (traffic changes how you drive) and it isn't
+one of the first 3 laps (warm-up, as in our logger).
 
 From a long day it takes the 3 fastest laps plus random others, SAMPLE in all (Albert, Dec 27): the fastest show your
 optimum, the random ones your usual driving. The fastest are a little over-represented, so lap_context.json says how
@@ -20,6 +23,7 @@ you already have is changed.
 from __future__ import annotations
 
 import gzip
+import io
 import json
 import random
 import re
@@ -30,15 +34,39 @@ import urllib.parse
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-import numpy as np
+import pandas as pd
 
-from case_study import full_lap_time, garage61_lap, gps_gap_m
-from check_garage61_history import API, Garage61, Garage61Error, from_garage61, our_days, read_token, save_token, track_name
+import track_turns
+from case_study import driven_at, full_lap_time, garage61_lap, gps_gap_m, group_of, MPS_MAX
+from check_garage61_history import API, Garage61, Garage61Error, from_garage61, read_token, save_token, track_name
 from lap_tools import load_lap
 
-# Garage 61's track name -> iRacing's own id. A track needs one of your aaira sessions: it gives the exact lap length
-# and sectors, and its GPS proves it's the same layout.
-TRACKS = {"Circuit de Spa-Francorchamps Grand Prix Pits": "spa-2024-up"}
+# Garage 61's track name -> iRacing's own id, which also finds the turn numbers
+SPA = "Circuit de Spa-Francorchamps Grand Prix Pits"
+TRACKS = {
+    SPA: "spa-2024-up",
+    "Canadian Tire Motorsports Park": "mosport",
+    "Circuit de Spa-Francorchamps Endurance": "spa-2024-combined",
+    "Daytona International Speedway Road Course": "daytona-2011-road",
+    "Fuji International Speedway Grand Prix": "fuji-gp",
+    "Fuji International Speedway No Chicane": "fuji-nochicane",
+    "Lime Rock Park Classic": "limerock-2019-classic",
+    "Lime Rock Park Grand Prix": "limerock-2019-gp",
+    "Mount Panorama Circuit": "bathurst",
+    "Okayama International Circuit Full Course": "okayama-full",
+    "Portland International Raceway Full Circuit": "portland-full",
+    "Red Bull Ring Grand Prix": "spielberg-gp",
+    "Road America Full Course": "roadamerica-2026-full",
+    "Road Atlanta Full Course": "roadatlanta-full",
+    "Sebring International Raceway International": "sebring-international",
+    "Suzuka International Racing Course Grand Prix": "suzuka-grandprix",
+    "Tsukuba Circuit 2000 Full": "tsukuba-2kfull",
+    "Watkins Glen International Boot": "watkinsglen-2021-fullcourse",
+    "Watkins Glen International Classic Boot": "watkinsglen-2021-fullnoloop",
+    "WeatherTech Raceway at Laguna Seca 2026": "lagunaseca-2026",
+}
+SINCE = "2026-10-01"
+DAYS_EACH = 2
 # Garage 61's car name -> the name our logger uses, where they differ
 CARS = {"Chevrolet Corvette Z06 GT3.R": "corvette-gt3-r"}
 
@@ -49,8 +77,10 @@ SAMPLE = 15                # laps taken from one driving day
 BREAK_H = 3                # a pause this long starts a new driving day
 RACE = 3                   # Garage 61's sessionType
 PAUSE_S = 15               # between two laps, plus up to a third more at random
-DAILY_LAPS = 200
-SAME_TRACK_M = 15          # typical GPS distance to your own lap; more means another layout
+LIST_PAUSE_S = 5           # between two lap lists
+DAILY_LAPS = 400           # on Dec 27, 200 laps at this pace never touched the allowance (allowance_log.csv)
+SAME_TRACK_M = 15          # typical GPS distance to another lap of yours; more means another layout
+SAME_LENGTH = 0.01         # a published lap length further than this from the lap itself is not trusted
 
 
 class SlowDown(Exception):
@@ -80,13 +110,15 @@ def usable(lap: dict) -> bool:
                 and not (lap["incomplete"] or lap["missing"] or lap["discontinuity"]))
 
 
-def driving_days(laps: list[dict], track_id: str, first_day: str | None) -> dict[str, list[dict]]:
-    """{session name: its laps in order} for every car and driving day worth importing."""
+def driving_days(laps: list[dict], track_id: str, logged: set[tuple[str, str]]) -> dict[str, list[dict]]:
+    """{session name: its laps in order}, newest first, for every car and driving day worth importing. logged: the
+    (track and car, day) our logger recorded; '' as track and car = the whole day, from folders that don't name them."""
     out: dict[str, list[dict]] = {}
     by_car: dict[str, list[dict]] = {}
     for lap in sorted(laps, key=local_start):
-        if usable(lap) and (not first_day or local_start(lap).date().isoformat() < first_day):
-            by_car.setdefault(CARS.get(lap["car"]["name"], slug(lap["car"]["name"])), []).append(lap)
+        car, day = CARS.get(lap["car"]["name"], slug(lap["car"]["name"])), local_start(lap).date().isoformat()
+        if usable(lap) and not {(f"{track_id}_{car}", day), ("", day)} & logged:
+            by_car.setdefault(car, []).append(lap)
     for car, ls in by_car.items():
         days = [[ls[0]]]
         for a, b in zip(ls, ls[1:]):
@@ -96,7 +128,27 @@ def driving_days(laps: list[dict], track_id: str, first_day: str | None) -> dict
         for d in days:
             if len(d) >= MIN_LAPS:
                 out[f"{track_id}_{car}_{local_start(d[0]):%Y-%m-%d_%H%M}"] = d
-    return dict(sorted(out.items(), key=lambda kv: local_start(kv[1][0]), reverse=True))     # newest first
+    return dict(sorted(out.items(), key=lambda kv: driven_at(kv[0]), reverse=True))
+
+
+def logged_days(root: Path) -> set[tuple[str, str]]:
+    out = set()
+    for p in (root / "laps").glob("*/"):
+        if (d := driven_at(p.name)[:10]) and not from_garage61(p):
+            out.add((group_of(p.name) if "_" in group_of(p.name) else "", d))
+    return out
+
+
+def spread_out(days: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    """The newest DAYS_EACH days of every track and car: first the newest of each, then the next."""
+    rank: dict[str, int] = {}
+    order = []
+    for name in sorted(days, key=driven_at, reverse=True):
+        g = group_of(name)
+        rank[g] = rank.get(g, 0) + 1
+        if rank[g] <= DAYS_EACH:
+            order.append((rank[g], name))
+    return {name: days[name] for _, name in sorted(order, key=lambda x: x[0])}         # stays newest first inside a round
 
 
 def sample(session: str, laps: list[dict]) -> list[dict]:
@@ -107,14 +159,28 @@ def sample(session: str, laps: list[dict]) -> list[dict]:
     return [{**x, "picked": "fastest" if x in fast else "random"} for x in laps if x in fast or x in picked]
 
 
-def own_track(root: Path, track_id: str) -> tuple[dict, Path]:
-    """Lap length and sectors from one of your own sessions, and one of its laps to check the GPS against."""
-    for folder in sorted((root / "laps").glob(f"{track_id}_*/"), reverse=True):
-        if (folder / "sectors.json").exists() and not from_garage61(folder):
-            files = sorted(folder.glob("*_lap*.csv"), key=lambda p: p.stat().st_size)
-            if files:
-                return json.loads((folder / "sectors.json").read_text(encoding="utf-8")), files[len(files) // 2]
-    raise Garage61Error(f"No aaira session on {track_id} yet to check the track against.")
+def known_track(root: Path, track_id: str) -> tuple[dict, Path] | None:
+    """Lap length and sectors of a track you have a session on, and one of its laps to check the GPS against. Our logger's
+    sessions first (they have iRacing's own numbers), then imported ones, so a track always keeps one length."""
+    folders = [f for f in sorted((root / "laps").glob(f"{track_id}_*/"), reverse=True) if (f / "sectors.json").exists()]
+    for folder in sorted(folders, key=from_garage61):
+        files = sorted(folder.glob("*_lap*.csv"), key=lambda p: p.stat().st_size)
+        sectors = json.loads((folder / "sectors.json").read_text(encoding="utf-8"))
+        if files and sectors.get("track_length_m"):
+            return sectors, files[len(files) // 2]
+    return None
+
+
+def new_track(track_id: str, text: str, lap_s: float) -> dict:
+    """A track you have no session on: the lap length from the turn data, or else from the lap itself, which is a little
+    long (0.1% at Spa: the distance driven, not iRacing's own)."""
+    raw = pd.read_csv(io.StringIO(text))
+    speed = raw["Speed"].astype(float)
+    driven = float((speed if speed.max() <= MPS_MAX else speed / 3.6).mean() * lap_s)
+    data = track_turns._read(track_turns.HERE / "cache" / f"{track_id}.json") or track_turns._download(track_id) or {}
+    listed = float(data.get("length") or 0)
+    ok = abs(listed / driven - 1) <= SAME_LENGTH
+    return {"track_length_m": listed if ok else round(driven, 1), "track_id": track_id, "length_from": "turn data" if ok else "the lap itself"}
 
 
 def original(root: Path, lap: dict) -> Path:
@@ -129,18 +195,25 @@ def write_whole(path: Path, data: bytes) -> None:
     tmp.replace(path)
 
 
-def build_session(root: Path, name: str, laps: list[dict], sectors: dict, mine) -> tuple[int, list[str]]:
+def build_session(root: Path, name: str, laps: list[dict]) -> tuple[int, list[str]]:
     """Turn one day's originals into a normal session folder. Returns (laps written, why others were left out)."""
     tmp = root / "raw" / "garage61_history" / "building" / name
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
-    context, problems, length = {}, [], float(sectors["track_length_m"])
+    context, problems = {}, []
+    track_id = name.split("_")[0]
+    known = known_track(root, track_id)
+    sectors, mine = (known[0], load_lap(known[1])) if known else (None, None)
     for lap in laps:
         text = gzip.decompress(original(root, lap).read_bytes()).decode("utf-8-sig")
         try:
             if not text:
                 raise ValueError("Garage 61 doesn't have its telemetry anymore")
+            if sectors is None:
+                sectors = new_track(track_id, text, lap["lapTime"])
+            length = float(sectors["track_length_m"])
             df = garage61_lap(text, length, lap["lapTime"])
+            mine = df if mine is None else mine            # a new track: its first lap is the one to follow
             gap = gps_gap_m(df, mine)
             if gap is None or gap > SAME_TRACK_M:
                 raise ValueError("its GPS doesn't follow your own laps on this track")
@@ -192,10 +265,12 @@ class Budget:
 
 
 def lap_list(root: Path, g: Garage61, name: str, track: int) -> list[dict]:
-    """Your laps on one track. Asked for once: your history before aaira doesn't change."""
-    p = root / "raw" / "garage61_history" / f"lap_list_{slug(name)}.json"
+    """Your laps on one track, since SINCE except for Spa. Asked for once."""
+    recent = {} if name == SPA else {"after": f"{SINCE}T00:00:00Z"}
+    p = root / "raw" / "garage61_history" / f"lap_list_{slug(name)}{f'_since_{SINCE}' if recent else ''}.json"
     if not p.exists():
-        write_whole(p, json.dumps(g.my_laps(track)).encode())
+        write_whole(p, json.dumps(g.my_laps(track, **recent)).encode())
+        time.sleep(LIST_PAUSE_S)
     return json.loads(p.read_text(encoding="utf-8"))
 
 
@@ -207,27 +282,29 @@ def run(root: Path, g: Garage61, ask=input, pause_s: float = PAUSE_S) -> None:
     if not budget.left():
         print("Today's share is done. Run this again tomorrow.")
         return
-    first_day = next(iter(our_days(root)), None)
     ids = {track_name(t): t["id"] for t in g.json("/tracks")["items"]}
-    todo: list[tuple[str, list[dict], dict, object]] = []
+    logged, spa, others = logged_days(root), {}, {}
+    print("Looking up which laps you have...")
     for name, track_id in TRACKS.items():
         if name not in ids:
-            raise Garage61Error(f"Garage 61 doesn't list {name} anymore.")
-        sectors, own = own_track(root, track_id)
-        mine = load_lap(own)
-        for session, laps in driving_days(lap_list(root, g, name, ids[name]), track_id, first_day).items():
-            if session not in not_added and not (root / "laps" / session).exists():
-                todo.append((session, sample(session, laps), sectors, mine))
-    missing = sum(not original(root, x).exists() for _, laps, _, _ in todo for x in laps)
+            print(f"  Garage 61 doesn't list {name} anymore: skipped.")
+            continue
+        days = driving_days(lap_list(root, g, name, ids[name]), track_id, logged)
+        (spa if name == SPA else others).update(days)
+    wanted = {**spa, **spread_out(others)}
+    todo = [(k, sample(k, laps)) for k, laps in wanted.items() if k not in not_added and not (root / "laps" / k).exists()]
+    missing = sum(not original(root, x).exists() for _, laps in todo for x in laps)
     if not todo:
         print("Everything is imported already.")
         return
     now = min(missing, budget.left())
+    groups = {group_of(k) for k, _ in todo}
     print(f"\n{len(todo)} driving days to import, {missing} laps still to download.")
+    print(f"{len({x.split('_')[0] for x in groups})} tracks, {len({x.split('_')[1] for x in groups})} cars, {driven_at(min((k for k, _ in todo), key=driven_at))[:10]} to {driven_at(max((k for k, _ in todo), key=driven_at))[:10]}.")
     print(f"Now: {now} laps, about {now * (pause_s * 1.17 + 2) / 60:.0f} minutes. At most {DAILY_LAPS} a day, to go easy on Garage 61.")
     if ask("Press Enter to start (or type n to stop): ").strip().lower().startswith("n"):
         return
-    for session, laps, sectors, mine in todo:
+    for session, laps in todo:
         print(f"\n{session}: {len(laps)} laps")
         for i, lap in enumerate(laps, 1):
             p = original(root, lap)
@@ -250,7 +327,7 @@ def run(root: Path, g: Garage61, ask=input, pause_s: float = PAUSE_S) -> None:
             print(f"  {i} of {len(laps)}", end="\r", flush=True)
             log_room(home / "allowance_log.csv", g)
             time.sleep(pause_s * random.uniform(1, 1.33))
-        n, problems = build_session(root, session, laps, sectors, mine)
+        n, problems = build_session(root, session, laps)
         for x in problems:
             print(f"  Left out {x}")
         print(f"  Added to your laps: {n} laps." if n else f"  Not added: fewer than {MIN_LAPS} good laps.")
