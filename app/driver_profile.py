@@ -470,7 +470,8 @@ COMBINED = {"trail": (("short_in", "easy_in", "hard_in", "brake_less", "slid"), 
             "pedal_out": (("short_out", "easy_out", "hard_out", "throttle_more"), lambda m: m["short_out"] & m["throttle_more"] & ~m["easy_out"] & ~m["hard_out"])}
 TOPS = (3, 5, 10, 20, 0)  # how many of your fastest runs in each corner to measure against the very fastest one (0 = all): you pick on the page
 MIN_SHOWN = 20         # runs a track or car needs before it gets a number
-FAR_BRAKING = 2.0      # the braking row checks point and pressure, both ways: at one spread four checks would fail too often by luck
+FAR = 2.0              # a run is off when it differs from your fastest by this many of your normal spreads, on every measure (Albert, Dec 28):
+                       # at one spread about 1 in 4 runs is off by luck on each check, and most rows make several
 
 
 GRADE_STEP = 8.0       # points below your normal per grade: a scale we chose, not a ranking against other drivers
@@ -550,7 +551,7 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
             v = np.array([np.nan if r.get(key) is None else r[key] for r in runs], dtype=float)
             ok = np.isfinite(v)
             if ok.all() or name in ("held", "wide", "wide_exit") and ok[0] and ok.mean() >= 0.8:      # a lap or two may lack GPS
-                far = max(spread(list(v[ok])), least) * (FAR_BRAKING if name in BRAKING else 1)
+                far = max(spread(list(v[ok])), least) * FAR
                 any_two[name] = side * (v[None, :] - v[:, None]) > far          # every run against every other
         for name, (needs, rule) in COMBINED.items():
             if all(k in any_two for k in needs):

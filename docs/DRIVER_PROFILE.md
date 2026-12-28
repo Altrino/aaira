@@ -17,17 +17,17 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 ## How a grade is made
 
 1. **Your optimum** is your fastest counted run in a corner, that session.
-2. **Match:** how often your other runs (all, or your top 3, 5, 10 or 20) are as good as the optimum on that measure, within your usual lap-to-lap variation.
+2. **Match:** how often your other runs (all, or your top 3, 5, 10 or 20) are as good as the optimum on that measure. A run is off when it differs by more than twice your usual spread there. The same line counts in every row.
 3. **Your normal:** how often any two of your runs match each other.
 4. **Gap** = match minus normal, over all corners. A = within 4 points, then 8 points a grade. The step is our choice.
 
 | Part of the Ethos | Measured by | Trust |
 |---|---|---|
 | **What you do** | | |
-| Maximize braking | brake point (too early or too late) and peak pressure, both ways, twice the variation. Never min speed | measured |
+| Maximize braking | brake point (too early or too late) and peak pressure, both ways. Never min speed | measured |
 | Balance the path | missed = a clearly tighter arc than your fastest run, or clearly further from the inside (GPS), at the slowest point. Or wide on exit: clearly further from the inside 50 m later, or having to lift again without sliding, which often keeps the car from running wide. Turn-in starts the line, and the driver shapes it to the exit | measured |
 | Use the grip | missed = less g than your fastest run **and** you asked for less (front tires worked less, or less pedal), while trail braking or on the way out | measured, slip is an estimate |
-| Stay within the grip | way in: too much brake, over-rotated, or 5 m+ more ABS. Way out: slid on the throttle or too much throttle | rough guess |
+| Stay within the grip | way in: too much brake, over-rotated, or clearly more ABS. Way out: slid on the throttle or too much throttle | rough guess |
 | **What you get** | | |
 | Entry speed | speed at your fastest run's turn-in point | measured |
 | Exit speed | speed at the exit | measured |
