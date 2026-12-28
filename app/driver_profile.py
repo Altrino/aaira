@@ -444,7 +444,7 @@ ETHOS = {
     "braking": (BRAKING, {"way_in": ("grip_entry_pct", -1, 1)}),
     "speed": ({"low": ("min_kmh", -1, 0.5)}, {"more": ("brake_sum", 1, 0.3), "held_brake": ("brake_off_m", 1, 2), "less": ("grip_g", -1, 0.02), "pickup": ("throttle_on_m", 1, 3)}),
     "unused": ({"trail": None, "way_out": None}, {}),       # see COMBINED
-    "overused": ({"light": None, "pedal_in": None, "rotated": ("slide_in_m", 1, 3), "abs": ("abs_m", 1, 5), "pedal_out": None, "slid_power": ("slide_power_m", 1, 3), "lifted": ("throttle_lift", 1, LIFTED)}, {}),
+    "overused": ({"light": None, "pedal_in": None, "rotated": ("slide_in_m", 1, 3), "abs": ("abs_m", 1, 5), "pedal_out": None, "slid_power": ("slide_power_m", 1, 3)}, {}),
     "path": ({"tight": ("arc_m", -1, 0.5), "wide": ("slow_in_m", -1, 0.2)}, {"longer": ("path_m", 1, 0.3), "held": ("exit_in_m", 1, 0.2)}),
     "entry": ({"slow_in": ("turn_in_kmh", -1, 0.5)}, {}),
     "exit": ({"slow": ("exit_kmh", -1, 0.5)}, {"full": ("full_throttle_m", 1, 3)})}
@@ -561,7 +561,7 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
 
 # What came with a miss: name -> the measures that show it. For braking, the parts themselves.
 CAME_WITH = {"braking": {"early": ["early"], "late": ["late"], "pressure": ["soft", "hard"]},
-             "speed": {"braked": ["more", "held_brake"], "arc": ["tight"]}, "unused": {"trail": ["trail"], "way_out": ["way_out"]}, "overused": {"trail": ["light", "pedal_in", "rotated", "abs"], "way_out": ["pedal_out", "slid_power", "lifted"]},
+             "speed": {"braked": ["more", "held_brake"], "arc": ["tight"]}, "unused": {"trail": ["trail"], "way_out": ["way_out"]}, "overused": {"trail": ["light", "pedal_in", "rotated", "abs"], "way_out": ["pedal_out", "slid_power"]},
              "path": {"wide": ["wide"], "held": ["held"]}, "entry": {"early": ["early"]}, "exit": {"low": ["low"]}}
 # Use the grip and Stay within the grip are two ends of one scale (Albert, Dec 28), so both split into the way in and the way
 # out. What the runs that missed did there:
