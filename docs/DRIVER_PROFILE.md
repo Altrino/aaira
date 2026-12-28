@@ -16,7 +16,7 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 
 ## The order of the page
 
-One fact per card, said in its title (never a question), each leading to the next: how much of the lost time is everyday driving, which points need work, what came with the weakest one (always the same three steps: what happens, what came with it, what Coach says), "Six Pointed Ethos, Broken Down", "Your Strengths", whether a track or car stands out. Weak points that share a cause join the same story, so nothing is told twice. Advice lives only with Coach. Definitions, side numbers and the example run are folded away.
+Titles name the section or state its fact, never a question or a repeat of the headline, each leading to the next: how much of the lost time is everyday driving, "Your Power Level" (the chart), what came with the weakest one (always the same three steps: what happens, what came with it, what Coach says), "Six Pointed Ethos, Broken Down", "Your Strengths", whether a track or car stands out. Weak points that share a cause join the same story, so nothing is told twice. Advice lives only with Coach. Definitions, side numbers and the example run are folded away.
 
 A strength has to be consistent and worth time. Two are about the whole corner: no big loss in at least 95% of corners, and a usual corner within 1% of your best. The others are mistakes you make in at most 5% of your runs, no more often than normal, that clearly cost at least 0.02 s when you do. The dearest come first, and the page shows three.
 
