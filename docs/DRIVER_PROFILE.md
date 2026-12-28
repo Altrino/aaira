@@ -26,13 +26,20 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 | **What you do** | | |
 | Maximize braking | brake point and peak pressure, both ways, twice the variation. Never min speed | measured |
 | Balance the path | arc radius at the slowest point. The line is set at turn-in and held to the exit | measured |
-| Use the grip | the grip circle (braking or accelerating plus cornering) while trail braking and on the way out, against the most you've shown in that corner | measured, but only against yourself |
-| Stay within the grip | sliding, guessed from how fast the car turns | rough guess |
+| Use the grip | missed = less g than your fastest run **and** you asked for less (front tires worked less, or less pedal), while trail braking or on the way out | measured, slip is an estimate |
+| Stay within the grip | fronts pushed (more steering than the turn needed, for less g) or rear slid (turned faster than sideways g explains) | rough guess |
 | **What you get** | | |
 | Entry speed | speed at your fastest run's turn-in point | measured |
 | Exit speed | speed at the exit | measured |
 
 **Entry speed and exit speed** trade against each other: the line decides which you get more of. In our laps (1,410 runs) the trade is real but small.
+
+**How grip is measured.** Using the grip means being on the verge of understeer or oversteer, also on a slower line, so g alone can't tell.
+1. *Grip made:* braking or accelerating plus cornering g, as a share of the most you've shown in that corner at that speed and in that direction. Read at the same places for every run: turn-in to the slowest point, and from there to full throttle.
+2. *Grip asked:* the pedal, and front slip = steering beyond what the car's path needs. What the path needs comes from the session's own gentle cornering (0.25 to 0.7 g).
+3. Less made and less asked = unused grip. Less made but more front slip, or a slide = past the grip. Less made for the same ask counts for neither, because the laps don't say why.
+
+Before Dec 28, less g alone counted as unused, which blamed runs that were already at the edge (over half of them).
 
 **Min speed has no grade.** It is an outcome of line, braking and grip, and "carry more speed" is no advice to a driver who is already fast. "When your min speed drops" has one bar per thing that was off instead: how often min speed was low on those runs. Compare each with the last bar, runs where nothing was off. Advice on the page always names something you do.
 
