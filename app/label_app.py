@@ -44,12 +44,10 @@ import line_study as ls  # noqa: E402
 from track_turns import display_names, iracing_turns, read_corners  # noqa: E402
 from pilot_pass_fail import is_tiny  # noqa: E402
 from make_third_review import disagreements, make as make_third, third_of  # noqa: E402
-from lap_tools import lift_input, LINE_ROUGH_M, TOO_CLOSE_X, bend_side, lap_source, line_error, line_feature_errors, video_score, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment, segment_time, time_error  # noqa: E402
+from lap_tools import lift_input, LINE_ROUGH_M, TOO_CLOSE_X, bend_side, lap_source, line_error, line_feature_errors, video_score, normal_spread, variance_settings, FULL_THROTTLE, PEDAL_ON, corner_features, load_lap, resample_by_distance, segment, segment_time, time_error, turn_in, TURN_IN_MIN_DEG  # noqa: E402
 
 PORT = 8765
 MARGIN_M = 60          # traces show a little before and after the complex
-TURN_IN_SMOOTH = 5     # smoothing for turn-in (samples, about 1 m each)
-TURN_IN_MIN_DEG = 10   # a corner needs at least this much steering to have a turn-in
 PHASE_MIN_M = 10       # a corner phase shorter than this is merged into the next
 STEP_M = 2             # trace resolution sent to the page (meters)
 RELABEL_WAIT_DAYS = 3
@@ -518,41 +516,6 @@ def steer_unwind(d: np.ndarray, steer: np.ndarray, keep: float = 0.8) -> float |
     i = int(np.nanargmax(a))
     after = np.flatnonzero(a[i:] < keep * a[i])
     return float(d[i + after[0]]) if after.size else None
-
-
-def turn_in(d: np.ndarray, steer: np.ndarray, yaw: np.ndarray, i_min: int) -> float | None:
-    """Where the turn starts, from steering and yaw rate together.
-
-    Each is scaled to its peak in the corner and the two are averaged (lightly smoothed):
-    steering is what you do, yaw rate is the car answering. The rise into the most turning
-    before the slowest point (+20 m) runs from the least turning before it (so a lap still turning from the previous
-    corner counts from where it straightened most). Turn-in is where that rise began: its
-    steepest part, followed straight back down to the low point (so slow drift and small
-    wiggles before the turn don't count).
-    """
-    if np.isnan(steer).all() or np.nanmax(np.abs(steer)) < TURN_IN_MIN_DEG:
-        return None
-    s = np.abs(np.nan_to_num(steer)) / np.nanmax(np.abs(steer))
-    y = np.abs(np.nan_to_num(yaw))
-    y = y / y.max() if y.max() > 0 else s
-    k = np.ones(TURN_IN_SMOOTH) / TURN_IN_SMOOTH
-    raw = np.pad((s + y) / 2, TURN_IN_SMOOTH // 2, mode="edge")     # no dip at the ends
-    c = np.convolve(raw, k, mode="valid")[:len(d)]
-    end = min(len(c), i_min + 20)                   # turning in happens before the slowest point
-    p = int(np.argmax(c[:end]))                     # the most turning up to there
-    lo = int(np.argmin(c[:p + 1]))                  # the least turning before it
-    rise = c[p] - c[lo]
-    if rise <= 0.05:
-        return None
-    a = lo + int(np.argmax(c[lo:p + 1] >= c[lo] + rise / 3))
-    hi = lo + int(np.argmax(c[lo:p + 1] >= c[lo] + rise * 2 / 3))
-    slope = np.gradient(c)
-    m = lo + int(np.argmax(slope[lo:hi + 1]))       # steepest point of the rise
-    if slope[m] <= 0:
-        return float(d[a])
-    m = max(m, lo)
-    start = m - (c[m] - c[lo]) / slope[m]           # follow that slope back down to the low point
-    return float(np.interp(np.clip(start, lo, m), np.arange(len(d)), d))
 
 
 def time_phases(run_seg: pd.DataFrame, ref_seg: pd.DataFrame, ff: dict) -> list[dict]:
