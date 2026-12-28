@@ -1080,8 +1080,8 @@ function profWhere(P) {                   // the other two rows of "Where your t
 const ETHOS = [                          // in the order of a corner: kind, name, what its bar measures, how sure, more about it, where it happens
   ["braking", "Maximize braking", "brake point and pressure", "", "Right brake point, as hard as the car needs. Min speed is not part of it", "slow the car before turn-in"],
   ["path", "Balance the path", "arc", "", "Set at turn-in, held to the exit. Measured by how tight your arc is at the slowest point", "the line: more entry or more exit"],
-  ["unused", "Use the grip", "trail braking and way out", "", "Braking, turning and accelerating together, compared with the most you have shown in that corner, not the car's real limit", "trail braking into throttle"],
-  ["overused", "Stay within the grip", "sliding", "rough guess", "Guessed from how fast the car turns. The laps have no tire slip", "in every phase"],
+  ["unused", "Use the grip", "trail braking and way out", "", "Missed = less g than your fastest run and you asked for less: the front tires worked less, or less pedal. Less g on the verge of understeer or oversteer is not a miss", "trail braking into throttle"],
+  ["overused", "Stay within the grip", "pushing or sliding", "rough guess", "Estimated from steering, speed and rotation. The laps have no tire slip", "in every phase"],
   ["entry", "Entry speed", "speed at turn-in", "", "Your line trades it against exit speed", "what you turn in with"],
   ["exit", "Exit speed", "speed at the exit", "", "Your line trades it against entry speed", "what you leave with"]];
 const ETHOS_GROUPS = [["What you do", ETHOS.slice(0, 4)], ["What you get", ETHOS.slice(4)]];
@@ -1089,9 +1089,10 @@ const NONE = ["no cause found", "#d5dae2", "Nothing measured came with it. Part 
 const ETHOS_WHY = {                      // a miss's colors: name, color, more about it
   braking:{point:["brake point", "#be185d"], pressure:["pressure", "#c2410c"], both:["both", "#4b5563"]},
   path:{held:["tight on exit", "#0e7490", "Still closer to the inside than your fastest run, 50 m after the slowest point"]},
-  unused:{trail:["trail braking", "#7c3aed", "Less grip used from turn-in to the slowest point"], way_out:["way out", "#1d6fb8", "Less grip used from the slowest point to full throttle"], both:["both", "#4b5563"]},
-  overused:{}, entry:{early:["braked early", "#be185d"]},
+  unused:{trail:["trail braking", "#7c3aed", "From turn-in to the slowest point: less g, and you turned or braked less"], way_out:["way out", "#1d6fb8", "From the slowest point to full throttle: less g, and you turned less or gave less throttle"], both:["both", "#4b5563"]},
+  overused:{push:["fronts pushed", "#b45309", "More steering than the turn needed, and less g for it: understeer"], slid:["rear slid", "#9f1239", "The car turned faster than its sideways g explains: oversteer"], both:["both", "#4b5563"]}, entry:{early:["braked early", "#be185d"]},
   exit:{low:["already slow at min speed", "#b45309", "Min speed was lower than on your fastest run too"], none:["lost on the way out", "#0f766e", "Min speed was as good as on your fastest run"]}};
+const ASKED = {trail:["trail braking", "braked less"], way_out:["on the way out", "gave less throttle"]};
 const whyOf = (kind, w) => ETHOS_WHY[kind][w] || NONE;
 const BRAKE_WAYS = {early:"early", late:"late", soft:"softer", hard:"harder"};
 const ETHOS_MISSING = ["Camber, crests and compressions", "Smooth weight transfer", "Whether your line suits the car", "Pedals and steering working together", "Steering rate", "Rotation carried over from the last corner", "Giving up a corner for a better exit"];
@@ -1205,7 +1206,7 @@ function profSure(P, E) {
 // Min speed is what the four things you do leave you with (Albert, Dec 28): so not a grade, but one bar per thing that missed:
 // how often was min speed low on those runs. The last row, runs where nothing missed, is the one to compare with.
 const LOW_WHY = {both:["Line and braking both off", "#4b5563", "tighter arc, and more brake or a later release"], braked:["Only braking off", "#be185d", "more brake, or a later release"],
-  arc:["Only the line off", "#0e7490", "tighter arc at the slowest point"], grip:["Less grip used", "#7c3aed", "line and braking fine"], none:["Nothing off", "#d5dae2", "nothing we measure"]};
+  arc:["Only the line off", "#0e7490", "tighter arc at the slowest point"], grip:["Less cornering g", "#7c3aed", "line and braking fine"], none:["Nothing off", "#d5dae2", "nothing we measure"]};
 function profMinSpeed(e) {
   if (!e || (100 - e.match) * e.n < 3000) return "";                                             // under 30 slow runs says little
   const rows = Object.entries(LOW_WHY).map(([k, [name, col, what]]) => { const all = (e.why[k] || 0) + (e.rest[k] || 0); return {k, name, col, what, n:Math.round(all * e.n / 100), low:all ? 100 * (e.why[k] || 0) / all : 0}; })
@@ -1240,7 +1241,7 @@ function profEthos(P) {
       const cut = Object.entries(e.why).filter(c => c[1] >= 0.5).sort((a, b) => (a[0] === "none") - (b[0] === "none") || b[1] - a[1]).map(([w, v]) => { const [n, col, tip] = whyOf(k, w); return [n, v, col, w === "none" && k !== "exit", tip]; });
       return `<div class="eth"><div class="ehead"><span title="${esc([note, more.length ? "Misses: " + more.join(", ") : ""].filter(Boolean).join(". "))}"><b class="grade">${gradeOf(e)}</b><b>${name}</b> <small class="mute">${what}${sure ? ` · ${sure}` : ""}${k === "overused" && canGrade(e) ? "" : ` · ${howSure(e)}`}${O ? ` · was ${gradeOf(O[k])}, ${movedText(moved(e, O[k]))}` : ""}</small></span>${used(e.n, V.total)}</div>
         <div class="ebar"><i class="${low ? "pale" : ""}" style="flex:${e.match} 1 0;background:${low ? "#b7dfc6" : "#1f7a4d"}"><b>${e.match.toFixed(0)}% match · normal ${e.chance.toFixed(0)}%</b><span>${vs < 0 ? "clear gap" : !canGrade(e) ? "too little data" : low ? "maybe a gap" : "no clear gap"}</span></i>${cut.map(([w, v, col, pale, tip]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%${tip ? `. ${tip}` : ""}`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}</div>
-        <div class="elab"><span><u style="background:${low ? "#b7dfc6" : "#1f7a4d"}"></u>${e.match.toFixed(0)}% match · normal ${e.chance.toFixed(0)}%, ${vs < 0 ? "clear gap" : !canGrade(e) ? "too little data" : low ? "maybe a gap" : "no clear gap"}</span>${cut.map(([w, v, col]) => `<span><u style="background:${col}"></u>${v.toFixed(0)}% ${w}</span>`).join("")}</div>${e.trail ? `<small class="mute trailNote">When you were short of grip trail braking, you turned less hard in <b>${e.trail.turned.toFixed(0)}%</b> and braked less in <b>${e.trail.slowed.toFixed(0)}%</b>. Some runs did both.</small>` : ""}</div>`; }).join("") : ""; }).join("")}${profMinSpeed(E.speed)}
+        <div class="elab"><span><u style="background:${low ? "#b7dfc6" : "#1f7a4d"}"></u>${e.match.toFixed(0)}% match · normal ${e.chance.toFixed(0)}%, ${vs < 0 ? "clear gap" : !canGrade(e) ? "too little data" : low ? "maybe a gap" : "no clear gap"}</span>${cut.map(([w, v, col]) => `<span><u style="background:${col}"></u>${v.toFixed(0)}% ${w}</span>`).join("")}</div>${Object.keys(e.asked || {}).length ? `<small class="mute trailNote">When you left grip: ${Object.entries(e.asked).map(([w, a]) => `${ASKED[w][0]}, you turned less hard in <b>${a.turned.toFixed(0)}%</b> and ${ASKED[w][1]} in <b>${a.pedal.toFixed(0)}%</b>`).join("; ")}. Some runs did both.</small>` : ""}</div>`; }).join("") : ""; }).join("")}${profMinSpeed(E.speed)}
     <details class="efoot"><summary class="mute">Left out: ${Object.values(V.left).reduce((a, b) => a + b, 0)} spoiled runs</summary><ul>${Object.entries(LEFT).map(([k, w]) => `<li><b>${V.left[k]}</b> ${w}</li>`).join("")}</ul>Also out: warm-up, staged mistakes, resets, missing data. Not visible in the laps: light traffic, tire wear, fuel, weather.</details>
     <details class="efoot"><summary class="mute">Not measured yet: ${ETHOS_MISSING.length} ideas</summary>${ETHOS_MISSING.join(", ")}.</details>`;
 }
