@@ -423,7 +423,7 @@ def compare(a: list, b: list) -> dict | None:
         return None
     a, b = np.array(a, dtype=float), np.array(b, dtype=float)
     se = float(np.sqrt(a.var() / len(a) + b.var() / len(b)))
-    return {"pct": 100 * float(a.mean()), "other_pct": 100 * float(b.mean()), "runs": len(a), "clear": bool(a.mean() - b.mean() > SURE * se)}
+    return {"pct": 100 * float(a.mean()), "other_pct": 100 * float(b.mean()), "runs": len(a), "did": int(a.sum()), "others": len(b), "others_did": int(b.sum()), "clear": bool(a.mean() - b.mean() > SURE * se)}
 
 
 def low_min_speed(corners: list[dict]) -> dict:
@@ -684,7 +684,7 @@ def behind(corners: list[dict]) -> dict:
         if kind in ("entry", "exit"):
             found = {a: f for a, f in found.items() if f["clear"]}
         best = max(found, key=lambda a: found[a]["pct"] - found[a]["other_pct"], default=None)
-        out[kind] = {**lost(here, kind), "action": best, **({k: found[best][k] for k in ("pct", "other_pct")} if best else {})}
+        out[kind] = {**lost(here, kind), "action": best, **({"pct": found[best]["pct"], "other_pct": found[best]["other_pct"], "seen": [found[best][k] for k in ("did", "runs", "others_did", "others")]} if best else {})}
     return out
 
 
