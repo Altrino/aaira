@@ -14,6 +14,10 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 
 **Tested so far:** on one driver's laps only, including a copy with no labels and no history. The method is the same for anyone, but no second driver has been through it yet. Garage 61 exports load; exports from other tools haven't been tried.
 
+## The order of the page
+
+One question per card, each answer leading to the next: how much is left out there, where in the corner, what's behind the weakest point (what happens, what came with it, a real run, what to try), all six points, what to lean on, is it getting better, does it depend on the track. Weak points that share a cause join the same story, so nothing is told twice. Definitions and side numbers are folded away.
+
 ## How a grade is made
 
 1. **Your optimum** is your fastest counted run in a corner, that session.
