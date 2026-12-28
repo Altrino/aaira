@@ -441,24 +441,27 @@ def low_min_speed(corners: list[dict]) -> dict:
 BRAKING = {"early": ("brake_on_m", -1, 1), "late": ("brake_on_m", 1, 1), "soft": ("peak_brake", -1, 0.01),
            "hard": ("peak_brake", 1, 0.01)}      # right brake point, as hard as the car needs (Albert, Dec 27): not where it left your min speed
 ETHOS = {
-    "braking": (BRAKING, {"way_in": ("grip_entry_pct", -1, 1)}),
+    "braking": (BRAKING | {"early_light": None}, {"way_in": ("grip_entry_pct", -1, 1)}),
     "speed": ({"low": ("min_kmh", -1, 0.5)}, {"more": ("brake_sum", 1, 0.3), "held_brake": ("brake_off_m", 1, 2), "less": ("grip_g", -1, 0.02), "pickup": ("throttle_on_m", 1, 3)}),
     "unused": ({"trail": None, "way_out": None}, {}),       # see COMBINED
-    "overused": ({"light": None, "pedal_in": None, "rotated": ("slide_in_m", 1, 3), "abs": ("abs_m", 1, 5), "pedal_out": None, "slid_power": ("slide_power_m", 1, 3)}, {}),
+    "overused": ({"pedal_in": None, "rotated": ("slide_in_m", 1, 3), "abs": ("abs_m", 1, 5), "pedal_out": None, "slid_power": ("slide_power_m", 1, 3)}, {}),
     "path": ({"tight": ("arc_m", -1, 0.5), "wide": ("slow_in_m", -1, 0.2), "wide_out": None, "no_room": None}, {"longer": ("path_m", 1, 0.3), "held": ("exit_in_m", 1, 0.2)}),
     "entry": ({"slow_in": ("turn_in_kmh", -1, 0.5)}, {}),
     "exit": ({"slow": ("exit_kmh", -1, 0.5)}, {"full": ("full_throttle_m", 1, 3)})}
 # Grip (Albert, Dec 28): using it = being on the verge of under- or oversteer, also on a slower line. So less g than your fastest
 # run is only unused grip when you also asked for less: the front tires worked less, or less pedal. Less g while the fronts
-# worked harder with less brake on the trail is pushing past the grip with too little weight on the nose (light), and less g for
-# more pedal is too much pedal. Fronts that only pushed a bit more count for neither: it costs no clear time, and the verge is
+# worked harder with less brake on the trail (light) mostly starts at the brake point, so it counts there (early_light), and
+# less g for more pedal is too much pedal. Fronts that only pushed a bit more count for neither: it costs no clear time, and the verge is
 # where the grip is (Dec 28). Less g for the same ask counts for neither: the laps don't say why.
 ASKED = {"short_in": ("grip_trail_pct", -1, 1), "easy_in": ("slip_trail", -1, 0.5), "hard_in": ("slip_trail", 1, 0.5), "brake_less": ("brake_trail", -1, 0.01), "brake_more": ("brake_trail", 1, 0.01),
          "short_out": ("grip_out_pct", -1, 1), "easy_out": ("slip_out", -1, 0.5), "hard_out": ("slip_out", 1, 0.5), "throttle_less": ("throttle_out", -1, 0.01), "throttle_more": ("throttle_out", 1, 0.01),
-         "slid": ("slide_m", 1, 3), "lifted": ("throttle_lift", 1, LIFTED), "wide_exit": ("exit_in_m", -1, 0.2)}
+         "slid": ("slide_m", 1, 3), "lifted": ("throttle_lift", 1, LIFTED), "wide_exit": ("exit_in_m", -1, 0.2), "earlier": ("brake_on_m", -1, 1)}
 COMBINED = {"trail": (("short_in", "easy_in", "hard_in", "brake_less", "slid"), lambda m: m["short_in"] & (m["easy_in"] | m["brake_less"]) & ~m["hard_in"] & ~m["slid"]),
             "way_out": (("short_out", "easy_out", "hard_out", "throttle_less", "slid"), lambda m: m["short_out"] & (m["easy_out"] | m["throttle_less"]) & ~m["hard_out"] & ~m["slid"]),
             "light": (("short_in", "hard_in", "brake_less"), lambda m: m["short_in"] & m["hard_in"] & m["brake_less"]),
+            # Braked early, came off the brake sooner to keep the speed, then needed more steering to make the turn: the brake point
+            # decided the rest (Albert, Dec 28), so it counts there and not as past the grip.
+            "early_light": (("light", "earlier"), lambda m: m["light"] & m["earlier"]),
             # wide on exit (Albert, Dec 28): you ended up wide there without being wide at the slowest point, or had to lift again to
             # avoid it. A lift with a slide is about grip instead.
             "wide_out": (("wide_exit", "wide"), lambda m: m["wide_exit"] & ~m["wide"]),
@@ -557,6 +560,7 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
         for kind, (shown, _) in ETHOS.items():
             if kind in ("path", "unused", "overused"):       # no GPS: the arc still counts; no trail braking: there is still a way out
                 shown = [k for k in shown if k in off]
+            shown = [k for k in shown if k in off or k != "early_light"]       # corners without trail braking have no such sign
             if shown and all(k in off for k in shown):
                 got[kind] = np.any([off[k] for k in shown], axis=0), 1 - float(np.any([any_two[k] for k in shown], axis=0)[others].mean())
         out.append({"off": off, "got": got, "n": len(runs[mine]), "session": session})
@@ -564,8 +568,8 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
 
 
 # What came with a miss: name -> the measures that show it. For braking, the parts themselves.
-CAME_WITH = {"braking": {"early": ["early"], "late": ["late"], "pressure": ["soft", "hard"]},
-             "speed": {"braked": ["more", "held_brake"], "arc": ["tight"]}, "unused": {"trail": ["trail"], "way_out": ["way_out"]}, "overused": {"trail": ["light", "pedal_in", "rotated", "abs"], "way_out": ["pedal_out", "slid_power"]},
+CAME_WITH = {"braking": {"early": ["early", "early_light"], "late": ["late"], "pressure": ["soft", "hard"]},
+             "speed": {"braked": ["more", "held_brake"], "arc": ["tight"]}, "unused": {"trail": ["trail"], "way_out": ["way_out"]}, "overused": {"trail": ["pedal_in", "rotated", "abs"], "way_out": ["pedal_out", "slid_power"]},
              "path": {"wide": ["wide"], "held": ["held"], "out": ["wide_out", "no_room"]}, "entry": {"early": ["early"]}, "exit": {"low": ["low"]}}
 # Use the grip and Stay within the grip are two ends of one scale (Albert, Dec 28), so both split into the way in and the way
 # out. What the runs that missed did there:
