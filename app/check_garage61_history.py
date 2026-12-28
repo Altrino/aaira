@@ -80,11 +80,11 @@ class Garage61:
     def json(self, path: str, **params) -> dict:
         return json.loads(self.get(path, **params))
 
-    def my_laps(self, track: int) -> list[dict]:
-        """Every lap of yours on one track, not only the personal bests."""
+    def my_laps(self, track: int, **more) -> list[dict]:
+        """Every lap of yours on one track, not only the personal bests. more: other filters, like after="2026-10-01T00:00:00Z"."""
         laps: list[dict] = []
         while True:
-            page = self.json("/laps", tracks=track, drivers="me", group="none", limit=PAGE, offset=len(laps))
+            page = self.json("/laps", tracks=track, drivers="me", group="none", limit=PAGE, offset=len(laps), **more)
             laps += page["items"]
             if not page["items"] or len(laps) >= page["total"]:
                 return laps
