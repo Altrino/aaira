@@ -676,8 +676,8 @@ WORTH_S = 0.02         # and it costs you at least this much when you do
 
 
 def strengths(corners: list[dict]) -> list[dict]:
-    """What you almost always get right AND costs clear time when you don't, dearest first (Albert, Dec 28: matters to time,
-    then consistency, ideally both). Not more often than between any two of your runs, or it is no strength."""
+    """What you almost always get right. First what clearly costs time when you don't (costly), dearest first, then the rest
+    (Albert, Dec 28: matters to time, then consistency, ideally both). Not more often than between any two of your runs, or it is no strength."""
     out = []
     for a in ACTIONS:
         n = did = normal = 0
@@ -690,13 +690,16 @@ def strengths(corners: list[dict]) -> list[dict]:
             if m.any() and not m.all():
                 price.append(float(t[m].mean() - t[~m].mean()))
                 size.append(int(m.sum()))
-        if n < 200 or len(price) < GRADE_CORNERS or did > RARE * n or did > 1.25 * normal:
+        if n < 200 or did > RARE * n or did > 1.25 * normal:
+            continue
+        if len(price) < GRADE_CORNERS:                 # too rare to know what it costs
+            out.append({"action": a, "right_pct": 100 * (1 - did / n), "each_s": None, "costly": False, "runs": did, "of": n})
             continue
         w = np.array(size) / sum(size)
         each = float(w @ price)
-        if each >= WORTH_S and each > 2 * float(np.sqrt((w ** 2 * (np.array(price) - each) ** 2).sum())):
-            out.append({"action": a, "right_pct": 100 * (1 - did / n), "each_s": each, "runs": did, "of": n})
-    return sorted(out, key=lambda x: -x["each_s"])
+        costly = each >= WORTH_S and each > 2 * float(np.sqrt((w ** 2 * (np.array(price) - each) ** 2).sum()))
+        out.append({"action": a, "right_pct": 100 * (1 - did / n), "each_s": each, "costly": costly, "runs": did, "of": n})
+    return sorted(out, key=lambda x: (not x["costly"], -x["each_s"] if x["costly"] else -x["right_pct"]))
 
 
 def behind(corners: list[dict]) -> dict:
