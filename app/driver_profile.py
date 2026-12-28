@@ -423,7 +423,7 @@ def compare(a: list, b: list) -> dict | None:
         return None
     a, b = np.array(a, dtype=float), np.array(b, dtype=float)
     se = float(np.sqrt(a.var() / len(a) + b.var() / len(b)))
-    return {"pct": 100 * float(a.mean()), "other_pct": 100 * float(b.mean()), "runs": len(a), "clear": bool(a.mean() - b.mean() > SURE * se)}
+    return {"pct": 100 * float(a.mean()), "other_pct": 100 * float(b.mean()), "runs": len(a), "did": int(a.sum()), "others": len(b), "others_did": int(b.sum()), "clear": bool(a.mean() - b.mean() > SURE * se)}
 
 
 def low_min_speed(corners: list[dict]) -> dict:
@@ -557,6 +557,11 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
         for name, (needs, rule) in COMBINED.items():
             if all(k in any_two for k in needs):
                 any_two[name] = rule(any_two)
+        if "late_go" in any_two:       # why was it late? Mostly because the brake came off later, or a wait of its own (Albert, Dec 28)
+            go, off_at = (np.array([np.nan if r.get(k) is None else r[k] for r in runs], dtype=float) for k in ("throttle_on_m", "brake_off_m"))
+            braked = (off_at[None, :] - off_at[:, None]) >= (go[None, :] - go[:, None]) / 2
+            braked |= np.isfinite(off_at)[None, :] & ~np.isfinite(off_at)[:, None]        # braked where the other run didn't
+            any_two |= {"held_on": any_two["late_go"] & braked, "waited": any_two["late_go"] & ~braked}
         off = {k: m[0][mine] for k, m in any_two.items()}
         others, got = ~np.eye(len(runs), dtype=bool), {}
         for kind, (shown, _) in ETHOS.items():
@@ -575,7 +580,7 @@ CAME_WITH = {"braking": {"early": ["early", "early_light"], "late": ["late"], "p
              "path": {"wide": ["wide"], "held": ["held"], "out": ["wide_out", "no_room"]}, "entry": {"early": ["early"]}, "exit": {"low": ["low"]}}
 # Use the grip and Stay within the grip are two ends of one scale (Albert, Dec 28), so both split into the way in and the way
 # out. What the runs that missed did there:
-SIGNS = {"unused": {"trail": ["easy_in", "brake_less"], "way_out": ["late_go", "easy_out", "throttle_less"]}, "overused": CAME_WITH["overused"]}
+SIGNS = {"unused": {"trail": ["easy_in", "brake_less"], "way_out": ["held_on", "waited", "easy_out", "throttle_less"]}, "overused": CAME_WITH["overused"]}
 # Only named when nothing above came with it.
 OTHERWISE = {"speed": {"grip": ["less"]}}
 
@@ -640,7 +645,7 @@ def ethos_views(sessions: dict) -> dict:
 # coach's tips all come from these, against your fastest run like the grades (Albert, Dec 28).
 ACTIONS = {"early": ("braking", ["early", "early_light"]), "late": ("braking", ["late"]), "soft": ("braking", ["soft"]), "hard": ("braking", ["hard"]),
            "tight": ("path", ["tight"]), "wide": ("path", ["wide"]), "wide_out": ("path", ["wide_out", "no_room"]),
-           "less_in": ("unused", ["trail"]), "less_out": ("unused", ["way_out"]), "late_go": ("unused", ["late_go"]),
+           "less_in": ("unused", ["trail"]), "less_out": ("unused", ["way_out"]), "held_on": ("unused", ["held_on"]), "late_go": ("unused", ["waited"]),
            "pedal_in": ("overused", ["pedal_in"]), "rotated": ("overused", ["rotated"]), "abs": ("overused", ["abs"]), "pedal_out": ("overused", ["pedal_out"]), "slid_power": ("overused", ["slid_power"])}
 
 
@@ -679,7 +684,7 @@ def behind(corners: list[dict]) -> dict:
         if kind in ("entry", "exit"):
             found = {a: f for a, f in found.items() if f["clear"]}
         best = max(found, key=lambda a: found[a]["pct"] - found[a]["other_pct"], default=None)
-        out[kind] = {**lost(here, kind), "action": best, **({k: found[best][k] for k in ("pct", "other_pct")} if best else {})}
+        out[kind] = {**lost(here, kind), "action": best, **({"pct": found[best]["pct"], "other_pct": found[best]["other_pct"], "seen": [found[best][k] for k in ("did", "runs", "others_did", "others")]} if best else {})}
     return out
 
 
@@ -693,7 +698,7 @@ def example(corners: list[dict], action: str, taught: set[str]) -> dict | None:
             gone, best = run["t"] - c["best"]["t"], c["best"]
             if not hit or not 0.03 <= gone <= BIG_S or f"{c['session']}_lap{run['lap']}|{c['name']}" in taught:
                 continue
-            diff = {k: run[k] - best[k] for k in ("brake_on_m", "peak_brake", "arc_m", "min_kmh", "turn_in_kmh", "exit_kmh", "slow_in_m", "exit_in_m", "throttle_on_m", "grip_trail_pct", "grip_out_pct", "slide_in_m", "slide_power_m", "abs_m")
+            diff = {k: run[k] - best[k] for k in ("brake_on_m", "peak_brake", "arc_m", "min_kmh", "turn_in_kmh", "exit_kmh", "slow_in_m", "exit_in_m", "throttle_on_m", "brake_off_m", "grip_trail_pct", "grip_out_pct", "slide_in_m", "slide_power_m", "abs_m")
                     if run.get(k) is not None and best.get(k) is not None}
             found.append((gone, {**diff, "lost_s": gone, "session": c["session"], "group": comparable_group(c["session"]), "corner": c["name"], "lap": run["lap"],
                                  "best_lap": best["lap"], "arc": run["arc_m"], "best_arc": best["arc_m"]}))
