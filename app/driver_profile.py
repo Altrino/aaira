@@ -58,13 +58,14 @@ INPUTS = {
     "throttle_on_m": ("Throttle pickup", "Too early", "Too late"),
 }
 KEEP = [*INPUTS, "min_kmh", "entry_kmh", "throttle_lift", "full_throttle_m", "grip_entry_pct", "grip_exit_pct"]
-MEASURED = 6           # raise when a run gets new numbers: sessions still on disk are measured again, deleted ones keep what they have
+MEASURED = 7           # raise when a run gets new numbers: sessions still on disk are measured again, deleted ones keep what they have
 TRAIL_M = 15           # meters needed from turn-in to the slowest point, with the brakes on, to judge trail braking
 OUT_MIN_M = 15         # the way out is read over at least this many meters
 GENTLE_G = (0.25, 0.7) # cornering this easy shows how much steering the path alone needs, before the tires slip
 FIT = 0.7              # and steering must follow the path at least this well (correlation), or slip is left out
 OUT_M = 50             # meters after the slowest point where the way out is read
 SLIDE_DPS = 8.0        # turning this much faster (deg/s) than sideways grip explains = sliding (an estimate: laps have no tire slip)
+SLIDE_THROTTLE = 0.2   # throttle above this = the slide happened on the power
 ARC = ("arc_m", "grip_g")
 SMALLEST = {"brake_on_m": 1, "peak_brake": 0.01, "brake_off_m": 1, "brake_sum": 0.3, "entry_kmh": 0.5, "arc_m": 0.5}     # below this, a normal spread is just rounding
 
@@ -129,10 +130,13 @@ def brake_sum(seg, slowest_m: float) -> float:
     on = d <= slowest_m
     return round(float(np.nansum(seg["brake"].values[on] * np.gradient(d)[on])), 2)
 
-def slide_m(seg) -> int:
-    """Meters where the car turns faster than its sideways grip explains (yaw rate = sideways acceleration / speed)."""
+def slides(seg) -> dict:
+    """Meters where the car turns faster than its sideways grip explains (yaw rate = sideways acceleration / speed): in all,
+    and split by the pedal: before you are on the throttle (over-rotating on the way in) and on it."""
     v = np.maximum(seg["speed"].values / 3.6, 5)
-    return int((np.abs(seg["yaw_rate"].values) - np.degrees(np.abs(seg["lat_g"].values) * 9.81 / v) > SLIDE_DPS).sum())
+    on = np.abs(seg["yaw_rate"].values) - np.degrees(np.abs(seg["lat_g"].values) * 9.81 / v) > SLIDE_DPS
+    power = seg["throttle"].values > SLIDE_THROTTLE
+    return {"slide_m": int(on.sum()), "slide_in_m": int((on & ~power).sum()), "slide_power_m": int((on & power).sum())}
 
 
 def path_m(seg) -> float | None:
@@ -242,7 +246,7 @@ def measure(folder: Path, corners: list[dict], length_m: float) -> dict:
             runs.append({"lap": r["lap"].rsplit("_lap", 1)[-1], "t": round(r["time_s"], 4), "incident": r["kind"] == "incident",
                          "t_in": round(segment_time(r["seg"], c["start_m"], mid_m), 4), "t_mid": round(segment_time(r["seg"], mid_m, exit_m), 4) if exit_m > mid_m + 2 else 0.0,
                          **{k: None if f.get(k) is None or np.isnan(f[k]) else round(float(f[k]), 3) for k in KEEP}, **at_slowest(r["seg"]), **grip_parts(r["seg"], ref, limit, needed),
-                         "slide_m": slide_m(r["seg"]), "path_m": path_m(r["seg"]), "exit_in_m": inside_m(r["seg"], ref, OUT_M), "slow_in_m": inside_m(r["seg"], ref, 0),
+                         **slides(r["seg"]), "path_m": path_m(r["seg"]), "exit_in_m": inside_m(r["seg"], ref, OUT_M), "slow_in_m": inside_m(r["seg"], ref, 0),
                          "exit_kmh": round(float(np.interp(exit_m, d, r["seg"]["speed"].values)), 2),
                          "brake_sum": brake_sum(r["seg"], f["apex_m"])})
         out.append({"name": c["name"], "start_m": c["start_m"], "end_m": c["end_m"], "runs": runs})
@@ -433,24 +437,24 @@ ETHOS = {
     "braking": (BRAKING, {"way_in": ("grip_entry_pct", -1, 1)}),
     "speed": ({"low": ("min_kmh", -1, 0.5)}, {"more": ("brake_sum", 1, 0.3), "held_brake": ("brake_off_m", 1, 2), "less": ("grip_g", -1, 0.02), "pickup": ("throttle_on_m", 1, 3)}),
     "unused": ({"trail": None, "way_out": None}, {}),       # see COMBINED
-    "overused": ({"push": None, "light": None, "pedal": None, "slid": ("slide_m", 1, 3)}, {}),
+    "overused": ({"light": None, "pedal": None, "rotated": ("slide_in_m", 1, 3), "slid_power": ("slide_power_m", 1, 3)}, {}),
     "path": ({"tight": ("arc_m", -1, 0.5), "wide": ("slow_in_m", -1, 0.2)}, {"longer": ("path_m", 1, 0.3), "held": ("exit_in_m", 1, 0.2)}),
     "entry": ({"slow_in": ("turn_in_kmh", -1, 0.5)}, {}),
     "exit": ({"slow": ("exit_kmh", -1, 0.5)}, {"full": ("full_throttle_m", 1, 3)})}
 # Grip (Albert, Dec 28): using it = being on the verge of under- or oversteer, also on a slower line. So less g than your fastest
 # run is only unused grip when you also asked for less: the front tires worked less, or less pedal. Less g while the fronts
-# worked harder is pushing past the grip (light: with less brake on the trail, so less weight on the nose), and less g for more
-# pedal is too much pedal. Less g for the same ask counts for neither: the laps don't say why.
+# worked harder with less brake on the trail is pushing past the grip with too little weight on the nose (light), and less g for
+# more pedal is too much pedal. Fronts that only pushed a bit more count for neither: it costs no clear time, and the verge is
+# where the grip is (Dec 28). Less g for the same ask counts for neither: the laps don't say why.
 ASKED = {"short_in": ("grip_trail_pct", -1, 1), "easy_in": ("slip_trail", -1, 0.5), "hard_in": ("slip_trail", 1, 0.5), "brake_less": ("brake_trail", -1, 0.01), "brake_more": ("brake_trail", 1, 0.01),
-         "short_out": ("grip_out_pct", -1, 1), "easy_out": ("slip_out", -1, 0.5), "hard_out": ("slip_out", 1, 0.5), "throttle_less": ("throttle_out", -1, 0.01), "throttle_more": ("throttle_out", 1, 0.01)}
+         "short_out": ("grip_out_pct", -1, 1), "easy_out": ("slip_out", -1, 0.5), "hard_out": ("slip_out", 1, 0.5), "throttle_less": ("throttle_out", -1, 0.01), "throttle_more": ("throttle_out", 1, 0.01),
+         "slid": ("slide_m", 1, 3)}
 COMBINED = {"trail": (("short_in", "easy_in", "hard_in", "brake_less", "slid"), lambda m: m["short_in"] & (m["easy_in"] | m["brake_less"]) & ~m["hard_in"] & ~m["slid"]),
             "way_out": (("short_out", "easy_out", "hard_out", "throttle_less", "slid"), lambda m: m["short_out"] & (m["easy_out"] | m["throttle_less"]) & ~m["hard_out"] & ~m["slid"]),
             "light": (("short_in", "hard_in", "brake_less"), lambda m: m["short_in"] & m["hard_in"] & m["brake_less"]),
-            "push_in": (("short_in", "hard_in", "brake_less"), lambda m: m["short_in"] & m["hard_in"] & ~m["brake_less"]),
-            "push_out": (("short_out", "hard_out"), lambda m: m["short_out"] & m["hard_out"]),
             "pedal_in": (("short_in", "easy_in", "hard_in", "brake_more"), lambda m: m["short_in"] & m["brake_more"] & ~m["easy_in"] & ~m["hard_in"]),
             "pedal_out": (("short_out", "easy_out", "hard_out", "throttle_more"), lambda m: m["short_out"] & m["throttle_more"] & ~m["easy_out"] & ~m["hard_out"])}
-EITHER = {"push": ("push_in", "push_out"), "pedal": ("pedal_in", "pedal_out")}      # in either part of the corner
+EITHER = {"pedal": ("pedal_in", "pedal_out")}      # in either part of the corner
 TOPS = (3, 5, 10, 20, 0)  # how many of your fastest runs in each corner to measure against the very fastest one (0 = all): you pick on the page
 MIN_SHOWN = 20         # runs a track or car needs before it gets a number
 FAR_BRAKING = 2.0      # the braking row checks point and pressure, both ways: at one spread four checks would fail too often by luck
@@ -554,7 +558,7 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
 
 # What came with a miss: name -> the measures that show it. For braking, the parts themselves.
 CAME_WITH = {"braking": {"early": ["early"], "late": ["late"], "pressure": ["soft", "hard"]},
-             "speed": {"braked": ["more", "held_brake"], "arc": ["tight"]}, "unused": {"trail": ["trail"], "way_out": ["way_out"]}, "overused": {"push": ["push"], "light": ["light"], "pedal": ["pedal"], "slid": ["slid"]},
+             "speed": {"braked": ["more", "held_brake"], "arc": ["tight"]}, "unused": {"trail": ["trail"], "way_out": ["way_out"]}, "overused": {"light": ["light"], "pedal": ["pedal"], "rotated": ["rotated"], "power": ["slid_power"]},
              "path": {"wide": ["wide"], "held": ["held"]}, "entry": {"early": ["early"]}, "exit": {"low": ["low"]}}
 # Only named when nothing above came with it.
 OTHERWISE = {"speed": {"grip": ["less"]}}

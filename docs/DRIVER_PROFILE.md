@@ -27,7 +27,7 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 | Maximize braking | brake point (too early or too late) and peak pressure, both ways, twice the variation. Never min speed | measured |
 | Balance the path | missed = a clearly tighter arc than your fastest run, or clearly further from the inside (GPS), at the slowest point. Turn-in starts the line, and the driver shapes it to the exit | measured |
 | Use the grip | missed = less g than your fastest run **and** you asked for less (front tires worked less, or less pedal), while trail braking or on the way out | measured, slip is an estimate |
-| Stay within the grip | fronts pushed (more steering than the turn needed, for less g), too much pedal, or rear slid (turned faster than sideways g explains) | rough guess |
+| Stay within the grip | pushed with less brake (more steering, less g), too much pedal, over-rotated on the way in, or slid on the throttle (turned faster than sideways g explains) | rough guess |
 | **What you get** | | |
 | Entry speed | speed at your fastest run's turn-in point | measured |
 | Exit speed | speed at the exit | measured |
@@ -42,7 +42,7 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 | Car made | You asked for | Counts as |
 |---|---|---|
 | Less g | Less steering or pedal | Unused grip |
-| Less g | More steering | Past the grip: fronts pushed |
+| Less g | More steering | Neither: a small push costs no clear time (0.008 s ±0.010, 128 runs) |
 | Less g | More steering, less brake (trail braking) | Past the grip: pushed with less brake, so less weight on the nose |
 | Less g | More pedal only | Past the grip: too much pedal |
 | Less g | Same | Neither, the laps don't say why |
