@@ -58,7 +58,7 @@ INPUTS = {
     "throttle_on_m": ("Throttle pickup", "Too early", "Too late"),
 }
 KEEP = [*INPUTS, "min_kmh", "entry_kmh", "throttle_lift", "full_throttle_m", "grip_entry_pct", "grip_exit_pct"]
-MEASURED = 7           # raise when a run gets new numbers: sessions still on disk are measured again, deleted ones keep what they have
+MEASURED = 8           # raise when a run gets new numbers: sessions still on disk are measured again, deleted ones keep what they have
 TRAIL_M = 15           # meters needed from turn-in to the slowest point, with the brakes on, to judge trail braking
 OUT_MIN_M = 15         # the way out is read over at least this many meters
 GENTLE_G = (0.25, 0.7) # cornering this easy shows how much steering the path alone needs, before the tires slip
@@ -137,6 +137,13 @@ def slides(seg) -> dict:
     on = np.abs(seg["yaw_rate"].values) - np.degrees(np.abs(seg["lat_g"].values) * 9.81 / v) > SLIDE_DPS
     power = seg["throttle"].values > SLIDE_THROTTLE
     return {"slide_m": int(on.sum()), "slide_in_m": int((on & ~power).sum()), "slide_power_m": int((on & power).sum())}
+
+
+def abs_m(seg) -> int | None:
+    """Meters braked with ABS on. None when the lap didn't record ABS."""
+    if "abs" not in seg or seg["abs"].isna().mean() > 0.1:
+        return None
+    return int(((seg["abs"].values > 0.5) & (seg["brake"].values > PEDAL_ON)).sum())
 
 
 def path_m(seg) -> float | None:
@@ -246,7 +253,7 @@ def measure(folder: Path, corners: list[dict], length_m: float) -> dict:
             runs.append({"lap": r["lap"].rsplit("_lap", 1)[-1], "t": round(r["time_s"], 4), "incident": r["kind"] == "incident",
                          "t_in": round(segment_time(r["seg"], c["start_m"], mid_m), 4), "t_mid": round(segment_time(r["seg"], mid_m, exit_m), 4) if exit_m > mid_m + 2 else 0.0,
                          **{k: None if f.get(k) is None or np.isnan(f[k]) else round(float(f[k]), 3) for k in KEEP}, **at_slowest(r["seg"]), **grip_parts(r["seg"], ref, limit, needed),
-                         **slides(r["seg"]), "path_m": path_m(r["seg"]), "exit_in_m": inside_m(r["seg"], ref, OUT_M), "slow_in_m": inside_m(r["seg"], ref, 0),
+                         **slides(r["seg"]), "abs_m": abs_m(r["seg"]), "path_m": path_m(r["seg"]), "exit_in_m": inside_m(r["seg"], ref, OUT_M), "slow_in_m": inside_m(r["seg"], ref, 0),
                          "exit_kmh": round(float(np.interp(exit_m, d, r["seg"]["speed"].values)), 2),
                          "brake_sum": brake_sum(r["seg"], f["apex_m"])})
         out.append({"name": c["name"], "start_m": c["start_m"], "end_m": c["end_m"], "runs": runs})
@@ -437,7 +444,7 @@ ETHOS = {
     "braking": (BRAKING, {"way_in": ("grip_entry_pct", -1, 1)}),
     "speed": ({"low": ("min_kmh", -1, 0.5)}, {"more": ("brake_sum", 1, 0.3), "held_brake": ("brake_off_m", 1, 2), "less": ("grip_g", -1, 0.02), "pickup": ("throttle_on_m", 1, 3)}),
     "unused": ({"trail": None, "way_out": None}, {}),       # see COMBINED
-    "overused": ({"light": None, "pedal": None, "rotated": ("slide_in_m", 1, 3), "slid_power": ("slide_power_m", 1, 3)}, {}),
+    "overused": ({"light": None, "pedal_in": None, "rotated": ("slide_in_m", 1, 3), "abs": ("abs_m", 1, 5), "pedal_out": None, "slid_power": ("slide_power_m", 1, 3), "lifted": ("throttle_lift", 1, LIFTED)}, {}),
     "path": ({"tight": ("arc_m", -1, 0.5), "wide": ("slow_in_m", -1, 0.2)}, {"longer": ("path_m", 1, 0.3), "held": ("exit_in_m", 1, 0.2)}),
     "entry": ({"slow_in": ("turn_in_kmh", -1, 0.5)}, {}),
     "exit": ({"slow": ("exit_kmh", -1, 0.5)}, {"full": ("full_throttle_m", 1, 3)})}
@@ -454,7 +461,6 @@ COMBINED = {"trail": (("short_in", "easy_in", "hard_in", "brake_less", "slid"), 
             "light": (("short_in", "hard_in", "brake_less"), lambda m: m["short_in"] & m["hard_in"] & m["brake_less"]),
             "pedal_in": (("short_in", "easy_in", "hard_in", "brake_more"), lambda m: m["short_in"] & m["brake_more"] & ~m["easy_in"] & ~m["hard_in"]),
             "pedal_out": (("short_out", "easy_out", "hard_out", "throttle_more"), lambda m: m["short_out"] & m["throttle_more"] & ~m["easy_out"] & ~m["hard_out"])}
-EITHER = {"pedal": ("pedal_in", "pedal_out")}      # in either part of the corner
 TOPS = (3, 5, 10, 20, 0)  # how many of your fastest runs in each corner to measure against the very fastest one (0 = all): you pick on the page
 MIN_SHOWN = 20         # runs a track or car needs before it gets a number
 FAR_BRAKING = 2.0      # the braking row checks point and pressure, both ways: at one spread four checks would fail too often by luck
@@ -542,9 +548,6 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
         for name, (needs, rule) in COMBINED.items():
             if all(k in any_two for k in needs):
                 any_two[name] = rule(any_two)
-        for name, parts in EITHER.items():
-            if (found := [any_two[k] for k in parts if k in any_two]):
-                any_two[name] = np.any(found, axis=0)
         off = {k: m[0][mine] for k, m in any_two.items()}
         others, got = ~np.eye(len(runs), dtype=bool), {}
         for kind, (shown, _) in ETHOS.items():
@@ -558,8 +561,11 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
 
 # What came with a miss: name -> the measures that show it. For braking, the parts themselves.
 CAME_WITH = {"braking": {"early": ["early"], "late": ["late"], "pressure": ["soft", "hard"]},
-             "speed": {"braked": ["more", "held_brake"], "arc": ["tight"]}, "unused": {"trail": ["trail"], "way_out": ["way_out"]}, "overused": {"light": ["light"], "pedal": ["pedal"], "rotated": ["rotated"], "power": ["slid_power"]},
+             "speed": {"braked": ["more", "held_brake"], "arc": ["tight"]}, "unused": {"trail": ["trail"], "way_out": ["way_out"]}, "overused": {"trail": ["light", "pedal_in", "rotated", "abs"], "way_out": ["pedal_out", "slid_power", "lifted"]},
              "path": {"wide": ["wide"], "held": ["held"]}, "entry": {"early": ["early"]}, "exit": {"low": ["low"]}}
+# Use the grip and Stay within the grip are two ends of one scale (Albert, Dec 28), so both split into the way in and the way
+# out. What the runs that missed did there:
+SIGNS = {"unused": {"trail": ["easy_in", "brake_less"], "way_out": ["easy_out", "throttle_less"]}, "overused": CAME_WITH["overused"]}
 # Only named when nothing above came with it.
 OTHERWISE = {"speed": {"grip": ["less"]}}
 
@@ -582,15 +588,14 @@ def ethos(corners: list[dict]) -> dict:
                 w, into = "none" if not on else "both" if len(on) > 1 else on[0], why if missed else rest
                 into[w] = into.get(w, 0) + 100 / n
         also = {k: 100 * float(1 - np.concatenate(v).mean()) for k in {**extra, **(shown if len(shown) > 1 else {})} if (v := [c["off"][k] for c in here if k in c["off"]])}
-        # what you asked less of on the runs that left grip: the front tires, the pedal
-        asked = {}
-        for part, eased, pedal in (("trail", "easy_in", "brake_less"), ("way_out", "easy_out", "throttle_less")) if kind == "unused" else ():
-            got = [np.array([c["off"][eased], c["off"][pedal]])[:, c["off"][part]] for c in here if part in c["off"]]
-            m = np.concatenate(got, axis=1) if got else np.zeros((2, 0))
-            if m.shape[1] >= 30:
-                asked[part] = {"n": m.shape[1], "turned": 100 * float(m[0].mean()), "pedal": 100 * float(m[1].mean())}
+        # what the runs that missed did, in each part of the corner
+        signs = {}
+        for part, names in SIGNS.get(kind, {}).items():
+            hit = [np.any([c["off"][k] for k in CAME_WITH[kind][part] if k in c["off"]] or [np.zeros(c["n"], bool)], axis=0) for c in here]
+            if (runs := int(sum(h.sum() for h in hit))) >= 30:
+                signs[part] = {"n": runs, "did": {k: 100 * sum(int((c["off"][k] & h).sum()) for c, h in zip(here, hit) if k in c["off"]) / runs for k in names}}
         gap, error = gap_and_error([(100 * (1 - float(c["got"][kind][0].mean()) - c["got"][kind][1]), c["n"], c["session"]) for c in here])
-        out[kind] = {"match": 100 - sum(why.values()), "chance": 100 * sum(c["got"][kind][1] * c["n"] for c in here) / n, "n": n, "why": why, "rest": rest, "also": also, "asked": asked,
+        out[kind] = {"match": 100 - sum(why.values()), "chance": 100 * sum(c["got"][kind][1] * c["n"] for c in here) / n, "n": n, "why": why, "rest": rest, "also": also, "signs": signs,
                      "gap": gap, "error": error if np.isfinite(error) else None, "corners": len(here), **grade(gap, error, len(here))}
     return out
 

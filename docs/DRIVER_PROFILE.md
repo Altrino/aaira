@@ -27,7 +27,7 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 | Maximize braking | brake point (too early or too late) and peak pressure, both ways, twice the variation. Never min speed | measured |
 | Balance the path | missed = a clearly tighter arc than your fastest run, or clearly further from the inside (GPS), at the slowest point. Turn-in starts the line, and the driver shapes it to the exit | measured |
 | Use the grip | missed = less g than your fastest run **and** you asked for less (front tires worked less, or less pedal), while trail braking or on the way out | measured, slip is an estimate |
-| Stay within the grip | pushed with less brake (more steering, less g), too much pedal, over-rotated on the way in, or slid on the throttle (turned faster than sideways g explains) | rough guess |
+| Stay within the grip | way in: pushed the fronts with less brake, too much brake, over-rotated, or 5 m+ more ABS. Way out: slid on the throttle, too much throttle, or had to lift again | rough guess |
 | **What you get** | | |
 | Entry speed | speed at your fastest run's turn-in point | measured |
 | Exit speed | speed at the exit | measured |
@@ -37,7 +37,7 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 **How grip is measured.** Using the grip means being on the verge of understeer or oversteer, also on a slower line, so g alone can't tell.
 1. *Grip made:* braking or accelerating plus cornering g, as a share of the most you've shown in that corner at that speed and in that direction. Read at the same places for every run: turn-in to the slowest point, and from there to full throttle.
 2. *Grip asked:* the pedal, and front slip = steering beyond what the car's path needs. What the path needs comes from the session's own gentle cornering (0.25 to 0.7 g).
-3. The verdict, against your fastest run (a slide always counts as past the grip):
+3. The verdict, against your fastest run. A slide, clearly more ABS and having to lift again always count as past the grip. "Use the grip" and "Stay within the grip" are two ends of one scale, so both split into way in and way out. Laps without ABS data skip that check. iRacing doesn't record when TC steps in:
 
 | Car made | You asked for | Counts as |
 |---|---|---|
