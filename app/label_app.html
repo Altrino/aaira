@@ -1186,7 +1186,7 @@ function statWheel(E) {                  // six axes like a Stand's stat chart (
   return `<svg class="wheel" viewBox="0 0 400 400" role="img" aria-label="${esc(rows.map(r => `${r.name}: ${gradeOf(r.e)}`).join(", "))}">
     <defs><pattern id="tone" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><rect width="4" height="4" fill="#a8dcf2"/><circle cx="2" cy="2" r="1.35" fill="#2b9fd6"/></pattern>
       ${rows.map((r, i) => `<path id="wl${i}" fill="none" d="${r.low ? arc(161, r.deg + 34, r.deg - 34, 0) : arc(150, r.deg - 34, r.deg + 34, 1)}"/>`).join("")}</defs>
-    <circle cx="200" cy="200" r="184" fill="#fff" stroke="#3a3f4a" stroke-width="18"/><circle cx="200" cy="200" r="184" fill="none" stroke="#fff" stroke-width="1" stroke-dasharray="7 9" opacity=".55"/>
+    <circle cx="200" cy="200" r="184" fill="#fff" stroke="#3a3f4a" stroke-width="18"/>
     ${[[194.5, 108], [173.5, 96]].map(([r, n]) => `<circle cx="200" cy="200" r="${r}" fill="none" stroke="#3a3f4a" stroke-width="4"/><circle cx="200" cy="200" r="${r}" fill="none" stroke="#fff" stroke-width="3"/><circle cx="200" cy="200" r="${r}" fill="none" stroke="#d3121a" stroke-width="3" pathLength="${n}" stroke-dasharray="1 1"/>`).join("")}
     ${[...Array(8)].map((_, i) => `<rect x="${196 + 4 * (i % 2)}" y="${8 + 4 * (i >> 1)}" width="4" height="4" fill="${(i + (i >> 1)) % 2 ? "#14171f" : "#fff"}"/>`).join("")}
     <circle cx="200" cy="200" r="104" fill="#fff" stroke="#1d2330" stroke-width="1.3"/>
