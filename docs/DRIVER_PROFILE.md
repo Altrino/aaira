@@ -30,7 +30,7 @@ One question per card, each answer leading to the next: how much is left out the
 | **What you do** | | |
 | Maximize braking | brake point (too early or too late) and peak pressure, both ways. Never min speed | measured |
 | Balance the path | missed = a clearly tighter arc than your fastest run, or clearly further from the inside (GPS), at the slowest point. Or wide on exit: clearly further from the inside 50 m later, or having to lift again without sliding, which often keeps the car from running wide. Turn-in starts the line, and the driver shapes it to the exit | measured |
-| Use the grip | missed = less g than your fastest run **and** you asked for less (front tires worked less, or less pedal), while trail braking or on the way out. Or the throttle came clearly later, without the car pushing or sliding | measured, slip is an estimate |
+| Use the grip | missed = less g than your fastest run **and** you asked for less (front tires worked less, or less pedal), while trail braking or on the way out. Or the throttle came clearly later, without the car pushing or sliding. That is named by its cause: "held the brake longer" when the later brake release explains at least half of the delay (or you braked where the fastest run didn't), otherwise a wait of its own | measured, slip is an estimate |
 | Stay within the grip | way in: too much brake, over-rotated, or clearly more ABS. Way out: slid on the throttle or too much throttle | rough guess |
 | **What you get** | | |
 | Entry speed | speed at your fastest run's turn-in point | measured |

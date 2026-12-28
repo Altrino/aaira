@@ -1053,6 +1053,7 @@ const COACH = {
   wide_out:{what:"running wide on exit", why:"The line ran out of room, so the throttle has to wait or come off again.", first:"Wait until you see the exit, then go to throttle once."},
   less_in:{what:"asking for less while trail braking", why:"The tires had more to give between turn-in and the slowest point.", first:"Keep some brake while you turn in, and turn until the front just starts to push."},
   less_out:{what:"asking for less on the way out", why:"The tires had more to give before full throttle.", first:"Squeeze to full throttle sooner once you've picked it up."},
+  held_on:{what:"holding the brake longer", why:"The throttle can't start until the brake is off, so a later release moves the whole exit back.", first:"Finish your braking a little sooner, then go straight to a little throttle."},
   late_go:{what:"a late throttle pickup", why:"Every meter without throttle is speed you don't have on the way out.", first:"Pick up a little throttle as soon as the car is pointed at the exit, then squeeze."},
   pedal_in:{what:"too much brake while turning", why:"The front tires can't brake that hard and turn too.", first:"Ease off the brake as you add steering."},
   rotated:{what:"over-rotating on the way in", why:"A sliding rear scrubs speed, and the corner has to wait for the catch.", first:"Release the brake more slowly as you turn in."},
@@ -1066,7 +1067,7 @@ const COACH = {
 // What an example shows for each tip: the number that differs, from driver_profile.py: example()
 const SHOW = {early:e => [-e.brake_on_m, " m", "braked", "earlier"], late:e => [e.brake_on_m, " m", "braked", "later"], soft:e => [-100 * e.peak_brake, "%", "", "less brake pressure"], hard:e => [100 * e.peak_brake, "%", "", "more brake pressure"],
   wide:e => [-e.slow_in_m, " m", "", "wider mid-corner", 1], wide_out:e => [-e.exit_in_m, " m", "", "wider on exit", 1], less_in:e => [-e.grip_trail_pct, "%", "", "less grip used while trail braking"], less_out:e => [-e.grip_out_pct, "%", "", "less grip used on the way out"],
-  late_go:e => [e.throttle_on_m, " m", "throttle", "later"], rotated:e => [e.slide_in_m, " m", "slid", "more on the way in"], abs:e => [e.abs_m, " m", "", "more ABS"], slid_power:e => [e.slide_power_m, " m", "slid", "more on the throttle"]};
+  held_on:e => [e.brake_off_m, " m", "held the brake", "longer"], late_go:e => [e.throttle_on_m, " m", "throttle", "later"], rotated:e => [e.slide_in_m, " m", "slid", "more on the way in"], abs:e => [e.abs_m, " m", "", "more ABS"], slid_power:e => [e.slide_power_m, " m", "slid", "more on the throttle"]};
 function profExample(e, a) {             // one real run of yours against your fastest there
   const bits = [], [v, u, pre, post, dp] = SHOW[a] ? SHOW[a](e) : [];
   if (v >= 0.1) bits.push(`${pre ? pre + " " : ""}<b>${v.toFixed(dp || 0)}${u}</b> ${post}`);
@@ -1102,7 +1103,7 @@ const ETHOS_WHY = {                      // a miss's colors: name, color, more a
   unused:{trail:["way in", "#7c3aed", "From turn-in to the slowest point: less g, and you turned or braked less"], way_out:["way out", "#1d6fb8", "From the slowest point to full throttle: less g, and you turned less or gave less throttle. Or you picked up the throttle later, without the car pushing or sliding"], both:["both", "#4b5563"]},
   overused:{trail:["way in", "#7c3aed", "Braking and turning in: more than the tires had"], way_out:["way out", "#1d6fb8", "From the slowest point on: more than the tires had"], both:["both", "#4b5563"]}, entry:{early:["braked early", "#be185d"]},
   exit:{low:["already slow at min speed", "#b45309", "Min speed was lower than on your fastest run too"], none:["lost on the way out", "#0f766e", "Min speed was as good as on your fastest run"]}};
-const SIGNS = {late_go:"picked up the throttle later", easy_in:"turned less hard", brake_less:"braked less", easy_out:"turned less hard", throttle_less:"gave less throttle",
+const SIGNS = {held_on:"held the brake longer, so the throttle came later", waited:"waited with the throttle", easy_in:"turned less hard", brake_less:"braked less", easy_out:"turned less hard", throttle_less:"gave less throttle",
   pedal_in:"braked too much", rotated:"over-rotated", abs:"used more ABS", pedal_out:"gave too much throttle", slid_power:"slid on the throttle"};
 const signText = e => Object.entries(e.signs || {}).map(([w, a]) => `<b>Way ${w === "trail" ? "in" : "out"}:</b> ${Object.entries(a.did).filter(x => x[1] >= 5).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${SIGNS[k]} ${v.toFixed(0)}%`).join(", ")}`).join(". ");
 const whyOf = (kind, w) => ETHOS_WHY[kind][w] || NONE;
