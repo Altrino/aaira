@@ -43,11 +43,14 @@
   .wheel { width:100%; display:block; } .wheel text { font-family:inherit; fill:#1d2330; } .wheel .lv { font-size:12px; } .wheel .gr { font-size:28px; font-weight:900; text-anchor:middle; } .wheel text.gr { fill:#d3121a; } .grade { color:#d3121a; } .wheel .nm { font-size:14px; font-weight:600; text-anchor:middle; } .grade { font-weight:900; margin-right:8px; }
   .ebar b { display:block; font-size:13px; }
   .esum > div { grid-column:1 / -1; } .corner { width:100%; max-width:370px; justify-self:center; display:block; } .corner text { font-family:inherit; fill:#1d2330; } .corner .cn { font-size:15px; font-weight:700; } .corner .cs { font-size:13px; fill:#5b6475; } .corner .ci { font-size:13px; font-weight:700; fill:#fff; text-anchor:middle; }
-  #profile .lead { font-size:14.5px; margin:0 0 12px; max-width:760px; }
-  .erow { border-top:1px solid var(--line); padding:9px 0; } .erow > summary { list-style:none; display:grid; grid-template-columns:18px 150px 1fr 250px 14px; gap:10px; align-items:center; font-size:14px; } .erow > summary::-webkit-details-marker { display:none; } .erow > summary::after { content:"+"; color:var(--mute); font-size:17px; text-align:right; } .erow[open] > summary::after { content:"–"; }
-  .erow.plain > summary { grid-template-columns:auto 1fr 14px; } .erow .grade { margin:0; } .mini { display:flex; gap:2px; height:12px; } .mini i { border-radius:2px; min-width:3px; } .erow > summary .mute { font-size:13px; }
+  #ethosBy .lead { max-width:none !important; } #profile .lead { font-size:14.5px; margin:0 0 12px; max-width:760px; }
+  .erow { border-top:1px solid var(--line); padding:9px 0; } .erow > summary { list-style:none; display:grid; grid-template-columns:18px 150px 1fr 170px 24px; gap:10px; align-items:center; font-size:14px; } .erow > summary::-webkit-details-marker { display:none; } .erow > summary::after { content:"+"; box-sizing:border-box; width:24px; height:24px; line-height:21px; border:1px solid #9aa3b2; border-radius:50%; color:#1d2330; font-size:16px; text-align:center; } .erow > summary:hover::after { background:#1d2330; border-color:#1d2330; color:#fff; } .erow > summary:hover .mini i:not(.ok) { filter:brightness(.88); } .erow[open] > summary::after { content:"–"; }
+  .erow.plain > summary { grid-template-columns:auto 1fr 24px; } .erow .grade { margin:0; }
+  .mini { display:flex; gap:2px; height:30px; } .mini i { container-type:inline-size; border-radius:3px; min-width:4px; overflow:hidden; font-style:normal; color:#fff; } .mini b { display:none; font-size:12.5px; line-height:30px; text-align:center; white-space:nowrap; } @container (min-width:25px) { .mini b { display:block; } } .mini .ok b { text-align:left; padding-left:10px; } .ok { background:#cfe8d8; } .mini i.ok, .mini i.pale { color:#1d2330; }
+  .miss b, .miss small { display:block; line-height:1.3; } .miss b { color:#b42318; font-size:13.5px; } .miss small { font-size:12.5px; color:var(--mute); }
+  #profile .erow:not(.plain) .eth { padding:6px 0 10px 28px; } #profile .edesc { font-size:14.5px; line-height:1.5; max-width:760px; margin:0; } #profile .einfo { margin:18px 0 26px; } #profile .einfo p { margin:10px 0 0; } .ekey { display:flex; flex-wrap:wrap; gap:6px 20px; font-size:13.5px; } .ekey u { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:7px; vertical-align:-1px; } .estat { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px 20px; color:var(--mute); } .erow > summary .mute { font-size:13px; }
   #profile .story { list-style:none; margin:0; padding:0; counter-reset:s; } #profile .story li { counter-increment:s; position:relative; margin:0; padding:0 0 18px 42px; } .story li::before { content:counter(s); position:absolute; left:0; top:0; width:26px; height:26px; line-height:26px; border-radius:50%; background:#1d2330; color:#fff; font-size:13px; font-weight:700; text-align:center; } .story li:not(:last-child)::after { content:""; position:absolute; left:12px; top:30px; bottom:4px; width:2px; background:var(--line); }
-  #profile .story h4 { margin:0 0 4px; padding-top:3px; font-size:15px; } #profile .story p { font-size:14px; max-width:760px; }
+  #profile .story h4 { margin:0 0 4px; padding-top:3px; font-size:15px; } #profile .story p { font-size:14px; max-width:860px; }
   .says { border-left:4px solid #2454c6; background:#f2f6ff; border-radius:0 8px 8px 0; padding:12px 16px; max-width:760px; } #profile .story .says p { font-size:15.5px; margin:0; } #profile .story .says p + p { margin-top:6px; } #profile .story .says .mute { font-size:13px; }
   .lean { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px,1fr)); gap:14px 28px; } .lean b { font-size:14.5px; } .lean div > b { display:block; } .lean span { font-size:13.5px; } .lean em { display:block; font-style:normal; font-size:12.5px; color:var(--mute); }
   .efoot { font-size:12.5px; margin:6px 0 0; }
@@ -76,8 +79,8 @@
     #profile .heatmap th { font-size:11px; line-height:1.2; padding:0; align-self:end; overflow-wrap:anywhere; } #profile .heat { width:auto; } #profile .heat i { padding:9px 0; }
     #home { grid-template-columns:minmax(0,1fr); padding:14px 12px 72px; } #home .card div:not(.bigbar), #home .row { flex-wrap:wrap; } #home > *, #home > * > .card { min-width:0; max-width:100%; } #home > div:not(.card) { grid-template-columns:minmax(0,1fr) !important; } #home table { display:block; overflow-x:auto; } #home .ms span { white-space:normal !important; } #home .card span { white-space:normal !important; } #home .ms .mute { order:3; flex:1 0 100% !important; } #home .ms b:last-of-type { margin-left:auto; }
     #home table.need tbody { display:block; } #home table.need tr { display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; padding:6px 0; border-bottom:1px solid var(--line); } #home table.need td { border:0; width:auto !important; } #home table.need td:first-child { flex:1; } #home table.need td:nth-child(n+3) { flex:1 0 100%; } #home [style*="columns:"]:not([style*="grid"]) { columns:1 !important; }
-    #profile .erow:not(.plain) > summary { grid-template-columns:18px minmax(0,1fr) 14px; gap:6px 10px; min-height:42px; } .erow:not(.plain) > summary > .mini, .erow:not(.plain) > summary > .mute { grid-column:2; } .erow:not(.plain) > summary::after { grid-column:3; grid-row:1; }
-    #profile .erow.plain > summary { grid-template-columns:minmax(0,1fr) 14px; min-height:42px; } .erow.plain > summary > .mute { grid-column:1; } .erow.plain > summary::after { grid-column:2; grid-row:1; }
+    #profile .erow:not(.plain) > summary { grid-template-columns:18px minmax(0,1fr) 24px; gap:6px 10px; min-height:42px; } .erow:not(.plain) > summary > .mini, .erow:not(.plain) > summary > .miss { grid-column:1 / -1; } .miss b, .miss small { display:inline; } .miss small::before { content:", "; } #profile .erow:not(.plain) .eth { padding-left:0; } .erow:not(.plain) > summary::after { grid-column:3; grid-row:1; }
+    #profile .erow.plain > summary { grid-template-columns:minmax(0,1fr) 24px; min-height:42px; } .erow.plain > summary > .mute { grid-column:1; } .erow.plain > summary::after { grid-column:2; grid-row:1; }
     #profile .story li { padding-left:36px; }
     #profile table.prof { display:block; overflow-x:auto; } #profile details > summary { padding:6px 0; }
   }
@@ -1007,7 +1010,7 @@ if (matchMedia("(hover: none)").matches) document.getElementById("profile").addE
   if (text && !(old && old.textContent === text)) { const d = document.createElement("div"); d.id = "tapTip"; d.setAttribute("role", "status"); d.textContent = text; document.getElementById("profile").appendChild(d); }
 });
 // Where a strength starts. Our own marks, not a comparison with other drivers: we have no data on them.
-const STRONG = {pace_pct:99, clean_pct:90, brake_m:3, one_go_pct:90};
+const STRONG = {pace_pct:99, clean_pct:95}, WEAK = {pace_pct:99, clean_pct:90};       // between the two is neither
 const carName = c => c ? c.replace(/-/g, " ").replace(/\b(gt\d|gr\d+|r)\b/gi, x => x.toUpperCase()).replace(/^./, x => x.toUpperCase()) : "Unknown car";
 const trackName = g => pretty(g.split("_")[0].replace(/-/g, " "));
 const count = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? "" : "s"}`;
@@ -1023,24 +1026,31 @@ const FOLLOW = [                         // the numbers followed over time: key,
 // The coach's read: [number it is followed by, short, title, what it means, the data behind it].
 function profTraits(P) {
   const y = P.you, good = [], bad = [], ps = P.points, E = P.ethos[0].all;
-  const put = (key, up, a, b) => { if (y[key] === null) return;
-    const pass = v => up ? v >= STRONG[key] : v <= STRONG[key], ok = pass(y[key]), have = ps.filter(p => p[key] !== null), hit = have.filter(p => pass(p[key]) === ok).length;
+  const put = (key, a, b) => { if (y[key] === null) return;
+    const ok = y[key] >= STRONG[key], pass = v => v >= (ok ? STRONG : WEAK)[key]; if (!ok && pass(y[key])) return; const have = ps.filter(p => p[key] !== null), hit = have.filter(p => pass(p[key]) === ok).length;
     (ok ? good : bad).push([key, ...(ok ? a : b), `${hit} of ${count(have.length, "session")}`]); };
   // The same six points and the same grades as the chart, worst first (Albert, Dec 28)
   ETHOS.filter(([k]) => canGrade(E[k]) && E[k].grade !== "A").sort((a, b) => E[a[0]].gap - E[b[0]].gap).forEach(([k, name]) => { const w = P.behind[k], a = w.action && COACH[w.action], result = k === "entry" || k === "exit";
     bad.push([k + "_s", name.toLowerCase() + (a ? `, ${result ? "linked to" : "mostly"} ${a.what}` : ""), name, `You miss it <b>${(1 - E[k].gap).toFixed(1)} times</b> as often as normal.${a ? ` ${result ? "Linked to" : "Mostly"} ${a.what}: on ${w.pct.toFixed(0)}% of those runs${result ? ` against ${w.other_pct.toFixed(0)}% of the good ones` : ""}.` : ""}`,
       `${(100 * w.runs / w.of).toFixed(0)}% of your runs ${outOf(w.runs, w.of)}${w.each_s === null ? "" : `, ${w.each_s.toFixed(2)} s each`}`, w.action]); });
-  put("pace_pct", true, ["repeatable", "You repeat yourself", `Within <b>${(100 - y.pace_pct).toFixed(1)}%</b> of your best.`],
-    ["your best is hard to repeat", "Your best is hard to repeat", `Usually <b>${(100 - y.pace_pct).toFixed(1)}%</b> off it.`]);
-  if (y.brake_m !== null) put("brake_m", false, ["precise on the brakes", "You brake in the same place", `Within <b>${y.brake_m.toFixed(1)} m</b>, usually.`],
-    ["your brake point moves around", "Your brake point moves around", `By <b>${y.brake_m.toFixed(1)} m</b>, usually.`]);
-  put("one_go_pct", true, ["patient on the throttle", "You go to throttle once", `No second lift in <b>${y.one_go_pct.toFixed(0)}%</b> of corners.`],
-    ["you go to throttle too soon", "You often lift again", `In <b>${(100 - y.one_go_pct).toFixed(0)}%</b> of corners.`]);
-  put("clean_pct", true, ["rarely caught out", "You rarely lose big", `No big loss in <b>${y.clean_pct.toFixed(0)}%</b> of corners.`],
+  put("clean_pct", ["rarely caught out", "You rarely throw time away", `No big loss in <b>${y.clean_pct.toFixed(0)}%</b> of your corners.${y.big_s ? ` It's the most expensive thing to get wrong: <b>${y.big_s.toFixed(2)} s</b> each time.` : ""}`],
     ["big losses cost you", "Big losses cost you", `In <b>${(100 - y.clean_pct).toFixed(0)}%</b> of corners.`]);
+  put("pace_pct", ["repeatable", "You repeat your pace", `Your usual corner is within <b>${(100 - y.pace_pct).toFixed(1)}%</b> of your best, about <b>${y.small_s.toFixed(2)} s</b>.`],
+    ["your best is hard to repeat", "Your best is hard to repeat", `Usually <b>${(100 - y.pace_pct).toFixed(1)}%</b> off it.`]);
+  (P.strong || []).forEach(s => { const [adj, title, text] = RIGHT[s.action];                    // almost always right, and costly when not
+    good.push([s.action, adj, title, `${text} on <b>${s.right_pct.toFixed(0)}%</b> of your runs. The few misses cost <b>${s.each_s.toFixed(2)} s</b> each.`, `${s.runs} of ${count(s.of, "run")} missed${["pedal_in", "rotated", "pedal_out", "slid_power"].includes(s.action) ? ", a rough estimate" : ""}`]); });
   if (P.cold && P.cold.clear) bad.push(["cold", "you start cold", "You start cold", `Your first 3 laps lose <b>${P.cold.s.toFixed(2)} s</b> a corner.`, `${P.cold.slower} of ${count(P.cold.sessions, "session")}`]);
   return {good, bad};
 }
+// A mistake you almost never make, said as a strength: for the headline, its title, what you do right.
+const RIGHT = {
+  early:["precise on the brakes", "You don't brake too early", "Your brake point is as late as on your fastest run"], late:["precise on the brakes", "You don't brake too late", "You're on the brakes in time"],
+  soft:["strong on the brakes", "You hit the brakes hard enough", "Your peak pressure holds up"], hard:["measured on the brakes", "You don't overdo the pedal", "Your peak pressure stays in range"],
+  tight:["smooth on the line", "You keep your corners round", "Your arc is as wide as on your fastest run"], wide:["tidy on the line", "You hold the inside", "You don't run wide mid-corner"], wide_out:["tidy on the exit", "You keep the exit under control", "You don't run wide or lift again"],
+  less_in:["committed on the way in", "You use the grip on the way in", "While trail braking, you ask as much of the car as on your fastest run"], less_out:["committed on the way out", "You use the grip on the way out", "You ask as much of the car as on your fastest run"],
+  held_on:["quick off the brake", "You let go of the brake on time", "Your release doesn't hold up the throttle"], late_go:["quick to the throttle", "You don't wait with the throttle", "You pick it up as soon as on your fastest run"],
+  pedal_in:["measured on the brakes", "You don't ask too much on the way in", "You brake within the grip"], rotated:["calm on the way in", "You keep the rear in check on the way in", "The car turns in without sliding more than on your fastest run"],
+  abs:["light on the ABS", "You stay off the ABS", "You don't use more of it than on your fastest run"], pedal_out:["measured on the throttle", "You don't ask too much on the way out", "Your throttle stays within the grip"], slid_power:["calm on the throttle", "You don't slide on the throttle", "The car stays under you on the way out"]};
 // What a coach adds to a number: why it costs time (from our Driving Ethos) and what to try. Fixed text, not AI.
 // For a driver who is already fast: say where the time is, never explain the basics (Albert, Dec 28)
 const COACH = {
@@ -1084,22 +1094,22 @@ function profOpen() {
 const splitBar = parts => `<div class="split">${parts.filter(p => p[1] >= 0.5).map(([name, pct, col, tip]) => `<div style="flex:${pct} 1 0" title="${esc(tip || "")}"><i style="background:${col}"></i><b>${pct.toFixed(0)}%</b> ${name}</div>`).join("")}</div>`;
 function profWhere(P) {                   // the other two rows of "Where your time goes" repeated the Ethos bars (Albert, Dec 27)
   const y = P.you;
-  return `<div class="card"><h3>Your lost time: everyday or big mistakes?</h3>${splitBar([[`everyday, ${y.small_s.toFixed(2)} s a corner`, 100 - y.mistakes_pct, "#3b6fd8"], [`big${y.big_s ? `, ${y.big_s.toFixed(2)} s each` : ""}`, y.mistakes_pct, "#d6453d", `More than 0.3 s over your usual, or an incident${y.big_every ? `. About 1 corner in ${Math.round(y.big_every)}` : ""}`]])}</div>`;
+  return `<div class="card"><h3>${y.mistakes_pct < 50 ? `${(100 - y.mistakes_pct).toFixed(0)}% of your lost time is everyday driving, not big mistakes` : `Big mistakes cost you ${y.mistakes_pct.toFixed(0)}% of your lost time`}</h3>${splitBar([[`everyday, ${y.small_s.toFixed(2)} s a corner`, 100 - y.mistakes_pct, "#3b6fd8"], [`big${y.big_s ? `, ${y.big_s.toFixed(2)} s each` : ""}`, y.mistakes_pct, "#d6453d", `More than 0.3 s over your usual, or an incident${y.big_every ? `. About 1 corner in ${Math.round(y.big_every)}` : ""}`]])}</div>`;
 }
 // You against our Driving Ethos (Albert, Dec 27 and 28): four things you do and the two speeds you get, and what the laps can't
 // show. Only ever against your own runs. Min speed is an outcome, not advice, so it has no grade: profMinSpeed() says what's behind it.
 const ETHOS = [                          // in the order of a corner: kind, name, what its bar measures, how sure, more about it, where it happens
-  ["braking", "Maximize braking", "brake point and pressure", "", "Right brake point, as hard as the car needs. Min speed is not part of it", "slow the car before turn-in"],
-  ["path", "Balance the path", "arc and place, mid-corner and exit", "", "Turn-in starts the line, and you shape it to the exit. A miss = a tighter arc than your fastest run, or running wider than it, mid-corner (the slowest point) or on the exit", "the line: more entry or more exit"],
-  ["unused", "Use the grip", "not enough: way in and way out", "", "Missed = less g than your fastest run and you asked for less: the front tires worked less, or less pedal. Picking up the throttle late counts too. Less g on the verge of understeer or oversteer is not a miss", "trail braking into throttle"],
-  ["overused", "Stay within the grip", "too much: way in and way out", "rough guess", "Estimated from steering, speed and rotation. The laps have no tire slip", "in every phase"],
-  ["entry", "Entry speed", "speed at turn-in", "", "Your line trades it against exit speed", "what you turn in with"],
-  ["exit", "Exit speed", "speed at the exit", "", "Your line trades it against entry speed", "what you leave with"]];
+  ["braking", "Maximize braking", "brake point and pressure", "", "Brake at the right point, as hard as the car needs. A miss is a brake point clearly before or after your fastest run's, or clearly more or less peak pressure. Where it leaves your min speed is not part of it", "slow the car before turn-in"],
+  ["path", "Balance the path", "arc and place, mid-corner and exit", "", "Turn-in starts the line, and you keep shaping it to the exit, trading entry against exit. A miss is a tighter arc than on your fastest run, or running wider than it, mid-corner or on the exit", "the line: more entry or more exit"],
+  ["unused", "Use the grip", "not enough: way in and way out", "", "Keep the tires working, from trail braking into throttle. A miss is less g than on your fastest run because you asked for less: less steering or less pedal. A late throttle pickup counts too. Less g while the car is already on the verge of sliding is not a miss", "trail braking into throttle"],
+  ["overused", "Stay within the grip", "too much: way in and way out", "rough guess", "The other end of the same scale: asking for more than the tires have. A miss is over-rotating, sliding, more ABS, or more pedal for less g than on your fastest run. It's a rough guess from steering, speed and rotation, because the laps have no tire slip", "in every phase"],
+  ["entry", "Entry speed", "speed at turn-in", "", "The speed you carry to turn-in. It's a result of your braking, and your line trades it against exit speed. A miss is arriving clearly slower than on your fastest run", "what you turn in with"],
+  ["exit", "Exit speed", "speed at the exit", "", "The speed you leave with, which you keep all the way down the next straight. It's a result of everything before it. A miss is leaving clearly slower than on your fastest run", "what you leave with"]];
 const ETHOS_GROUPS = [["What you do", ETHOS.slice(0, 4)], ["What you get", ETHOS.slice(4)]];
 const NONE = ["no cause found", "#d5dae2", "Nothing measured came with it. Part of it is normal lap-to-lap variation"];
 const ETHOS_WHY = {                      // a miss's colors: name, color, more about it
   braking:{early:["too early", "#be185d", "Brake point clearly before your fastest run's, or a bit before it and you came off the brake sooner and had to steer more"], late:["too late", "#7e22ce", "Brake point clearly after your fastest run's"], pressure:["pressure", "#c2410c", "Clearly more or less peak pressure than your fastest run"], both:["both", "#4b5563", "Brake point and pressure"]},
-  path:{wide:["wide mid-corner", "#c2410c", "Clearly further from the inside than your fastest run at its slowest point"], held:["tight on exit", "#0e7490", "Tighter arc, and still closer to the inside than your fastest run 50 m after the slowest point"], out:["wide on exit", "#7e22ce", "Further from the inside than your fastest run 50 m after the slowest point, or you had to lift again to avoid it"], both:["several", "#4b5563", "More than one of these"], none:["tighter arc", "#d5dae2", "Tighter arc than your fastest run, and nothing else measured came with it"]},
+  path:{wide:["wide mid-corner", "#c2410c", "Clearly further from the inside than your fastest run at its slowest point"], held:["tight on exit", "#0e7490", "Tighter arc, and still closer to the inside than your fastest run 50 m after the slowest point"], out:["wide on exit", "#7e22ce", "Further from the inside than your fastest run 50 m after the slowest point, or you had to lift again to avoid it"], both:["several", "#4b5563", "More than one of these"], none:["tighter arc", "#be185d", "Tighter arc than your fastest run, and nothing else measured came with it"]},
   unused:{trail:["way in", "#7c3aed", "From turn-in to the slowest point: less g, and you turned or braked less"], way_out:["way out", "#1d6fb8", "From the slowest point to full throttle: less g, and you turned less or gave less throttle. Or you picked up the throttle later, without the car pushing or sliding"], both:["both", "#4b5563"]},
   overused:{trail:["way in", "#7c3aed", "Braking and turning in: more than the tires had"], way_out:["way out", "#1d6fb8", "From the slowest point on: more than the tires had"], both:["both", "#4b5563"]}, entry:{early:["braked early", "#be185d"]},
   exit:{low:["already slow at min speed", "#b45309", "Min speed was lower than on your fastest run too"], none:["lost on the way out", "#0f766e", "Min speed was as good as on your fastest run"]}};
@@ -1199,7 +1209,9 @@ function statWheel(E) {                  // six axes like a Stand's stat chart (
 function profSummary(P, E, rows) {        // chapter 2: which part of the corner
   const low = rows.filter(([k]) => canGrade(E[k]) && E[k].grade !== "A").sort((a, b) => E[a[0]].gap - E[b[0]].gap).map(r => r[1]), open = ETHOS.some(e => !canGrade(E[e[0]]));
   const story = profTraits(P).bad[0], g = story && ETHOS.find(e => e[0] + "_s" === story[0]);
-  return `<p class="lead">${PROF.top ? `In your fastest ${PROF.top} runs per corner: ` : ""}${low.length ? `<b>${low.length === 1 ? `${low[0]} needs work` : `${listed([low[0], ...low.slice(1).map(n => n.toLowerCase())])} need work`}.</b> ${low.length < rows.length ? "The rest is about as good as you normally are." : ""}` : open ? "Too little data to say." : "<b>Nothing stands out.</b> You match your fastest runs about as often as you normally do."}${PROF.top && g ? ` Over all your runs it's <b>${g[1].toLowerCase()}</b>, which the rest of this page follows.` : ""}</p>
+  const title = low.length ? `${listed([low[0], ...low.slice(1).map(n => n.toLowerCase())])} ${low.length === 1 ? "needs" : "need"} work` : open ? "Too little data to grade every point yet" : "You match your fastest runs on all six points";
+  const lead = [PROF.top ? `This is your fastest ${PROF.top} runs per corner.` : "", low.length && low.length < rows.length ? "The rest is about as good as you normally are." : "", PROF.top && g ? `Over all your runs it's <b>${g[1].toLowerCase()}</b>, which the rest of this page follows.` : ""].filter(Boolean).join(" ");
+  return `<h3>${title}</h3>${lead ? `<p class="lead">${lead}</p>` : ""}
     <div class="esum">${statWheel(E)}${cornerMap()}</div>${profMoved(E)}
     <details class="efoot"><summary class="mute">How to read the grades</summary><p>You are compared with your own fastest run in each corner, not with the car's limit. <b>Miss</b> = off by more than twice your usual spread. <b>A</b> = you miss about as often as any two of your runs do (up to ${1 + GRADE_STEP / 2} times), then a grade per ${GRADE_STEP} times more.${open ? " <b>?</b> = too little data." : ""}</p>${profSure(P, E)}</details>`;
 }
@@ -1227,13 +1239,15 @@ const LOW_WHY = {both:["Line and braking both off", "#4b5563", "tighter arc, and
 function profMinSpeed(e) {
   if (!e || (100 - e.match) * e.n < 3000) return "";                                             // under 30 slow runs says little
   const rows = Object.entries(LOW_WHY).map(([k, [name, col, what]]) => { const all = (e.why[k] || 0) + (e.rest[k] || 0); return {k, name, col, what, n:Math.round(all * e.n / 100), low:all ? 100 * (e.why[k] || 0) / all : 0}; })
-    .filter(r => r.n >= 10).sort((a, b) => (a.k === "none") - (b.k === "none") || b.low - a.low), none = rows.find(r => r.k === "none"), top = rows[0];
+    .filter(r => r.n >= 10).sort((a, b) => (a.k === "none") - (b.k === "none") || b.low - a.low), none = rows.find(r => r.k === "none");
   const part = (v, col, text, pale) => v < 0.5 ? "" : `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}"><b>${v.toFixed(0)}%</b><span>${text}</span></i>`;
   const key = (v, col, text) => v < 0.5 ? "" : `<span><u style="background:${col}"></u>${v.toFixed(0)}% ${text}</span>`;
-  return `<h4 class="egroup">When your min speed drops</h4><p class="mute">Min speed is a result, so it has no grade. Each bar: when this was off, how often was your min speed lower than on your fastest run?</p>
+  const times = r => { const x = r.low / none.low; return x >= 2 ? `<b>${x.toFixed(0)} times</b>` : `<b>${x.toFixed(1)} times</b>`; }, one = rows.filter(r => r.k === "braked" || r.k === "arc"), both = rows.find(r => r.k === "both");
+  const says = !none || !none.low ? "" : [both && both.low > none.low ? `When your line and braking are both off, a low min speed is ${times(both)} as likely as when nothing is off (${both.low.toFixed(0)}% against ${none.low.toFixed(0)}%).` : "",
+    one.length === 2 && one.every(r => r.low > 1.5 * none.low) ? (Math.abs(one[0].low - one[1].low) < 10 ? `Either one alone already makes it about ${times({low:(one[0].low + one[1].low) / 2})} as likely, so neither is the main culprit.` : `On its own, ${one[0].k === "arc" ? "the line" : "braking"} matters more (${one[0].low.toFixed(0)}%) than ${one[1].k === "arc" ? "the line" : "braking"} (${one[1].low.toFixed(0)}%).`) : ""].filter(Boolean).join(" ");
+  return `${says ? `<p class="edesc">${says}</p>` : ""}<p class="mute">Each bar: when this was off, how often was your min speed lower than on your fastest run?</p>
     ${rows.map(r => `<div class="eth"><div class="ehead"><span><b>${r.name}</b> <small class="mute">${r.what}</small></span><small class="used">${r.n.toLocaleString()} runs</small></div>
-      <div class="ebar">${part(r.low, r.col, "low min speed", r.k === "none")}${part(100 - r.low, "#b7dfc6", "min speed fine", true)}</div><div class="elab">${key(r.low, r.col, "low min speed")}${key(100 - r.low, "#b7dfc6", "min speed fine")}</div></div>`).join("")}
-    ${none && top.k === "both" && top.low > 2 * none.low ? `<p style="margin-top:12px"><b>${top.low.toFixed(0)}% against ${none.low.toFixed(0)}% when nothing is off.</b> Try: pick a rounder arc at turn-in and release the brake to match it.</p>` : ""}`;
+      <div class="ebar">${part(r.low, r.col, "low min speed", r.k === "none")}${part(100 - r.low, "#b7dfc6", "min speed fine", true)}</div><div class="elab">${key(r.low, r.col, "low min speed")}${key(100 - r.low, "#b7dfc6", "min speed fine")}</div></div>`).join("")}`;
 }
 // Where in a corner each part of the Ethos happens (Albert, Dec 28): the legend to the chart next to it. A drawing, not one of your
 // corners. Each number wears the color of its part of the track.
@@ -1249,22 +1263,25 @@ function cornerMap() {
     ${name("entry", 4, 58)}${name("exit", 396, 24, true)}${ETHOS_GROUPS[0][1].map(([k], i) => num(...ON[k], k, i + 1) + num(180, 232 + 50 * i, k, i + 1) + name(k, 200, 230 + 50 * i)).join("")}</svg>`;
 }
 function ethosBar([k, name, what, sure, note], V) {     // one part of the Ethos: every counted run, split by what went wrong
-  const e = V.all[k], O = ethosOld(), vs = clearGap(e), low = canGrade(e) && e.grade !== "A" || vs < 0, say = vs < 0 ? "clear gap" : !canGrade(e) ? "too little data" : low ? "maybe a gap" : "no clear gap";
-  const cut = Object.entries(e.why).filter(c => c[1] >= 0.5).sort((a, b) => (a[0] === "none") - (b[0] === "none") || b[1] - a[1]).map(([w, v]) => { const [n, col, tip] = whyOf(k, w); return [n, v, col, w === "none" && k !== "exit", tip]; });
-  return {e, low, cut, full:`<div class="ebar"><i class="${low ? "pale" : ""}" style="flex:${e.match} 1 0;background:${low ? "#b7dfc6" : "#1f7a4d"}"><b>${e.match.toFixed(0)}% match · normal ${e.chance.toFixed(0)}%</b><span>${say}</span></i>${cut.map(([w, v, col, pale, tip]) => `<i class="${pale ? "pale" : ""}" style="flex:${v} 1 0;background:${col}" title="${esc(`${w} ${v.toFixed(0)}%${tip ? `. ${tip}` : ""}`)}"><b>${v.toFixed(0)}%</b><span>${w}</span></i>`).join("")}</div>
-    <div class="elab"><span><u style="background:${low ? "#b7dfc6" : "#1f7a4d"}"></u>${e.match.toFixed(0)}% match · normal ${e.chance.toFixed(0)}%, ${say}</span>${cut.map(([w, v, col]) => `<span><u style="background:${col}"></u>${v.toFixed(0)}% ${w}</span>`).join("")}</div>`,
-    more:`${signText(e) ? `<p>${k === "unused" ? "When you left some" : "When you went past it"}. ${signText(e)}.</p>` : ""}<p class="mute">${note}. ${k === "overused" ? "A rough guess" : canGrade(e) ? `The grade is ${howSure(e)}` : "Too little data for a grade"}.${O ? ` Was ${gradeOf(O[k])}, ${movedText(moved(e, O[k]))}.` : ""}</p>${used(e.n, V.total)}`};
+  const e = V.all[k], O = ethosOld(), vs = clearGap(e), low = canGrade(e) && e.grade !== "A" || vs < 0, say = vs < 0 ? "a clear gap" : !canGrade(e) ? "too little data to say more" : low ? "maybe a gap" : "no clear gap";
+  const cut = Object.entries(e.why).filter(c => c[1] >= 0.5).map(([w, v]) => { const [n, col, tip] = whyOf(k, w); return {name:n, pct:v, col, pale:n === NONE[0], tip}; }).sort((a, b) => a.pale - b.pale || b.pct - a.pct);
+  const was = O && canGrade(O[k]) ? `<p>Was ${gradeOf(O[k])} in ${snapName(PROF.vs)}: ${movedText(moved(e, O[k]))}.</p>` : "";
+  return {e, cut, bar:`<span class="mini" aria-hidden="true"><i class="ok" style="flex:${e.match} 1 0"><b>${e.match.toFixed(0)}% match</b></i>${cut.map(c => `<i class="${c.pale ? "pale" : ""}" style="flex:${c.pct} 1 0;background:${c.col}" title="${esc(`${c.name} ${c.pct.toFixed(0)}%${c.tip ? `. ${c.tip}` : ""}`)}"><b>${c.pct.toFixed(0)}%</b></i>`).join("")}</span>`,
+    body:`<p class="edesc">${note}.</p>
+      <div class="einfo"><div class="ekey"><span><u class="ok"></u><b>${e.match.toFixed(0)}%</b> match</span>${cut.map(c => `<span title="${esc(c.tip || "")}"><u style="background:${c.col}"></u><b>${c.pct.toFixed(0)}%</b> ${c.name}</span>`).join("")}</div>
+      ${signText(e) ? `<p>${k === "unused" ? "When you left some" : "When you went past it"}. ${signText(e)}.</p>` : ""}<p>Any two of your runs match ${e.chance.toFixed(0)}% of the time, so there's <b>${say}</b>.</p>${was}</div>
+      <div class="estat">${used(e.n, V.total)}<small>${!canGrade(e) ? "Too little data for a grade" : `Grade ${howSure(e)}`}${sure ? `, ${sure}` : ""}</small></div>`};
 }
 function profEthos(P) {                   // chapter 2
   const V = ethosNow(P), rows = ETHOS.filter(e => V.all[e[0]]);
-  return `<h3>Where in the corner?</h3>${rows.length ? profSummary(P, V.all, rows) : `<p>Too few clean runs. Pick "All my runs" at the top.</p>`}`;
+  return `${rows.length ? "" : "<h3>Your six points</h3>"}${rows.length ? profSummary(P, V.all, rows) : `<p>Too few clean runs. Pick "All my runs" at the top.</p>`}`;
 }
 function profRow(k) { const d = document.getElementById("row_" + k); if (d) { d.open = true; d.scrollIntoView({behavior:"smooth", block:"center"}); d.querySelector("summary").focus({preventScroll:true}); } }
 function profRows(P) {                    // chapter 4: all six points, a line each
   const V = ethosNow(P), E = V.all;
-  return `<h3>All six points</h3><p class="lead">Green = as good as your fastest run. Colors = what went wrong. Open a row for more.</p>
-    ${ETHOS_GROUPS.map(([title, group]) => { const mine = group.filter(g => E[g[0]]); return mine.length ? `<h4 class="egroup">${title}</h4>` + mine.map(g => { const {e, low, cut, full, more} = ethosBar(g, V), top = cut.find(c => c[0] !== NONE[0]);
-      return `<details class="erow" id="row_${g[0]}"><summary><b class="grade">${gradeOf(e)}</b><b>${g[1]}</b><span class="mini" aria-hidden="true"><i style="flex:${e.match};background:${low ? "#b7dfc6" : "#1f7a4d"}"></i>${cut.map(c => `<i style="flex:${c[1]};background:${c[2]}"></i>`).join("")}</span><span class="mute">${e.match.toFixed(0)}% match${top ? `. Misses: ${top[0]}` : ""}</span></summary><div class="eth">${full}${more}</div></details>`; }).join("") : ""; }).join("")}
+  return `<h3>Six Pointed Ethos, Broken Down</h3><p class="lead">Green = as good as your fastest run. Colors = what went wrong. Open a row to see why.</p>
+    ${ETHOS_GROUPS.map(([title, group]) => { const mine = group.filter(g => E[g[0]]); return mine.length ? `<h4 class="egroup">${title}</h4>` + mine.map(g => { const {e, cut, bar, body} = ethosBar(g, V), top = cut.find(c => c.name !== NONE[0]);
+      return `<details class="erow" id="row_${g[0]}"><summary><b class="grade">${gradeOf(e)}</b><b>${g[1]}</b>${bar}<span class="miss"><b>${(100 - e.match).toFixed(0)}% missed</b>${top ? `<small>most often ${top.name}</small>` : ""}</span></summary><div class="eth">${body}</div></details>`; }).join("") : ""; }).join("")}
     ${E.speed && profMinSpeed(E.speed) ? `<details class="erow plain"><summary><b>When your min speed drops</b><span class="mute">a result, so no grade</span></summary>${profMinSpeed(E.speed)}</details>` : ""}
     <details class="erow plain"><summary><b>What isn't counted</b><span class="mute">${Object.values(V.left).reduce((a, b) => a + b, 0)} spoiled runs, ${ETHOS_MISSING.length} ideas not measured yet</span></summary><ul>${Object.entries(LEFT).map(([k, w]) => `<li><b>${V.left[k]}</b> ${w}</li>`).join("")}<li>Also out: warm-up, staged mistakes, resets, missing data. Not visible in the laps: light traffic, tire wear, fuel, weather.</li><li>Not measured yet: ${ETHOS_MISSING.join(", ")}.</li></ul></details>`;
 }
@@ -1273,14 +1290,16 @@ function profRows(P) {                    // chapter 4: all six points, a line e
 const share = (n, of, dp = 0) => `<b>${(100 * n / of).toFixed(dp)}%</b>`, outOf = (n, of) => `(${n.toLocaleString()} of ${of.toLocaleString()})`;
 function profStory(P, bad) {              // always the same three steps, from fixed rules and fixed text (Albert, Dec 28)
   const top = bad[0];
-  if (!top) return `<h3>What's behind it?</h3><p class="lead">Nothing holds you back clearly yet.</p>`;
+  if (!top) return `<h3>Nothing holds you back clearly yet</h3>`;
   const g = ETHOS.find(e => e[0] + "_s" === top[0]), key = COACH[top[0]] ? top[0] : top[5], c = COACH[key], w = g && P.behind[g[0]], e = P.examples[key];
   const same = g ? bad.slice(1).filter(b => b[5] && b[5] === top[5]) : [], rest = bad.slice(1).filter(b => !same.includes(b)), result = g && (g[0] === "entry" || g[0] === "exit");
   const happens = g ? `<p>In ${share(w.runs, w.of)} of your runs ${outOf(w.runs, w.of)}, ${result ? `your ${g[1].toLowerCase()} fell short of` : "you did this worse than on"} your fastest run. ${w.each_s > 0 ? `Each time cost about <b>${w.each_s.toFixed(2)} s</b>.` : ""} <a role="button" tabindex="0" onclick="profRow('${g[0]}')" onkeydown="if (event.key === 'Enter') profRow('${g[0]}')">See it below</a></p>` : `<p>${top[3]} <span class="mute">${top[4]}</span></p>`;
   const came = g && c ? `<p><b>${c.what.replace(/^./, x => x.toUpperCase())}.</b> ${result ? `You did this on ${share(w.seen[0], w.seen[1])} of your slow ${g[0] === "entry" ? "entries" : "exits"} ${outOf(w.seen[0], w.seen[1])}, but on only ${share(w.seen[2], w.seen[3])} of your good ones ${outOf(w.seen[2], w.seen[3])}.` : `You did this on ${share(w.seen[0], w.seen[1])} of those runs ${outOf(w.seen[0], w.seen[1])}.`}${same.length ? ` It's also your most common miss in <b>${listed(same.map(b => b[2]))}</b>, so one fix could help ${same.length === 1 ? "both" : `all ${same.length + 1}`}.` : ""}</p>`
     : `<p>${g ? "Nothing we measure showed up clearly more often on those runs." : "This one is about the whole session, not one part of the corner."}</p>`;
+  const slow = g && result && `slow ${g[0] === "entry" ? "entries" : "exits"}`, cap = x => x.replace(/^./, c => c.toUpperCase());
+  const title = !g ? top[2] : !c ? `Your ${slow || `misses in "${g[1]}"`} have no clear cause yet` : result ? `${cap(c.what)} is ${w.other_pct >= 1 ? `${(w.pct / w.other_pct).toFixed(0)} times as` : "far more"} common on your ${slow}` : `${cap(c.what)} is your main miss in "${g[1]}"`;
   const coach = `<div class="says"><p>${c ? `${c.why}</p><p><b>Try this:</b> ${c.first}` : `<b>Try this:</b> Open one of those runs next to your fastest one in My lines, and look for what you did differently.`}</p>${c ? `<p><b>It worked if:</b> ${c.feel}</p>` : ""}</div>${e ? `<details class="efoot"><summary class="mute">Show me a run</summary><p>${profExample(e, key)}</p></details>` : ""}`;
-  return `<h3>${g ? `What's behind ${result ? `your ${g[1].toLowerCase()}` : `your misses in "${g[1]}"`}?` : top[2]}</h3><ol class="story">${[["What happens", happens], ["What came with it", came], ["What Coach says", coach]].map(([t, body]) => `<li><h4>${t}</h4>${body}</li>`).join("")}</ol>
+  return `<h3>${title}</h3><ol class="story">${[["What happens", happens], ["What came with it", came], ["What Coach says", coach]].map(([t, body]) => `<li><h4>${t}</h4>${body}</li>`).join("")}</ol>
     ${rest.length ? `<details class="erow plain"><summary><b>After that</b><span class="mute">${rest.map(b => b[2].toLowerCase()).join(", ")}</span></summary>${rest.map(b => { const t = COACH[COACH[b[0]] ? b[0] : b[5]]; return `<div class="trait"><b>${b[2]}</b><span>${b[3]}${t ? ` ${t.first}` : ""}</span><em>${b[4]}</em></div>`; }).join("")}</details>` : ""}`;
 }
 const HEAT = ["#cce3fd", "#b6d5f8", "#9dc8f7", "#84b9f3", "#6aabf1", "#2370cd", "#1b64be", "#1757ac", "#0f4a96"];   // 30% to 90%, light to dark
@@ -1290,8 +1309,11 @@ function profEthosBy(P) {
   const cell = v => { if (!v) return `<td class="heat none" title="Too few runs">–</td>`;
     const i = Math.max(0, Math.min(HEAT.length - 1, Math.floor((v[0] - 30) / 60 * HEAT.length))); return `<td class="heat" title="Your normal = about ${v[1].toFixed(0)}%${v[2] ? `. Could be off by ${(2 * v[2]).toFixed(0)} points` : ""}"><i style="background:${HEAT[i]};color:${i > 4 ? "#fff" : "#13233f"}">${v[0].toFixed(0)}%</i></td>`; };
   const weak = profTraits(P).bad.map(b => b[0].replace ? ETHOS.find(e => e[0] + "_s" === b[0]) : null).find(Boolean), some = weak ? B[by].filter(r => r.match[weak[0]]).sort((a, b) => a.match[weak[0]][0] - b.match[weak[0]][0]) : [];
-  return `<div class="progHead"><h3>Does it depend on the ${by}?</h3>${segBar(by, [["track", "By track"], ["car", "By car"]], "setEthosBy")}</div>
-    <p class="lead">${some.length > 1 ? `Your ${weak[1].toLowerCase()} matches your fastest run least at <b>${esc(name(some[0].key))}</b> (${some[0].match[weak[0]][0].toFixed(0)}%) and most at <b>${esc(name(some[some.length - 1].key))}</b> (${some[some.length - 1].match[weak[0]][0].toFixed(0)}%). ` : ""}<span class="mute">${off ? `Each number can be off by about ${off} points.` : ""}</span></p>
+  const lo = some[0], hi = some[some.length - 1], v = r => r.match[weak[0]], real = some.length > 1 && v(lo)[2] !== null && v(hi)[2] !== null && v(hi)[0] - v(lo)[0] > 2.6 * Math.hypot(v(lo)[2], v(hi)[2]);      // the two ends of a list differ by luck alone
+  const it = weak && (weak[0] === "entry" || weak[0] === "exit" ? `your ${weak[1].toLowerCase()}` : `"${weak[1]}"`);
+  const title = some.length < 2 ? `Your six points, ${by} by ${by}` : real ? `${it.replace(/^y/, "Y")} depends on the ${by}` : `No ${by} clearly stands out for ${it}`;
+  return `<div class="progHead"><h3>${title}</h3>${segBar(by, [["track", "By track"], ["car", "By car"]], "setEthosBy")}</div>
+    ${some.length > 1 ? `<p class="lead">It matches your fastest run least ${by === "car" ? "in" : "at"} <b>${esc(name(lo.key))}</b> (${v(lo)[0].toFixed(0)}%) and most ${by === "car" ? "in" : "at"} <b>${esc(name(hi.key))}</b> (${v(hi)[0].toFixed(0)}%)${real ? "" : ", but that gap could be luck"}.</p>` : ""}${off ? `<p class="mute">Each number can be off by about ${off} points.</p>` : ""}
     <table class="heatmap"><tr><th></th>${ETHOS.map(c => `<th>${c[1]}</th>`).join("")}</tr>${B[by].map(r => `<tr><td><b>${esc(name(r.key))}</b> <small class="mute">${r.n} of ${r.total} runs</small></td>${ETHOS.map(c => cell(r.match[c[0]])).join("")}</tr>`).join("")}</table>`;
 }
 // Your choices on this page are remembered.
@@ -1338,9 +1360,9 @@ async function goProfile() {
     <div class="card" id="ethosTop">${profEthos(P)}</div>
     <div class="card">${profStory(P, bad)}</div>
     <div class="card" id="ethosRows">${profRows(P)}</div>
-    ${good.length ? `<div class="card"><h3>What you can lean on</h3><div class="lean">${good.slice(0, 4).map(x => `<div><b>${x[2]}</b><span>${x[3]}</span><em>${x[4]}</em></div>`).join("")}</div></div>` : ""}
+    ${good.length ? `<div class="card"><h3>Your Strengths</h3><div class="lean">${good.slice(0, 3).map(x => `<div><b>${x[2]}</b><span>${x[3]}</span><em>${x[4]}</em></div>`).join("")}</div></div>` : ""}
     <div class="card" id="ethosBy">${profEthosBy(P)}</div>
-    <h2>For the curious</h2>${profDetails(P)}`;
+    <h2>More of your data</h2>${profDetails(P)}`;
   topPicker(P);
 }
 

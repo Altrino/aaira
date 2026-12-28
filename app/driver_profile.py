@@ -570,7 +570,8 @@ def against_optimum(corners: list[dict], top: int, session: str = "") -> list[di
             shown = [k for k in shown if k in off or k != "early_light"]       # corners without trail braking have no such sign
             if shown and all(k in off for k in shown):
                 got[kind] = np.any([off[k] for k in shown], axis=0), 1 - float(np.any([any_two[k] for k in shown], axis=0)[others].mean())
-        out.append({"off": off, "got": got, "n": len(runs[mine]), "session": session, "name": c["name"], "best": runs[0], "runs": runs[mine]})
+        out.append({"off": off, "got": got, "n": len(runs[mine]), "session": session, "name": c["name"], "best": runs[0], "runs": runs[mine],
+                    "normal": {a: float(np.any(have, axis=0)[others].mean()) for a, (_, ks) in ACTIONS.items() if (have := [any_two[k] for k in ks if k in any_two])}})
     return out
 
 
@@ -668,6 +669,34 @@ def lost(corners: list[dict], kind: str) -> dict:
             total += float((t[miss] - t[~miss].mean()).sum())
             priced += int(miss.sum())
     return {"runs": missed, "of": n, "each_s": total / priced if priced else None, "per_10": 10 * total / n if n >= MIN_RUNS else None}
+
+
+RARE = 0.05            # a strength: you make this mistake in at most this share of your runs
+WORTH_S = 0.02         # and it costs you at least this much when you do
+
+
+def strengths(corners: list[dict]) -> list[dict]:
+    """What you almost always get right AND costs clear time when you don't, dearest first (Albert, Dec 28: matters to time,
+    then consistency, ideally both). Not more often than between any two of your runs, or it is no strength."""
+    out = []
+    for a in ACTIONS:
+        n = did = normal = 0
+        price, size = [], []
+        for c in corners:
+            if (m := shows(c, a)) is None:
+                continue
+            t = np.array([r["t"] for r in c["runs"]])
+            n, did, normal = n + len(m), did + int(m.sum()), normal + c["normal"][a] * len(m)
+            if m.any() and not m.all():
+                price.append(float(t[m].mean() - t[~m].mean()))
+                size.append(int(m.sum()))
+        if n < 200 or len(price) < GRADE_CORNERS or did > RARE * n or did > 1.25 * normal:
+            continue
+        w = np.array(size) / sum(size)
+        each = float(w @ price)
+        if each >= WORTH_S and each > 2 * float(np.sqrt((w ** 2 * (np.array(price) - each) ** 2).sum())):
+            out.append({"action": a, "right_pct": 100 * (1 - did / n), "each_s": each, "runs": did, "of": n})
+    return sorted(out, key=lambda x: -x["each_s"])
 
 
 def behind(corners: list[dict]) -> dict:
@@ -818,7 +847,7 @@ def summary(sessions: dict, taught: set[str] = frozenset()) -> dict:
             again.setdefault(comparable_group(s), []).append({"session": s, "best_lap_s": sessions[s]["best_lap_s"]})
     v = np.array(cold)
     return {
-        "points": points, "you": {**numbers(stats), **costs(whole)} if stats else None, "habits": habits(every), "behind": behind(whole), "examples": {a: e for a in ACTIONS if (e := example(whole, a, taught))}, "low": low_min_speed(every), "ethos": ethos_views(sessions),
+        "points": points, "you": {**numbers(stats), **costs(whole)} if stats else None, "habits": habits(every), "behind": behind(whole), "strong": strengths(whole), "examples": {a: e for a in ACTIONS if (e := example(whole, a, taught))}, "low": low_min_speed(every), "ethos": ethos_views(sessions),
         "facts": {"laps": sum(x["laps"] for x in sessions.values()), "km": sum(x["laps"] * x["length_m"] for x in sessions.values()) / 1000,
                   "sessions": len(sessions), "corners": sum(len(c["runs"]) for x in sessions.values() for c in x["corners"]),
                   "tracks": len({group_of(s).split("_")[0] for s in sessions}), "since": min(map(driven_at, sessions), default="")},
