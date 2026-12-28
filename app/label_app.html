@@ -1356,9 +1356,10 @@ async function goProfile() {
     <div class="hero"><div class="mute">Driver profile · ${snapName(PROF.view)}</div>
       <h1>You're ${adj.length ? listed(adj) : "still finding your rhythm"}.${top ? ` Your main weakness: ${top[1]}.` : ""}</h1>
       <div class="facts">${[[F.laps, "laps"], [Math.round(F.km), "km"], [F.tracks, "tracks"], [P.cars.length, "cars"], [F.sessions, "sessions"]].map(([n, w]) => `<span><b>${n.toLocaleString()}</b> ${n === 1 ? w.replace(/s$/, "") : w}</span>`).join("")}<span class="mute">since ${since}</span></div></div>
-    ${/* a funnel that reads as one thread (Albert, Dec 27 and 28): how much, where in the corner, why, all six points, what to lean on, by track, details */ profWhere(P)}
+    ${/* a funnel that reads as one thread (Albert, Dec 27 and 28): where in the corner, why, how much, all six points, strengths, by track, details */ ""}
     <div class="card" id="ethosTop">${profEthos(P)}</div>
     <div class="card">${profStory(P, bad)}</div>
+    ${profWhere(P)}
     <div class="card" id="ethosRows">${profRows(P)}</div>
     ${good.length ? `<div class="card"><h3>Your Strengths</h3><div class="lean">${good.slice(0, 3).map(x => `<div><b>${x[2]}</b><span>${x[3]}</span><em>${x[4]}</em></div>`).join("")}</div></div>` : ""}
     <div class="card" id="ethosBy">${profEthosBy(P)}</div>
