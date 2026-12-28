@@ -44,7 +44,7 @@
   .esum { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:20px 36px; align-items:center; padding:4px 0 14px; border-bottom:1px solid var(--line); margin-bottom:10px; } #profile .esum h4 { font-size:17px; margin:0 0 6px; } .esum p { margin:0 0 10px; font-size:13.5px; }
   .wheel { width:100%; display:block; } .wheel text { font-family:inherit; fill:#1d2330; } .wheel .lv { font-size:12px; } .wheel .gr { font-size:28px; font-weight:900; text-anchor:middle; } .wheel text.gr { fill:#d3121a; } .grade { color:#d3121a; } .wheel .nm { font-size:14px; font-weight:600; text-anchor:middle; } .grade { font-weight:900; margin-right:8px; }
   .ebar b { display:block; font-size:13px; }
-  .esum > div { grid-column:1 / -1; } .corner { width:100%; max-width:440px; justify-self:center; display:block; } .corner text { font-family:inherit; fill:#1d2330; } .corner .cn { font-size:15px; font-weight:700; } .corner .cg { fill:#d3121a; font-weight:900; } .corner .cs { font-size:12.5px; fill:#5b6475; } .corner .ci { font-size:13px; font-weight:700; fill:#fff; text-anchor:middle; }
+  .esum > div { grid-column:1 / -1; } .corner { width:100%; max-width:370px; justify-self:center; display:block; } .corner text { font-family:inherit; fill:#1d2330; } .corner .cn { font-size:15px; font-weight:700; } .corner .cs { font-size:13px; fill:#5b6475; } .corner .ci { font-size:13px; font-weight:700; fill:#fff; text-anchor:middle; }
   .trailNote { display:block; margin-top:5px; } .lowbar { display:grid; grid-template-columns:110px minmax(0,1fr); align-items:center; gap:12px; margin:6px 0; } .lowbar .ebar i { height:26px; line-height:20px; } .lowkey { display:flex; flex-wrap:wrap; gap:3px 16px; margin:8px 0 10px; font-size:13px; } .lowkey u { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; }
   .efoot { font-size:12.5px; margin:6px 0 0; }
   .heatmap { width:100%; border-spacing:3px; border-collapse:separate; font-size:13px; } .heatmap th { font-size:12.5px; font-weight:600; vertical-align:bottom; text-align:center; } .heatmap td:first-child { white-space:nowrap; padding-right:10px; }
@@ -1079,9 +1079,9 @@ function profWhere(P) {                   // the other two rows of "Where your t
 // show. Only ever against your own runs. Min speed is an outcome, not advice, so it has no grade: profMinSpeed() says what's behind it.
 const ETHOS = [                          // in the order of a corner: kind, name, what its bar measures, how sure, more about it, where it happens
   ["braking", "Maximize braking", "brake point and pressure", "", "Right brake point, as hard as the car needs. Min speed is not part of it", "slow the car before turn-in"],
-  ["path", "Balance the path", "arc", "", "Set at turn-in, held to the exit. Measured by how tight your arc is at the slowest point", "pick the line: more entry or more exit"],
+  ["path", "Balance the path", "arc", "", "Set at turn-in, held to the exit. Measured by how tight your arc is at the slowest point", "the line: more entry or more exit"],
   ["unused", "Use the grip", "trail braking and way out", "", "Braking, turning and accelerating together, compared with the most you have shown in that corner, not the car's real limit", "trail braking into throttle"],
-  ["overused", "Stay within the grip", "sliding", "rough guess", "Guessed from how fast the car turns. The laps have no tire slip", "in every phase (orange band)"],
+  ["overused", "Stay within the grip", "sliding", "rough guess", "Guessed from how fast the car turns. The laps have no tire slip", "in every phase"],
   ["entry", "Entry speed", "speed at turn-in", "", "Your line trades it against exit speed", "what you turn in with"],
   ["exit", "Exit speed", "speed at the exit", "", "Your line trades it against entry speed", "what you leave with"]];
 const ETHOS_GROUPS = [["What you do", ETHOS.slice(0, 4)], ["What you get", ETHOS.slice(4)]];
@@ -1181,7 +1181,7 @@ function statWheel(E) {                  // six axes like a Stand's stat chart (
 }
 function profSummary(P, E, rows, top) {
   const gaps = rows.filter(([k]) => canGrade(E[k]) && E[k].grade !== "A").map(([k, name]) => [name, E[k]]).sort((a, b) => a[1].gap - b[1].gap), open = ETHOS.some(e => !canGrade(E[e[0]]));
-  return `<div class="esum">${statWheel(E)}${cornerMap(E)}<div>
+  return `<div class="esum">${statWheel(E)}${cornerMap()}<div>
     ${gaps.length ? `<h4>Your biggest gap: ${gaps[0][0].toLowerCase()}</h4><p>${gaps.slice(0, 3).map(([name, e]) => `${name}: ${(-e.gap).toFixed(0)} below your normal, ±${(2 * e.error).toFixed(0)}`).join("<br>")}</p>` : open ? `<h4>Too little data to say</h4><p>Try "All".</p>` : `<h4>No gap stands out</h4>`}
     <p class="mute"><b>A</b> = within ${GRADE_STEP / 2} points of your normal, then ${GRADE_STEP} points a grade.${open ? " <b>?</b> = too little data." : ""}<br>Against your own driving, not the car's limit.</p>${profMoved(E)}${profSure(P, E)}</div></div>`;
 }
@@ -1217,16 +1217,18 @@ function profMinSpeed(e) {
     <div class="lowkey">${Object.values(LOW_WHY).map(([w, col, tip]) => `<span title="${esc(tip)}"><u style="background:${col}"></u>${w}</span>`).join("")}</div>
     ${telling ? `<p><b>What sets them apart:</b> a tighter arc while you brake more or longer. <b>Try:</b> pick a rounder arc at turn-in and release the brake to match it.</p>` : ""}`;
 }
-// Where in a corner each part of the Ethos happens (Albert, Dec 28), with your grades on it. A drawing, not one of your corners.
-function cornerMap(E) {
-  const at = d => [325 - 249 * Math.cos(d * Math.PI / 180), 325 - 249 * Math.sin(d * Math.PI / 180)].map(v => v.toFixed(1)).join(" "), arc = (a, b) => `M${at(a)}A249 249 0 0 1 ${at(b)}`;
-  const line = (d, col, w, o = 1) => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" opacity="${o}"/>`, G = Object.fromEntries(ETHOS.map(e => [e[0], e])), DO = {braking:[163, 408, "#be185d"], path:[163, 322, "#0e7490"], unused:[199, 222, "#7c3aed"], overused:[163, 480, "#a15c00"]};
-  const name = (k, x, y, end) => `<text x="${x}" y="${y}" ${end ? `text-anchor="end"` : ""} class="cn">${G[k][1]} <tspan class="cg">${gradeOf(E[k])}</tspan></text><text x="${x}" y="${y + 17}" ${end ? `text-anchor="end"` : ""} class="cs">${G[k][5]}</text>`;
-  const road = "M100 540V210A110 110 0 0 1 210 100H400", dot = (x, y) => `<circle cx="${x}" cy="${y}" r="8" fill="#fff" stroke="#1d2330" stroke-width="4"/>`;
-  return `<svg class="corner" viewBox="0 0 400 540" role="img" aria-label="Where in a corner each part happens">${line(road, "#c9ced8", 70)}${line(road, "#e9ecf1", 64)}${line(`M76 474V325A249 249 0 0 1 ${at(90)}H400`, "#f0a93b", 22, .5)}
-    ${line("M76 540V474", "#8a93a3", 3)}${line("M76 474V325", "#be185d", 7)}${line(arc(8, 76), "#7c3aed", 14)}${line(`${arc(0, 90)}H384`, "#0e7490", 5)}<path d="M382 68L397 76L382 84z" fill="#0e7490"/>
-    <path d="M68 325H52V84M340 68V50" fill="none" stroke="#1d2330" stroke-width="1.5"/>${dot(76, 325)}${dot(340, 76)}<circle cx="${at(40).split(" ")[0]}" cy="${at(40).split(" ")[1]}" r="6" fill="#1d2330" stroke="#fff" stroke-width="2"/><text x="149" y="183" class="cs">min speed: set by your line and grip</text>
-    ${name("entry", 10, 58)}${name("exit", 392, 25, true)}${Object.entries(DO).map(([k, [x, y, col]], i) => `<circle cx="${x}" cy="${y - 5}" r="11" fill="${col}"/><text x="${x}" y="${y}" class="ci">${i + 1}</text>${name(k, x + 18, y)}`).join("")}</svg>`;
+// Where in a corner each part of the Ethos happens (Albert, Dec 28): the legend to the chart next to it. A drawing, not one of your
+// corners. Each number wears the color of its part of the track.
+function cornerMap() {
+  const xy = (d, r = 249) => [325 - r * Math.cos(d * Math.PI / 180), 325 - r * Math.sin(d * Math.PI / 180)].map(v => +v.toFixed(1)), arc = (a, b) => `M${xy(a)}A249 249 0 0 1 ${xy(b)}`;
+  const line = (d, col, w) => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}"/>`, G = Object.fromEntries(ETHOS.map(e => [e[0], e])), COL = {braking:"#be185d", path:"#0fa3b8", unused:"#6d28d9", overused:"#f5b041"};
+  const num = (x, y, k, i) => `<circle cx="${x}" cy="${y}" r="11" fill="${COL[k]}" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y + 5}" class="ci" ${k === "overused" || k === "path" ? `style="fill:#14171f"` : ""}>${i}</text>`;
+  const name = (k, x, y, end) => `<text x="${x}" y="${y}" ${end ? `text-anchor="end"` : ""} class="cn">${G[k][1]}</text><text x="${x}" y="${y + 16}" ${end ? `text-anchor="end"` : ""} class="cs">${G[k][5]}</text>`;
+  const road = "M100 440V210A110 110 0 0 1 210 100H400", dot = (x, y) => `<circle cx="${x}" cy="${y}" r="9" fill="#fff" stroke="#1d2330" stroke-width="4"/>`, [mx, my] = xy(42), ON = {braking:[76, 385], path:xy(80), unused:xy(20), overused:[94, 353]};
+  return `<svg class="corner" viewBox="0 0 400 440" role="img" aria-label="Where in a corner each part happens">${line(road, "#c9ced8", 90)}${line(road, "#e9ecf1", 84)}${line(`M76 430V325A249 249 0 0 1 ${xy(90)}H400`, COL.overused, 36)}
+    ${line("M76 430V325", COL.braking, 22)}${line(arc(6, 72), COL.unused, 24)}${line(`${arc(0, 90)}H380`, COL.path, 10)}<path d="M376 63L398 76L376 89z" fill="${COL.path}"/>
+    <path d="M67 325H42V84M345 66V48" fill="none" stroke="#1d2330" stroke-width="1.5"/>${dot(76, 325)}${dot(345, 76)}<circle cx="${mx}" cy="${my}" r="6" fill="#1d2330" stroke="#fff" stroke-width="2"/><circle cx="180" cy="186" r="5" fill="#1d2330"/><text x="200" y="190" class="cs">min speed: set by line and grip</text>
+    ${name("entry", 4, 58)}${name("exit", 396, 24, true)}${ETHOS_GROUPS[0][1].map(([k], i) => num(...ON[k], k, i + 1) + num(180, 232 + 50 * i, k, i + 1) + name(k, 200, 230 + 50 * i)).join("")}</svg>`;
 }
 function profEthos(P) {
   const O = ethosOld(), V = ethosNow(P), E = V.all, rows = ETHOS.filter(e => E[e[0]]), all = P.ethos[0].corners, top = PROF.top ? `top ${PROF.top} runs` : "runs", few = V.corners < all ? `Only ${V.corners} of ${all} corners have ${PROF.top} clean runs` : "";
