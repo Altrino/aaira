@@ -16,7 +16,7 @@ No label sheet is needed: corners are found from the laps. A session needs 8 cle
 
 ## The order of the page
 
-One question per card, each answer leading to the next: how much is left out there, where in the corner, what's behind the weakest point (always the same three steps: what happens, what came with it, what Coach says), all six points, what to lean on, does it depend on the track. Weak points that share a cause join the same story, so nothing is told twice. Definitions, side numbers and the example run are folded away.
+One question per card, each answer leading to the next: is the lost time everyday or big mistakes, where in the corner, what's behind the weakest point (always the same three steps: what happens, what came with it, what Coach says), all six points, what to lean on, does it depend on the track. Weak points that share a cause join the same story, so nothing is told twice. Definitions, side numbers and the example run are folded away.
 
 **The story is chosen by fixed rules, not by AI:** the weakest point is the one with the worst grade gap. What came with it is, for a result (entry or exit speed), the thing you did that was most over-represented on those runs, and only if the link is clear. For the things you do, it's the most common part of the miss. Coach's words are fixed text per cause. The same laps always give the same story.
 
