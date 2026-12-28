@@ -31,7 +31,7 @@ def build() -> str:
     page = page.replace("<title>aaira labeling</title>",
                         '<title>aaira remote labeling</title>\n<meta name="claude:search" content="A private screen for labeling '
                         'sim racing corner runs from any computer or tablet. Pick a label sheet, compare a run against the '
-                        'reference lap on traces and a line map, choose why time was lost, and save.">\n'
+                        'reference lap on traces and a line map, choose why time was lost, and save. The driver profile also fits a phone.">\n'
                         '<meta name="viewport" content="width=device-width, initial-scale=1">', 1)
     page = page.replace("Labels save into the sheet as you go.",
                         "Labels save privately as you go and reach your sheets at home at the next sync.")

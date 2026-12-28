@@ -1,4 +1,4 @@
-"""Export label sheets for the private remote labeling page.
+"""Export label sheets and the driver profile for the private remote page.
 
 Builds, for every label sheet the home screen shows, one JSON file per item: the same
 data label.bat's screen shows (traces, line map, evidence table). The remote page reads
@@ -6,7 +6,9 @@ these files from the project's private files; it never stores copies of them.
 
     python app/export_remote.py --root . --out <folder>
 
-Writes <folder>/index.json and <folder>/sheets/<sheet key>/<i>.json.
+The driver profile goes along as finished pages: all laps, the last 30 days and every month.
+
+Writes <folder>/index.json, <folder>/sheets/<sheet key>/<i>.json and <folder>/profile/<dates>.json.
 Labels made on the remote page come back with import_remote_labels.py.
 """
 from __future__ import annotations
@@ -16,7 +18,7 @@ import json
 import math
 import re
 import shutil
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -36,7 +38,24 @@ def config() -> dict:
             "golden_targets": L.load_targets()["targets"], "coach_scores": L.load_coach_scores()}
 
 
-def export(root: Path, out: Path) -> dict:
+def export_profile(st: L.State, out: Path, today: date) -> list[str]:
+    """The Profile tab's answers for every choice the remote page offers. Returns the choices."""
+    everything = st.profile()
+    if not everything["points"]:
+        return []
+    out.mkdir()
+    views = {"all": everything, "last30": st.profile((today - timedelta(days=29)).isoformat(), today.isoformat())}
+    for month in sorted({d["day"][:7] for d in everything["days"]}):
+        first = date.fromisoformat(month + "-01")
+        last = (first + timedelta(days=31)).replace(day=1) - timedelta(days=1)
+        views[f"{first}:{last}"] = st.profile(first.isoformat(), last.isoformat())
+    for name, p in views.items():
+        (out / f"{name.replace(':', '_')}.json").write_text(json.dumps(p, default=L._clean, separators=(",", ":")))
+    return list(views)
+
+
+def export(root: Path, out: Path, today: date | None = None) -> dict:
+    today = today or date.today()
     st = L.State(root.resolve())
     home = st.home()
     if out.exists():
@@ -67,7 +86,8 @@ def export(root: Path, out: Path) -> dict:
                   for g in golden_items(root.resolve())]
     except Exception:  # noqa: BLE001
         golden = []
-    index = {"built_at": datetime.now().isoformat(timespec="seconds"), "rubric": home["rubric"],
+    index = {"built_at": datetime.now().isoformat(timespec="seconds"), "today": today.isoformat(),
+             "profile": export_profile(st, out / "profile", today), "rubric": home["rubric"],
              "sheets": sheets, "cfg": config(), "golden": golden,
              "label_days": home.get("label_days", []),
              "next_coach": home.get("next_coach", {}),
@@ -80,8 +100,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", type=Path, default=Path("."), help="aaira folder (holds laps/ and pilot/)")
     ap.add_argument("--out", type=Path, required=True, help="folder to write the export into (replaced)")
+    ap.add_argument("--as-of", type=date.fromisoformat, help="the day the laps were copied (2026-12-27), today by default")
     a = ap.parse_args()
-    r = export(a.root, a.out)
+    r = export(a.root, a.out, a.as_of)
     print(f"Exported {r['sheets']} sheet(s) to {a.out}")
     for s in r["skipped"]:
         print("Skipped", s)
