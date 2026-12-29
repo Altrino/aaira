@@ -14,22 +14,35 @@ from case_study import driven_at, group_of
 from check_garage61_history import API, TOKEN_FILE, Garage61Error, track_name
 
 MAX_LAPS = 400             # in all
+QUICK_LISTS = 7            # lap lists have their own small allowance: about 10, then one per 105 s
+SLOW_LIST_S = 110
+LIKELY = {"Circuit de Spa-Francorchamps Grand Prix Pits", "Lime Rock Park Grand Prix", "Sebring International Raceway International",
+          "Fuji International Speedway Grand Prix", "Canadian Tire Motorsports Park", "Daytona International Speedway Road Course",
+          "Circuit de Spa-Francorchamps Endurance"}      # asked first
 PER_COMBO = 3              # driving days of one track and car, newest first
 
 
 def friend_laps(g, ids: dict, friend: str, home: Path) -> list[dict]:
-    p = home / "lap_list.json"
-    if not p.exists():
-        laps: list[dict] = []
-        while True:                        # one question for every layout we can place, not one each
-            page = g.json("/laps", tracks=",".join(str(ids[n]) for n in H.TRACKS if n in ids), extraDrivers=friend,
-                          group="none", limit=1000, offset=len(laps))
-            laps += page["items"]
-            if not page["items"] or len(laps) >= page["total"]:
-                break
-            time.sleep(H.LIST_PAUSE_S)
-        H.write_whole(p, json.dumps([x for x in laps if (x.get("driver") or {}).get("slug") == friend]).encode())
-    return json.loads(p.read_text(encoding="utf-8"))
+    """Their laps, one layout per question (Garage 61 answers 400 to many at once). Each answer is kept, so nothing is asked twice."""
+    out, asked = [], 0
+    for name in sorted(H.TRACKS, key=lambda n: n not in LIKELY):
+        p = home / "lap_lists" / f"{H.slug(name)}.json"
+        if not p.exists():
+            if name not in ids:
+                continue
+            laps: list[dict] = []
+            while True:
+                time.sleep(0 if not asked else H.LIST_PAUSE_S if asked < QUICK_LISTS else SLOW_LIST_S)
+                asked += 1
+                page = g.json("/laps", tracks=ids[name], extraDrivers=friend, group="none", limit=1000, offset=len(laps))
+                laps += page["items"]
+                if not page["items"] or len(laps) >= page["total"]:
+                    break
+            laps = [x for x in laps if (x.get("driver") or {}).get("slug") == friend]
+            H.write_whole(p, json.dumps(laps).encode())
+            print(f"  {name}: {len(laps)} laps", flush=True)
+        out += json.loads(p.read_text(encoding="utf-8"))
+    return out
 
 
 def plan(laps: list[dict]) -> list[tuple[str, list[dict]]]:
@@ -66,8 +79,8 @@ def main() -> int:
     budget = H.Budget(ROOT / "raw" / "garage61_history" / "laps_fetched_per_day.json")
     try:
         g = H.PoliteGarage61(TOKEN_FILE.read_text(encoding="utf-8").strip(), API)
-        listed = home / "lap_list.json"
-        ids = {} if listed.exists() else {track_name(t): t["id"] for t in g.json("/tracks")["items"]}
+        have = len(list((home / "lap_lists").glob("*.json")))
+        ids = {} if have >= len(H.TRACKS) else {track_name(t): t["id"] for t in g.json("/tracks")["items"]}
         laps = friend_laps(g, ids, a.friend, home)
         wanted = plan(laps)
         todo = [(s, ls) for s, ls in wanted if s not in thin and not (home / "laps" / s).exists()]
