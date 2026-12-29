@@ -19,6 +19,8 @@ SLOW_LIST_S = 110
 LIKELY = {"Circuit de Spa-Francorchamps Grand Prix Pits", "Lime Rock Park Grand Prix", "Sebring International Raceway International",
           "Fuji International Speedway Grand Prix", "Canadian Tire Motorsports Park", "Daytona International Speedway Road Course",
           "Circuit de Spa-Francorchamps Endurance"}      # asked first
+MAX_FAILS = 3              # server errors in a row before giving up
+ERROR_PAUSE_S = 60
 PER_COMBO = 3              # driving days of one track and car, newest first
 
 
@@ -89,6 +91,7 @@ def main() -> int:
                           "still_to_download": left, "left_today": budget.left(), "sessions": {s: len(ls) for s, ls in wanted}}, indent=1))
         if a.plan:
             return 0
+        failed: list[Path] = []
         for s, ls in todo:
             for x in ls:
                 p = H.original(home, x)
@@ -104,10 +107,21 @@ def main() -> int:
                     budget.spend(budget.left())
                     raise
                 except Garage61Error as e:
-                    if e.code not in (404, 410):
+                    if e.code not in (404, 410) and e.code < 500:
                         raise
-                    data = b""
+                    data = b""                 # gone, or Garage 61 can't serve it: left out below
+                    if e.code >= 500:
+                        failed.append(p)
+                        print(f"  lap {x['id']}: error {e.code}", flush=True)
+                        time.sleep(ERROR_PAUSE_S)
                 H.write_whole(p, gzip.compress(data))
+                if data:
+                    failed = []
+                elif len(failed) >= MAX_FAILS:         # Garage 61 is down, not a few bad laps: ask for these again next time
+                    for f in failed:
+                        f.unlink(missing_ok=True)
+                    print(f"STOPPED: {MAX_FAILS} laps in a row failed on Garage 61's side. Try again later.")
+                    return 1
                 time.sleep(H.PAUSE_S * random.uniform(1, 1.33))
             n, problems = H.build_session(home, s, ls)
             print(f"{s}: {n} laps" + "".join(f"\n  left out {x}" for x in problems), flush=True)
