@@ -1457,7 +1457,7 @@ function drawExample() {               // the right-hand panel: why it's here, y
   const body = document.getElementById("exBody");
   body.innerHTML = `<h4>What it teaches</h4><p><b>${esc(e.teaches)}</b></p>
     <h4>Why it's here</h4><p>${esc(e.why)}</p>
-    ${o ? `<div id="exTwin"><div class="mute" style="font-size:12px">Its look-alike: same corner, same reference</div>
+    ${o ? `<div id="exTwin"><div class="mute" style="font-size:12px">Its look-alike: ${o.item_id.split("|")[1] === e.item_id.split("|")[1] && o.sheet === e.sheet ? "same corner, same reference" : "another corner"}</div>
       <b>${esc(o.name)}: ${esc(exCause(o))}</b><div style="font-size:13px;margin-top:3px">${esc(o.why)}</div>
       <button onclick="openExample(${t})">Switch to it<kbd>C</kbd></button></div>` : ""}
     <h4>Your label</h4><p><b>${esc(exCause(e))}</b>${second}</p>${parts || `<div class="part mute">No notes</div>`}

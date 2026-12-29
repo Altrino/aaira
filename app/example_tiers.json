@@ -9,7 +9,7 @@
     {
       "id": "pair",
       "name": "Look-alike pairs",
-      "about": "Same corner, different answer. Shown to the coach in full."
+      "about": "Easy to mix up, different answer. Shown to the coach in full."
     },
     {
       "id": "rare",
@@ -34,10 +34,10 @@
     },
     {
       "tier": "core",
-      "name": "Spa lap 4 T15",
-      "item_id": "spa-2024-up_corvette-gt3-r_2026-12-16_1401_lap04|T15|corner_best",
-      "teaches": "Slowing too much: hit the brakes harder",
-      "why": "Same brake point and same peak, but the peak came 10 m sooner. The coach has to read the ramp, not only the peak."
+      "name": "Fuji lap 4 T2",
+      "item_id": "fuji-gp_corvette-gt3-r_2026-12-14_1703_lap04|T2|corner_best",
+      "teaches": "Slowing too much: braked harder",
+      "why": "Same brake point and same line, but 48% peak brake against 35%. Nothing else explains the 6 km/h lower slowest speed."
     },
     {
       "tier": "core",
@@ -77,10 +77,10 @@
     {
       "tier": "pair",
       "pair": "pressure or release",
-      "name": "Sebring lap 16 T3-T5",
-      "item_id": "sebring-international_corvette-gt3-r_2026-12-15_1644_lap16|T3-T5|corner_best",
+      "name": "Fuji lap 5 T2",
+      "item_id": "fuji-gp_corvette-gt3-r_2026-12-14_1703_lap05|T2|corner_best",
       "teaches": "Brake pressure, not release",
-      "why": "Up to 16% more brake early in the first zone, and the release came no later."
+      "why": "Same brake point, but about 21% more peak brake. The extra brake was at the peak, not while easing off."
     },
     {
       "tier": "pair",
@@ -124,18 +124,18 @@
     },
     {
       "tier": "pair",
-      "pair": "line or release",
+      "pair": "released too early or too late",
       "name": "Spa lap 13 T7",
       "item_id": "spa-2024-up_corvette-gt3-r_2026-12-16_1401_lap13|T7|corner_best",
-      "teaches": "Line, not the release",
-      "why": "Brake point matches and the brakes end close. The car ran about 1.3 m wider before the loss starts."
+      "teaches": "Release too early: understeer, then late throttle",
+      "why": "Your comment: you trailed off too fast. 20% brake ended 25 m earlier, the car ran 1.3 m wide and throttle came 8 m later."
     },
     {
       "tier": "pair",
-      "pair": "line or release",
+      "pair": "released too early or too late",
       "name": "Spa lap 20 T7",
       "item_id": "spa-2024-up_corvette-gt3-r_2026-12-16_1401_lap20|T7|corner_best",
-      "teaches": "Release, not the line",
+      "teaches": "Release too late: slowed too much",
       "why": "Up to 26% more brake held on the way in. It also ran 0.8 m wide, but the release came first."
     },
     {
