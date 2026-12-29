@@ -75,6 +75,13 @@
       "why": "The brakes are close enough to rule out, so the line is the cause."
     },
     {
+      "tier": "core",
+      "name": "Suzuka lap 23 T4",
+      "item_id": "suzuka-grandprix_corvette-gt3-r_2026-12-17_1641_lap23|T4|corner_best",
+      "teaches": "Line first: a tighter entry forced an early lift",
+      "why": "The line was already 1.8 m off before the lift moved. Then you lifted 18 m earlier and turned sharper. The line came first, so it's the cause."
+    },
+    {
       "tier": "pair",
       "pair": "pressure or release",
       "name": "Fuji lap 5 T2",
