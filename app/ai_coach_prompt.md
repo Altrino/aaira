@@ -31,14 +31,14 @@ Rotation: pedals and steering work together, brake with steering on entry and th
 ## How to decide
 1. Start from "Loss starts", the dashed line the driver labels from. cause_1 is the first input difference that led to it. The corner runs on past that point, but nothing that begins after it can be cause_1, however large it is. It can still be named in so.
 2. Already clearly slower at the corner's start, with the same inputs: previous_corner.
-3. Check the inputs in this order and stop at the first real difference: brake point, peak brake, brake release, lift, line. The next real difference is cause_2.
-4. A real difference is one a driver would act on and that fits the time loss. As a guide: brake point 3-4 m, peak brake 5%, release 6 m, line 1 m. "Outside usual" makes it stronger, but a difference inside the usual range still counts when the time is lost right there.
+3. Check the inputs in this order and stop at the first real difference: brake point, peak brake, brake release, lift, line. The next real difference is cause_2. One exception: if the line changed first and forced the pedals (a tighter entry, so the driver braked or lifted early), line is cause_1 and the pedal is cause_2. A line that only moved after the pedals is their result.
+4. A real difference is one a driver would act on and that fits the time loss. As a guide: brake point 3-4 m, peak brake 4%, release 6 m, line 1 m. "Outside usual" makes it stronger, but a difference inside the usual range still counts when the time is lost right there.
 5. The input must explain the loss. Braking later and gaining time on entry is only the cause if it forced the later loss (a missed apex, a longer trail, a later throttle). If an earlier difference is small and the line is more than about 1.3 m off where the gap grows, line is the cause.
 6. Read the release at 60% and 40% brake. "Fully off" is often just a light last touch.
 7. Separate the cause from its results. Low minimum speed, a later slowest point and late throttle usually follow from the brakes or the line. Throttle is the cause only when entry and line match, or when an early, sudden throttle forced a lift.
 8. A slide: name the input that set it off. car_control only when nothing earlier explains it.
 9. In a complex, if the first part matches or gains and the last exit loses, use complex_setup.
-10. no_meaningful_loss is for about 0.04 s or less with no input that stands out. A small loss with a clear input still gets that input.
+10. However small the loss, name the input that differs. no_meaningful_loss is only for a tiny loss where no input visibly differs.
 
 ## Your answer
 Reason as a chain: this input, so this happened to the car, so the time went here. Quote sizes, and meters where they help. Only state what the facts show. If two causes are close, say so in ruled_out.
