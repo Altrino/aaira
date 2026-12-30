@@ -136,7 +136,7 @@ async function remoteUngold(body) {   // only goldens marked on this page can be
   }
   const labels = {...lab, golden: "", golden_ideas: "", golden_why: ""};
   await REMOTE.db.doc("labels/" + remoteDocId(body.sheet, body.item_id))
-    .set({sheet: body.sheet, item_id: body.item_id, labels, saved_at: new Date().toISOString().slice(0, 19)});
+    .set({sheet: body.sheet, item_id: body.item_id, labels, saved_at: REMOTE.saved[body.sheet][body.item_id] || ""});   // keep the date: an old label must not count as fresh
   mine[body.item_id] = labels;
   return {};
 }

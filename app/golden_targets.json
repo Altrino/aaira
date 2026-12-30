@@ -93,12 +93,6 @@
       "idea": "Clean trace, but still loses time"
     },
     {
-      "id": "no_loss",
-      "short": "No loss",
-      "group": "Order of judging",
-      "idea": "No meaningful loss: within normal variation"
-    },
-    {
       "id": "borderline",
       "short": "Borderline",
       "group": "Hard cases",

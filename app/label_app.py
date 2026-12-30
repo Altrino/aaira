@@ -237,10 +237,11 @@ class Sheet:
     def done(self) -> int:
         return sum(self.is_done(r) for _, r in self.df.iterrows())
 
-    def save(self, item_id: str, lab: dict) -> dict:
+    def save(self, item_id: str, lab: dict, saved_at: str | None = None) -> dict:
+        """saved_at: when it was labeled; leave it out for a label made now."""
         with self.lock:
             lab = {c: str(lab.get(c, "") or "") for c in LABEL_COLS}
-            lab["saved_at"] = datetime.now().isoformat(timespec="seconds")
+            lab["saved_at"] = datetime.now().isoformat(timespec="seconds") if saved_at is None else saved_at
             lab["in_sheet"] = False
             self.saved[item_id] = lab
             self._set_row(item_id, lab)
@@ -753,12 +754,13 @@ class State:
 
     def _fresh_runs(self, sheets: list[dict]) -> dict[str, str] | None:
         """Runs (lap and corner) labeled for the next milestone, with their size (coach_scores.json "next"): first-pass
-        labels made under the current rubric with the 4-field evidence, not golden, not a mixed set. None: no milestone set."""
+        labels made under the current rubric with the 4-field evidence, not golden, not in the Examples tab, not a mixed set. None: no milestone set."""
         need = load_coach_scores().get("next") or {}
         if not need.get("since_local"):
             return None
         out: dict[str, str] = {}
-        taught = golden_runs(self.root)       # a run the coach learns from can't test it, even in another sheet
+        # a run the coach learns from can't test it, even in another sheet: goldens and the Examples tab's shortlist
+        taught = golden_runs(self.root) | {run_of(e["item_id"]) for e in er.load_tiers()["examples"]}
         for e in sheets:
             if e["blind"] or e.get("round") == 3 or e.get("mixed") or e.get("pro"):   # pro labels stay apart
                 continue
@@ -939,14 +941,14 @@ class State:
         return self.sheet(rel).save(item_id, labels)
 
     def ungold(self, rel: str, item_id: str) -> dict:
-        """Take an item out of the golden examples (its cause label stays)."""
+        """Take an item out of the golden examples. Its cause label stays, and so does its date: an old label must not count as fresh."""
         sh = self.sheet(rel)
         row = sh.df[sh.df["item_id"] == item_id]
         if row.empty:
             raise ValueError("Item not found in that sheet.")
         lab = {**sh.labels_of(row.iloc[0]), **sh.saved.get(item_id, {})}
         lab.update({"golden": "", "golden_ideas": "", "golden_why": ""})
-        return sh.save(item_id, lab)
+        return sh.save(item_id, lab, saved_at=sh.saved.get(item_id, {}).get("saved_at") or "")
 
     # ---- examples tab: the shortlist for the AI Coach's prompt, to keep or reject
     def examples(self) -> dict:
