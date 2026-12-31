@@ -54,6 +54,7 @@ import numpy as np
 import pandas as pd
 
 from focus_mode import FocusMode, after_line, is_jump
+from share_activity import after_session
 from lap_tools import lift_input, normal_spread, variance_settings, staged_done, reset_jumps, too_fast, corner_features, off_stretches, spoiled, clean_times, offtrack_events, load_track, resample_by_distance, segment, segment_time
 
 G = 9.80665
@@ -1001,12 +1002,14 @@ def main() -> None:
             logger()
         finally:
             print("Stopped. Unfinished lap discarded.")
+            after_session(app_dir().parent / "laps")
         return
     import threading
     from logger_windows import Overlay
     threading.Thread(target=logger, daemon=True).start()   # records in the background
     Overlay(session, "Data checklist", voice=args.voice).run()  # closing the window stops everything
     print("Stopped. Unfinished lap discarded.")
+    after_session(app_dir().parent / "laps")
 
 
 if __name__ == "__main__":
