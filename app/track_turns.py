@@ -66,9 +66,9 @@ def official_turns(track_id: str, num_turns: int | None = None, as_before: bool 
     data = _read(HERE / "cache" / f"{fid}.json") or _download(fid)
     turns = sorted(_parse(data or {}), key=_at)
     if not as_before and fid not in NUMBERS:
-        numbered = real_numbers(turns)
-        if numbered and numbers_ok(numbered, num_turns):
-            return numbered, True
+        for numbered in (real_numbers(turns), listed_numbers(data or {})):
+            if numbered and numbers_ok(numbered, num_turns):
+                return numbered, True
     return _counted(turns, fid), fid in NUMBERS
 
 
@@ -101,6 +101,16 @@ def real_numbers(turns: list[dict]) -> list[dict] | None:
             return None
         out.append({**t, "label": t["name"], "name": f"T{m[1]}" + (f"-T{m[2]}" if m[2] else "")})
     return out or None
+
+
+def listed_numbers(data: dict) -> list[dict] | None:
+    """The turns under the source's separate "number" field, which some tracks (Miami) have instead of a
+    name or next to one; or None if any turn lacks it. Placed by their one point, like our own checked lists:
+    a range would cut a corner inside a braking zone, and corners run brake to brake."""
+    turns = data.get("turn", [])
+    if not turns or not all(isinstance(t.get("number"), int) and "marker" in t for t in turns):
+        return None
+    return sorted(_parse({"turn": [{"name": f"T{t['number']}", "marker": t["marker"]} for t in turns]}), key=_at)
 
 
 def numbers_ok(turns: list[dict], num_turns: int | None) -> bool:
