@@ -42,6 +42,7 @@ ALL_COLS = STD_COLS + OPTIONAL_COLS
 
 # Pedal thresholds used to decide "on" vs "off". Small values ignore sensor noise.
 PEDAL_ON = 0.05
+BRAKE_OFF = 0.005         # coasting only: any brake above this, even a light trail, is not coasting
 FULL_THROTTLE = 0.95
 BRAKE_ZONE_GAP_M = 25.0   # brake off this long = the braking zone has ended
 
@@ -383,9 +384,9 @@ def corner_features(seg: pd.DataFrame, limit: dict | None = None) -> dict:
     lifting = (thr < 0.95) & (brake <= PEDAL_ON)
     f["lift_m"] = float(lifting.sum() * (d[1] - d[0])) if (n > 1 and not on.size) else 0.0
 
-    # --- coasting: both pedals off between first braking and full throttle
+    # --- coasting: brake fully off and no throttle, between first braking and full throttle
     lo = i_on if on.size else 0
-    coast = (brake[lo:i_full + 1] <= PEDAL_ON) & (thr[lo:i_full + 1] <= PEDAL_ON)
+    coast = (brake[lo:i_full + 1] <= BRAKE_OFF) & (thr[lo:i_full + 1] <= PEDAL_ON)
     step = d[1] - d[0] if n > 1 else 1.0
     f["coast_m"] = float(coast.sum() * step)
 
